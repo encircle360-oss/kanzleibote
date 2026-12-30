@@ -1,0 +1,60 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="kanzleibote-tax-office">
+	<h1>{{ title }}</h1>
+	{% if not companies %}
+	<p class="text-muted">{{ texts.nothing }}</p>
+	{% endif %}
+	{% for entry in companies %}
+	<section class="mb-5" data-company="{{ entry.company }}">
+		<h2>{{ entry.company }}</h2>
+		{% if entry.may_set_batch_lock or entry.may_set_notification %}
+		<form class="kanzleibote-preferences mb-3" data-company="{{ entry.company }}">
+			{% if entry.may_set_batch_lock %}
+			<label class="mr-4"><input type="checkbox" name="batch_lock" {% if entry.batch_lock %}checked{% endif %}> {{ texts.batch_lock }}</label>
+			{% endif %}
+			{% if entry.may_set_notification %}
+			<label class="mr-4"><input type="checkbox" name="notify_on_new_handover" {% if entry.notify_on_new_handover %}checked{% endif %}> {{ texts.notify }}</label>
+			{% endif %}
+			<button type="submit" class="btn btn-sm btn-default">{{ texts.save }}</button>
+		</form>
+		{% endif %}
+		{% if not entry.handovers %}
+		<p class="text-muted">{{ texts.no_handover }}</p>
+		{% endif %}
+		{% for handover in entry.handovers %}
+		<table class="table table-sm table-bordered">
+			<thead>
+				<tr><th colspan="3">{{ texts.period }} {{ handover.period }} · {{ handover.name }}</th></tr>
+			</thead>
+			<tbody>
+				{% for file in handover.files %}
+				<tr>
+					<td>{{ file.file_name }}</td>
+					<td class="text-right">{{ file.size }}</td>
+					<td><a href="/api/method/kanzleibote.portal.download?handover={{ handover.name | urlencode }}&row={{ file.name | urlencode }}">{{ texts.download }}</a></td>
+				</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+		{% endfor %}
+	</section>
+	{% endfor %}
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+document.querySelectorAll(".kanzleibote-preferences").forEach((form) => {
+	form.addEventListener("submit", (event) => {
+		event.preventDefault();
+		const args = { company: form.dataset.company };
+		form.querySelectorAll("input[type=checkbox]").forEach((box) => { args[box.name] = box.checked ? 1 : 0; });
+		frappe.call({ method: "kanzleibote.portal.save_preferences", args }).then((response) => {
+			frappe.show_alert ? frappe.show_alert(response.message) : frappe.msgprint(response.message);
+		});
+	});
+});
+</script>
+{% endblock %}

@@ -34,6 +34,7 @@ DOCTYPES = (
 	"Handover File",
 	"Document Store ID",
 	"Kanzleibote Settings",
+	"Tax Adviser Access",
 )
 # The key of the site configuration that allows removing the app while hand-overs exist.
 REMOVE_HANDOVERS = "kanzleibote_remove_handovers"

@@ -469,6 +469,14 @@ def submit(name: str, company: str) -> None:
 				"state",
 				registry.HANDED_OVER,
 			)
+	frappe.enqueue(
+		"kanzleibote.portal.notify",
+		queue="short",
+		job_id=f"kanzleibote-notify-{name}",
+		deduplicate=True,
+		enqueue_after_commit=True,
+		name=name,
+	)
 	if any(row.route == handover_rules.CONNECTOR for row in doc.files):
 		frappe.enqueue(
 			"kanzleibote.delivery.run",
