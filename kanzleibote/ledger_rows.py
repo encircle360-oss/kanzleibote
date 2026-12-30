@@ -5,28 +5,34 @@ an automatic tax function, and a tax entry is a row of its own; a row on an acco
 refused, or written with tax key 40 ("Aufhebung der Automatik") when the settings say so. The rule
 (docs/en/erpnext.md, "From ledger entries to rows"):
 
-1. Each entry gets a ledger number: a party entry of a Customer or Supplier the party's name, which in this family of
-   apps is the debtor or creditor number (account length + 1 digits); any other entry the account's number (at most
-   account length digits).
-2. Its amount is debit minus credit in the company's currency; entries of zero are left out. The debit side and the
-   credit side must be equal.
-3. When one side has exactly one entry, that entry is the contra account of every row, one row per entry of the other
-   side; when both sides have one entry each, the party entry is the contra account, else the credit entry.
-4. Otherwise both sides are put in order (party entries first, then entries on accounts that are no tax accounts, then
-   tax accounts; within each by ledger number, then by the entry's name) and paired: each row takes the smaller of the
-   open amounts of the first debit and the first credit entry, so that no row has more than one entry on each side and
-   there are at most n + m - 1 rows. Expense pairs with the creditor and input tax with output tax, as a reverse
-   charge purchase needs.
+1. Each entry gets a ledger number: an entry with a Customer or Supplier on a receivable account of the assets or a
+   payable account of the liabilities the party's name, which in this family of apps is the debtor or creditor number
+   (account length + 1 digits, in the range of its party type); any other entry its account's number (at most account
+   length digits), also an advance in a separate party account.
+2. Its amount is debit minus credit in the company's currency. Entries are netted per ledger number (and cost centre),
+   so that no row moves one account against itself; a party keeps its amounts per invoice it refers to.
+3. A star: one ledger number is the centre and every other one gets one row against it. The centre is the voucher's
+   one party; without a party its one bank or cash account; without that a ledger number that alone forms one side;
+   without that the clearing account of the settings. Where no centre exists, the old pairing in order is used only
+   when the settings allow it, with a warning; otherwise the voucher is refused.
+4. Tax entries that offset each other exactly (input tax against output tax of a reverse charge purchase or an
+   intra-community acquisition) form a row of their own instead of two rows against the centre.
+5. When the party refers to several invoices (a payment of several invoices, or of an invoice and a credit note), its
+   rows are split per invoice, so that each row carries the invoice it settles.
 """
 
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from decimal import Decimal
 
-from kanzleibote.settings import KEY_40, Settings
+from kanzleibote.settings import GREEDY, KEY_40, Settings
 
 PARTY_TYPES = ("Customer", "Supplier")
 LIFT_AUTOMATIC = "40"
+PARTY_ACCOUNTS = {("Receivable", "Asset"), ("Payable", "Liability")}
+MONEY_ACCOUNTS = ("Bank", "Cash")
+PROFIT_AND_LOSS = ("Income", "Expense")
 
 
 @dataclass(frozen=True)
@@ -40,6 +46,11 @@ class Entry:
 	credit: Decimal
 	party_type: str = ""
 	party: str = ""
+	account_type: str = ""
+	root_type: str = ""
+	against_voucher_type: str = ""
+	against_voucher: str = ""
+	cost_center: str = ""
 
 
 @dataclass(frozen=True)
@@ -49,29 +60,60 @@ class Row:
 	account: str
 	contra_account: str
 	tax_key: str = ""
+	# The voucher a party row settles, (doctype, name); None for a row of the voucher itself.
+	against: tuple[str, str] | None = None
+	cost_center: str = ""
+
+
+@dataclass
+class _Group:
+	ledger_number: str
+	is_party: bool = False
+	is_money: bool = False
+	is_tax: bool = False
+	cost_center: str = ""
+	amount: Decimal = Decimal(0)
+	# For a party: the amount per voucher it refers to.
+	items: dict[tuple[str, str] | None, Decimal] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
-class _Numbered:
-	entry: Entry
-	ledger_number: str
-	amount: Decimal
-	is_party: bool
-	is_tax: bool
+class Result:
+	rows: list[Row]
+	problems: list[str]
+	warnings: list[str]
+
+
+def personal_range(party_type: str, settings: Settings) -> range:
+	"""Debtors and creditors in both charts: 10000 to 69999 and 70000 to 99999 at account length 4."""
+	unit = 10**settings.account_length
+	return range(unit, 7 * unit) if party_type == "Customer" else range(7 * unit, 10 * unit)
+
+
+def is_party_entry(entry: Entry) -> bool:
+	return bool(entry.party) and (entry.account_type, entry.root_type) in PARTY_ACCOUNTS
 
 
 def ledger_number(entry: Entry, settings: Settings) -> tuple[str, str | None]:
 	"""The ledger number of an entry and the problem with it, if any."""
-	if entry.party_type or entry.party:
+	if is_party_entry(entry):
 		if entry.party_type not in PARTY_TYPES:
 			return "", (
-				f"entry {entry.name}: party type {entry.party_type!r} of party {entry.party!r} has no debtor or "
-				"creditor number; only Customer and Supplier are handed over"
+				f"entry {entry.name}: party type {entry.party_type!r} of party {entry.party!r} on the receivable or "
+				f"payable account {entry.account!r} has no debtor or creditor number; only Customer and Supplier "
+				"are handed over"
 			)
 		if not re.fullmatch(rf"[1-9]\d{{{settings.personal_length - 1}}}", entry.party):
 			return "", (
 				f"entry {entry.name}: {entry.party_type} {entry.party!r} is no debtor or creditor number; the name "
 				f"of the party must be its number of {settings.personal_length} digits (account length + 1)"
+			)
+		numbers = personal_range(entry.party_type, settings)
+		if int(entry.party) not in numbers:
+			kind = "debtor" if entry.party_type == "Customer" else "creditor"
+			return "", (
+				f"entry {entry.name}: {entry.party_type} {entry.party} is outside the {kind} numbers of "
+				f"{settings.chart}, {numbers.start} to {numbers.stop - 1}; rename it to a {kind} number"
 			)
 		return entry.party, None
 	number = entry.account_number or ""
@@ -83,74 +125,140 @@ def ledger_number(entry: Entry, settings: Settings) -> tuple[str, str | None]:
 	return number, None
 
 
-def _order(item: _Numbered) -> tuple:
-	return (0 if item.is_party else 2 if item.is_tax else 1, item.ledger_number, item.entry.name)
+def _cost_center(entry: Entry, settings: Settings, problems: list[str]) -> str:
+	"""KOST1 for an entry of the profit and loss accounts, when the settings map cost centres."""
+	if not settings.cost_centers or entry.root_type not in PROFIT_AND_LOSS or not entry.cost_center:
+		return ""
+	code = settings.cost_centers.get(entry.cost_center)
+	if code is None:
+		problems.append(
+			f"entry {entry.name}: cost centre {entry.cost_center!r} has no KOST1 code in the settings' cost_centers"
+		)
+		return ""
+	return code
 
 
-def rows(entries: list[Entry], settings: Settings) -> tuple[list[Row], list[str]]:
-	"""The rows of one voucher and the problems that refuse it; on a problem the rows are empty."""
-	problems: list[str] = []
-	numbered: list[_Numbered] = []
+def _groups(entries: Iterable[Entry], settings: Settings, problems: list[str]) -> list[_Group]:
+	groups: dict[tuple[str, str], _Group] = {}
 	for entry in entries:
 		number, problem = ledger_number(entry, settings)
 		if problem:
 			problems.append(problem)
 			continue
 		amount = entry.debit - entry.credit
-		if amount:
-			is_party = bool(entry.party)
-			is_tax = not is_party and number in settings.tax_accounts
-			numbered.append(_Numbered(entry, number, amount, is_party, is_tax))
-	automatic = sorted(
-		{item.ledger_number for item in numbered if not item.is_party} & settings.automatic_accounts
-	)
-	if automatic and settings.automatic_accounts_mode != KEY_40:
-		problems.append(
-			f"accounts {', '.join(automatic)} are automatic accounts in the adviser's chart; ERPNext books the tax "
-			"explicitly, so the import would compute it a second time. Make them accounts without automatic "
-			"function at the tax office, or allow tax key 40 in the settings"
+		party = is_party_entry(entry)
+		cost_center = "" if party else _cost_center(entry, settings, problems)
+		group = groups.setdefault(
+			(number, cost_center),
+			_Group(
+				number,
+				is_party=party,
+				is_money=not party and entry.account_type in MONEY_ACCOUNTS,
+				is_tax=not party and number in settings.tax_accounts,
+				cost_center=cost_center,
+			),
 		)
-	debit = sorted((item for item in numbered if item.amount > 0), key=_order)
-	credit = sorted((item for item in numbered if item.amount < 0), key=_order)
-	debit_total = sum((item.amount for item in debit), Decimal(0))
-	credit_total = -sum((item.amount for item in credit), Decimal(0))
-	# An entry without ledger number is left out above, so the sides are compared only when every entry has one.
-	if not problems and debit_total != credit_total:
-		problems.append(f"debit {debit_total} and credit {credit_total} of the entries are not equal")
-	if problems or not debit:
-		return [], problems
-	return _with_tax_keys(_pair(debit, credit), settings), []
+		group.amount += amount
+		if party:
+			against = (
+				(entry.against_voucher_type, entry.against_voucher)
+				if entry.against_voucher_type and entry.against_voucher
+				else None
+			)
+			group.items[against] = group.items.get(against, Decimal(0)) + amount
+	for group in groups.values():
+		group.items = {key: value for key, value in group.items.items() if value}
+	return [group for group in groups.values() if group.amount or group.items]
 
 
-def _pair(debit: list[_Numbered], credit: list[_Numbered]) -> list[Row]:
-	if len(debit) == 1 and len(credit) == 1 and debit[0].is_party and not credit[0].is_party:
-		return _single_debit(debit, credit)
+def _order(group: _Group) -> tuple:
+	return (0 if group.is_party else 2 if group.is_tax else 1, group.ledger_number, group.cost_center)
+
+
+def _row(amount: Decimal, group: _Group, centre: str, against=None) -> Row:
+	"""The row that moves amount (debit positive) on the group's ledger number against the centre."""
+	return Row(
+		abs(amount), "S" if amount > 0 else "H", group.ledger_number, centre, "", against, group.cost_center
+	)
+
+
+def _tax_pairs(groups: list[_Group]) -> tuple[list[Row], list[_Group]]:
+	"""Debit and credit tax entries of the same amount as one row each, input tax against output tax."""
+	rows: list[Row] = []
+	debit = [group for group in groups if group.is_tax and group.amount > 0]
+	credit = [group for group in groups if group.is_tax and group.amount < 0]
+	used: set[int] = set()
+	for paid in debit:
+		for owed in credit:
+			if id(owed) not in used and owed.amount == -paid.amount:
+				used |= {id(paid), id(owed)}
+				rows.append(_row(paid.amount, paid, owed.ledger_number))
+				break
+	return rows, [group for group in groups if id(group) not in used]
+
+
+def _centre(groups: list[_Group], settings: Settings) -> _Group | str | None:
+	parties = [group for group in groups if group.is_party and group.items]
+	if len(parties) == 1:
+		return parties[0]
+	if len(parties) > 1 and settings.clearing_account:
+		return settings.clearing_account
+	if not parties:
+		money = [group for group in groups if group.is_money]
+		if len(money) == 1:
+			return money[0]
+	debit = [group for group in groups if group.amount > 0]
+	credit = [group for group in groups if group.amount < 0]
 	if len(credit) == 1:
-		return _single(debit, credit)
+		return credit[0]
 	if len(debit) == 1:
-		return _single_debit(debit, credit)
-	return _greedy(debit, credit)
+		return debit[0]
+	return settings.clearing_account or None
 
 
-def _single(debit: list[_Numbered], credit: list[_Numbered]) -> list[Row]:
-	"""The one credit entry is the contra account; one row per debit entry."""
-	(contra,) = credit
-	return [Row(item.amount, "S", item.ledger_number, contra.ledger_number) for item in debit]
+def _party_rows(centre: _Group, others: list[_Group]) -> list[Row]:
+	"""The rows of the other entries against the party, split per invoice the party refers to: the entries other
+	than the largest go to the first invoice in the direction of the party's movement, the largest takes the rest of
+	each invoice."""
+	items = sorted(centre.items.items(), key=lambda item: ("", "") if item[0] is None else item[0])
+	if len(items) <= 1:
+		against = items[0][0] if items else None
+		return [_row(group.amount, group, centre.ledger_number, against) for group in others]
+	anchor = max(others, key=lambda group: abs(group.amount))
+	first = next(
+		(key for key, amount in items if (amount > 0) == (centre.amount > 0)),
+		items[0][0],
+	)
+	rows: list[Row] = []
+	assigned = Decimal(0)
+	for group in others:
+		if group is not anchor:
+			rows.append(_row(group.amount, group, centre.ledger_number, first))
+			assigned += group.amount
+	for key, amount in items:
+		rest = -amount - (assigned if key == first else Decimal(0))
+		if rest:
+			rows.append(_row(rest, anchor, centre.ledger_number, key))
+	return rows
 
 
-def _single_debit(debit: list[_Numbered], credit: list[_Numbered]) -> list[Row]:
-	"""The one debit entry is the contra account; one row per credit entry."""
-	(contra,) = debit
-	return [Row(-item.amount, "H", item.ledger_number, contra.ledger_number) for item in credit]
-
-
-def _greedy(debit: list[_Numbered], credit: list[_Numbered]) -> list[Row]:
+def _greedy(groups: list[_Group]) -> list[Row]:
+	debit = sorted((group for group in groups if group.amount > 0), key=_order)
+	credit = sorted((group for group in groups if group.amount < 0), key=_order)
 	result: list[Row] = []
 	debit_index = credit_index = 0
 	debit_open, credit_open = debit[0].amount, -credit[0].amount
 	while debit_index < len(debit) and credit_index < len(credit):
 		amount = min(debit_open, credit_open)
-		result.append(Row(amount, "S", debit[debit_index].ledger_number, credit[credit_index].ledger_number))
+		result.append(
+			Row(
+				amount,
+				"S",
+				debit[debit_index].ledger_number,
+				credit[credit_index].ledger_number,
+				cost_center=debit[debit_index].cost_center,
+			)
+		)
 		debit_open -= amount
 		credit_open -= amount
 		if not debit_open:
@@ -162,10 +270,76 @@ def _greedy(debit: list[_Numbered], credit: list[_Numbered]) -> list[Row]:
 	return result
 
 
+def rows(entries: list[Entry], settings: Settings) -> Result:
+	"""The rows of one voucher, the problems that refuse it and the warnings; on a problem the rows are empty."""
+	problems: list[str] = []
+	warnings: list[str] = []
+	groups = sorted(_groups(entries, settings, problems), key=_order)
+	automatic = sorted(
+		{group.ledger_number for group in groups if not group.is_party} & settings.automatic_accounts
+	)
+	if automatic and settings.automatic_accounts_mode != KEY_40:
+		problems.append(
+			f"accounts {', '.join(automatic)} are automatic accounts in the adviser's chart; ERPNext books the tax "
+			"explicitly, so the import would compute it a second time. Make them accounts without automatic "
+			"function at the tax office, or allow tax key 40 in the settings"
+		)
+	debit_total = sum((group.amount for group in groups if group.amount > 0), Decimal(0))
+	credit_total = -sum((group.amount for group in groups if group.amount < 0), Decimal(0))
+	# An entry without ledger number is left out above, so the sides are compared only when every entry has one.
+	if not problems and debit_total != credit_total:
+		problems.append(f"debit {debit_total} and credit {credit_total} of the entries are not equal")
+	if problems:
+		return Result([], problems, [])
+	found = _star(groups, settings, problems, warnings)
+	if problems:
+		return Result([], problems, [])
+	return Result(_with_tax_keys(found, settings), [], warnings)
+
+
+def _star(groups: list[_Group], settings: Settings, problems: list[str], warnings: list[str]) -> list[Row]:
+	if not any(group.amount for group in groups):
+		parties = [group for group in groups if group.items]
+		if parties:
+			warnings.append(
+				f"its entries on {parties[0].ledger_number} net to zero; what it matches in ERPNext is not matched "
+				"at the tax office"
+			)
+		return []
+	centre = _centre(groups, settings)
+	if centre is None:
+		if settings.pairing_fallback != GREEDY:
+			problems.append(
+				"its entries have no centre: no single party, no single bank or cash account and no entry that "
+				"alone forms one side. Give a clearing_account in the settings, or allow the pairing in order with "
+				"pairing_fallback: greedy"
+			)
+			return []
+		warnings.append(
+			"its entries have no centre; the rows pair them in order, which balances but may pair entries that "
+			"belong to different business events"
+		)
+		return _greedy(groups)
+	centre_number = centre if isinstance(centre, str) else centre.ledger_number
+	others = [group for group in groups if group is not centre]
+	paired, others = _tax_pairs(others)
+	if isinstance(centre, _Group) and centre.is_party:
+		return [*_party_rows(centre, others), *paired] if others else paired
+	return [*(_row(group.amount, group, centre_number) for group in others), *paired]
+
+
 def _with_tax_keys(found: list[Row], settings: Settings) -> list[Row]:
 	"""Tax key 40 on each row that touches an automatic account; reached only when the settings allow it."""
 	return [
-		Row(row.amount, row.side, row.account, row.contra_account, LIFT_AUTOMATIC)
+		Row(
+			row.amount,
+			row.side,
+			row.account,
+			row.contra_account,
+			LIFT_AUTOMATIC,
+			row.against,
+			row.cost_center,
+		)
 		if {row.account, row.contra_account} & settings.automatic_accounts
 		else row
 		for row in found

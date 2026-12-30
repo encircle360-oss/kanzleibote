@@ -25,7 +25,7 @@ Each part adds its own tests and its own CI workflow when it arrives.
 
 ## The format package as a dependency
 
-The app names the format package in `pyproject.toml` as `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, a commit of this repository whose folder `format/` it needs, until the format package has a release. A change to `format/` that the app uses is followed by a commit that moves this pin to it. The tests without a bench install `./format` from the checkout. While the repository is private, the Frappe site job lets git fetch this repository with the token of the run, for this repository only; once it is public, those two lines of the job go and anybody can install the app with bench as it is.
+The app names the format package in `pyproject.toml` as `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, a commit of this repository whose folder `format/` it needs, until the format package has a release. A change to `format/` that the app uses is followed by a commit that moves this pin to it. The tests without a bench install `./format` from the checkout, and the Frappe site job installs it from the checkout over the pinned commit, so that the site tests always run against the format package of the same commit. A pinned commit of a branch stays reachable once that branch is merged with a merge commit; the pin then moves to the merge commit on `main`. While the repository is private, the Frappe site job lets git fetch this repository with the token of the run, for this repository only; once it is public, those two lines of the job go and anybody can install the app with bench as it is.
 
 ## Files of other vendors
 

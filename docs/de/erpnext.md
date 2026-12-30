@@ -1,16 +1,16 @@
-<!-- translated from docs/en/erpnext.md sha256 55c05f6d49505e62c0eaa03c5ec6986c8803069588110891c0f284e75829cc05 -->
+<!-- translated from docs/en/erpnext.md sha256 650ec8140022e10a7807949133d2c224b3a5d2236765cff87e8df9855c0c685f -->
 # ERPNext
 
 [English](../en/erpnext.md)
 
-Wie die Frappe-App die Eingabe einer Übergabe aus den eigenen Datensätzen von ERPNext baut: was sie liest, die Regel, die Hauptbucheinträge zu Zeilen des Buchungsstapels macht, was sie abweist und wo die Unternehmensnummern, die sie braucht, ihren Platz haben sollen. Die App ist ein Nutzer des Formatpakets ([Eingabeformat](eingabeformat.md)); sie legt keinen DocType und kein Custom Field an. Die Funktionen sind `kanzleibote.reading.read` (die Eingabe und Hinweise) und `kanzleibote.reading.build` (die Übergabe selbst); eine Oberfläche dafür gibt es noch nicht.
+Wie die Frappe-App die Eingabe einer Übergabe aus den eigenen Datensätzen von ERPNext baut: was sie liest, die Regel, die Hauptbucheinträge zu Zeilen des Buchungsstapels macht, was der Stapel trägt und was nicht, was die App abweist und wo die Unternehmensnummern, die sie braucht, ihren Platz haben sollen. Die App ist ein Nutzer des Formatpakets ([Eingabeformat](eingabeformat.md)); sie legt noch keinen DocType und kein Custom Field an. Die Funktionen sind `kanzleibote.reading.read` (die Eingabe und Hinweise) und `kanzleibote.reading.build` (die Übergabe selbst); eine Oberfläche dafür gibt es noch nicht.
 
 ## Wie eine Übergabe entsteht
 
-1. Die Leseseite prüft die Einstellungen, findet das Wirtschaftsjahr und liest die Hauptbucheinträge des Zeitraums mit ihren Belegen, Kontonummern, Parteien und Belegbildern ([Was gelesen wird](#was-gelesen-wird)).
-2. Sie macht aus den Einträgen jedes Belegs Zeilen ([Von Hauptbucheinträgen zu Zeilen](#von-hauptbucheinträgen-zu-zeilen)) und setzt die neutrale Eingabe `kanzleibote-handover/1` zusammen; jedes Problem jedes Belegs wird gesammelt, und jedes Problem weist die ganze Übergabe ab ([Was abgewiesen wird](#was-abgewiesen-wird)).
-3. Das Formatpaket liest diese Eingabe, prüft sie noch einmal und baut die Dateien: das Belegpaket mit einer Beleg-ID je Beleg und den Buchungsstapel, oder für einen Bestand auf der neuen Version des Belegspeichers den Stapel ohne Belegverknüpfungen und die nach der Rechnungsnummer benannten einfachen Belegdateien ([Das Formatpaket](formatpaket.md)).
-4. Der Aufrufer liefert die Dateien aus und bewahrt danach den neuen Stand der Beleg-IDs auf.
+1. Die Leseseite prüft die Einstellungen, verlangt das unveränderliche Hauptbuch, findet das Wirtschaftsjahr und liest die Hauptbucheinträge des Zeitraums mit ihren Belegen, Konten, Parteien, Kostenstellen und Belegbildern ([Was gelesen wird](#was-gelesen-wird)).
+2. Sie macht aus den Einträgen jedes Belegs Zeilen ([Von Hauptbucheinträgen zu Zeilen](#von-hauptbucheinträgen-zu-zeilen)) und setzt die neutrale Eingabe `kanzleibote-handover/1` zusammen; jedes Problem jedes Belegs wird gesammelt, jeweils mit seinem Beleg und dem Ausweg benannt, und jedes Problem weist die ganze Übergabe ab ([Was abgewiesen wird](#was-abgewiesen-wird)).
+3. Das Formatpaket liest diese Eingabe, prüft sie noch einmal und baut die Dateien: das Belegpaket mit einer Beleg-ID je Beleg und den Buchungsstapel, oder für einen Bestand auf der neuen Version des Belegspeichers den Stapel ohne Belegverknüpfungen und die nach der Rechnungsnummer benannten einfachen Belegdateien ([Das Formatpaket](formatpaket.md)). Die `document.xml` muss das Schema des Herstellers bestehen; ein Bau ohne das Schema im Cache wird abgewiesen.
+4. Der Aufrufer bewahrt den neuen Stand der Beleg-IDs auf (`handover.document_ids.to_state()`), bevor die Dateien den Bau verlassen, liefert die Dateien aus und bewahrt danach `handover.document_ids.confirmed().to_state()` auf.
 
 Solange es keine Oberfläche gibt, lässt sich eine Übergabe in `bench --site <site> console` bauen, hier mit erfundenen Nummern:
 
@@ -25,83 +25,133 @@ settings = {
 	"automatic_accounts": ["8400"],
 	"tax_accounts": ["1571", "1576", "1771", "1776"],
 }
-result = reading.read("Muster GmbH", "2026-11-01", "2026-11-30", settings)  # the input and the notes
-handover = reading.build("Muster GmbH", "2026-11-01", "2026-11-30", settings, document_ids=None)
+releases = {"Sales Invoice ACC-SINV-2026-00007": "Rechnung nur auf Papier vorhanden"}
+result = reading.read("Muster GmbH", "2026-11-01", "2026-11-30", settings, releases=releases)
+handover = reading.build(
+	"Muster GmbH", "2026-11-01", "2026-11-30", settings, document_ids=None, releases=releases
+)
 handover.names(), handover.warnings, handover.document_ids.to_state()
 ```
 
-`kanzleibote_format.handover.write(handover, folder)` schreibt die Dateien in einen Ordner; bewahren Sie `handover.document_ids.to_state()` auf und übergeben Sie es als `document_ids` an die nächste Übergabe desselben Bestands.
+`kanzleibote_format.handover.write(handover, folder)` schreibt die Dateien in einen Ordner; bewahren Sie den Stand auf und übergeben Sie ihn als `document_ids` an die nächste Übergabe desselben Bestands.
 
 ## Was gelesen wird
 
 Für ein Unternehmen und einen Zeitraum (als Vorgabe ein Kalendermonat):
 
+- **das unveränderliche Hauptbuch** (Accounts Settings, `enable_immutable_ledger`) muss eingeschaltet sein: mit ihm bucht ERPNext eine Stornierung als Umkehrbuchung am Tag der Stornierung und entfernt nie die Einträge eines Belegs, so dass ein Beleg, den die Kanzlei schon hat, bleibt, wie er übergeben wurde. Ohne es wird keine Übergabe gebaut;
 - **die Hauptbucheinträge** des Zeitraums mit `is_cancelled = 0`, nach Beleg gruppiert; ihr Betrag ist Soll minus Haben in der Währung des Unternehmens, die EUR sein muss;
-- **der Beleg jeder Gruppe**, gebucht: Sales Invoice (Art Ausgangsrechnung), Purchase Invoice (Eingangsrechnung), Journal Entry und Payment Entry (sonstige);
+- **der Beleg jeder Gruppe**: Sales Invoice (Art Ausgangsrechnung), Purchase Invoice (Eingangsrechnung), Journal Entry und Payment Entry (sonstige);
 - **das Wirtschaftsjahr** des ersten Tags des Zeitraums (`Fiscal Year`), dessen Beginn in Header-Feld 13 geht;
-- **die Kontonummer** jedes Kontos (`Account.account_number`) und der Name jeder Partei;
-- **die Belegbilder**: für eine Sales Invoice ihr gespeichertes PDF, das die Apps der Familie beim Buchen im Anhangsfeld `invoice_pdf` halten (die im Feld genannte und an die Rechnung angehängte Datei; die Vorlage von Versandbote legt das Feld an, und eine App, die das hybride PDF speichert, füllt es); ohne das Feld oder eine gespeicherte Datei wird die Rechnung ohne Bild übergeben, mit Hinweis. Für die anderen Belege die an sie angehängten Dateien (`File` mit `attached_to_doctype` und `attached_to_name`), die älteste zuerst: die erste ist das Belegbild, die übrigen werden angeheftet.
+- **von jedem Konto** seine Nummer, Kontoart und Stammart (`Account.account_number`, `account_type`, `root_type`);
+- **die Belegbilder**: für eine Sales Invoice ihr gespeichertes PDF, das die Apps der Familie beim Buchen im Anhangsfeld `invoice_pdf` halten (die im Feld genannte und an die Rechnung angehängte Datei; die Vorlage von Versandbote legt das Feld an, und eine App, die das hybride PDF speichert, füllt es). Für die anderen Belege die an sie angehängten Dateien (`File` mit `attached_to_doctype` und `attached_to_name`), die älteste zuerst: die erste ist das Belegbild, die übrigen werden angeheftet. Genommen werden nur Dateien der Typen, die jede Version des Belegspeichers annimmt (PDF, GIF, JPG, JPEG, TIF, TIFF, PNG, XML); andere bleiben mit Hinweis weg. Sobald ein Beleg mit einer Beleg-ID übergeben wurde, steht sein Bildsatz fest: die Dateien werden über die SHA-256 wiedergefunden, die der Stand der Beleg-IDs hält, und eine später angehängte Datei bleibt mit Hinweis weg, damit ein späterer Anhang den Beleg nicht „geändert" macht.
+
+Jede Art von Datensatz wird mit einer Abfrage für den ganzen Zeitraum gelesen (Einträge, Konten, die Belege jedes Typs, ihre Dateien, die Rechnungsnummern der ausgeglichenen Eingangsrechnungen), nicht mit einer je Beleg.
+
+## Was ausgegeben wird und was nicht
 
 Je Beleg trägt die Eingabe:
 
 | Eingabe | Sales Invoice | Purchase Invoice | Payment Entry | Journal Entry |
 |---|---|---|---|---|
-| `number` | Name | Name | Name | Name |
-| Belegfeld 1 | Name | `bill_no`, wo es ins Feld passt, sonst Name | Name | Name |
-| `partner_account` | Kunde (sein Name) | Lieferant (sein Name) | Partei, bei Customer oder Supplier | keins |
+| `number`, `source` | Name; `Sales Invoice <name>` | Name; `Purchase Invoice <name>` | Name; `Payment Entry <name>` | Name; `Journal Entry <name>` |
+| Belegfeld 1 | Name | `bill_no`, wo es ins Feld passt, sonst Name mit Hinweis | das Belegfeld 1 der Rechnung, die jede Zeile ausgleicht, sonst der eigene Name | Name |
+| `partner_account` | Kunde (sein Name) | Lieferant (sein Name) | Partei, wo ihre Zeilen den Debitor oder Kreditor berühren | keins |
 | `partner_name` | `customer_name` | `supplier_name` | `party_name` | keiner (`user_remark` oder `title` als Bezeichnung) |
-| `gross_amount` | Gesamtbetrag in Unternehmenswährung (gerundeter Betrag, wo gerundet wird) | ebenso | zugeordneter plus nicht zugeordneter Betrag | Summe der Soll-Einträge |
-| `net_amount`, `tax_amount` | Nettosumme und Steuern, wo sie den Bruttobetrag ergeben | ebenso | keine | keine |
-| Buchungstext | Kundenname | Lieferantenname | Name der Partei, sonst Bemerkung | `user_remark`, sonst `title`, sonst Name |
+| `gross_amount` | Gesamtbetrag in Unternehmenswährung (gerundeter Betrag, wo gerundet wird) | ebenso | zugeordneter plus nicht zugeordneter Betrag, wo die Partei in den Zeilen steht; sonst die Summe der Zeilen | Summe der Zeilen |
+| `net_amount`, `tax_amount` | Nettosumme und Steuern in Unternehmenswährung, wo sie den Bruttobetrag ergeben | ebenso | keine | keine |
+| Buchungstext | Kundenname | Lieferantenname | Name der Partei und die Nummer der Zahlung; sonst Bemerkung | `user_remark`, sonst `title`, sonst Name |
+| Datum auf dem Beleg (im Hinweis) | Buchungsdatum | `bill_date` | Buchungsdatum | Buchungsdatum |
 
-Der Buchungstext wird auf die 60 Zeichen gekürzt, die der Stapel erlaubt.
+Je Zeile:
+
+- **Belegfeld 1 für offene Posten**: Eine Zeile, die eine Rechnung ausgleicht (eine Zahlung oder eine Gutschrift zu ihrer Rechnung), trägt das Belegfeld 1 der Rechnung (ihren Namen, bei einer Eingangsrechnung `bill_no`, wo es passt), damit die Offene-Posten-Liste der Kanzlei Zahlung und Rechnung zusammenbringt; die eigene Nummer der Zahlung steht im Buchungstext.
+- **KOST1** (Feld 37): die Kostenstelle eines Eintrags auf einem Erlös- oder Aufwandskonto, über die `cost_centers` der Einstellungen auf einen Code aus 1 bis 8 Buchstaben und Ziffern abgebildet; ohne diese Abbildung wird keine Kostenstelle geschrieben, und eine nicht abgebildete Kostenstelle wird abgewiesen.
+- **Fälligkeitsdatum** (Feld 117): das `due_date` der Rechnung auf jeder Zeile einer Rechnung.
+- **EU-Land und USt-IdNr.** (Feld 40): auf den Zeilen einer Sales Invoice, die auf einem Konto buchen, das die Einstellungen unter `intra_community_accounts` nennen, die `tax_id` der Rechnung, bereinigt (Leerzeichen, Punkte und Bindestriche entfernt, `GR` als `EL`); abgewiesen, wenn sie keine USt-IdNr. eines anderen EU-Mitgliedstaats ist. ERPNext selbst kennzeichnet eine Lieferung nicht als innergemeinschaftlich; das tut die Kontenliste der Einstellungen. Erwerbe werden nicht gekennzeichnet, da nicht feststeht, was Feld 40 für sie hält.
+
+Nicht ausgegeben werden: das Leistungsdatum (Feld 115), da ERPNext an einer Rechnung kein Leistungsdatum führt (die Postendaten der Rechnungsabgrenzung sind keins); Steuerschlüssel und die übrigen Steuerfelder (siehe unten); Kostenstellen von Bestandskonten; die Zahlungsbedingungen über das Fälligkeitsdatum hinaus.
+
+## Steuer und Umsatzsteuer-Voranmeldung
+
+ERPNext bucht Steuer ausdrücklich auf Steuerkonten; der Stapel trägt die Steuer deshalb als eigene Zeilen auf den Steuerkonten und **keinen Steuerschlüssel**; ein Automatikkonto wird abgewiesen oder mit Schlüssel 40 geschrieben, der seine Automatikfunktion aufhebt. Das Buchhaltungsprogramm der Kanzlei bucht die Beträge also, bekommt aber aus einem solchen Stapel weder eine Steuerbemessungsgrundlage noch einen Steuersatz je Buchung: Es kann daraus die Kennzahlen der Umsatzsteuer-Voranmeldung nicht ableiten, Steuer nicht gegen Erlös abstimmen und die Zusammenfassende Meldung nicht daraus füllen. Welche Kennzahlen es aus ausdrücklichen Steuerzeilen füllt, ist nicht geprüft. **Ein Unternehmen, das solche Stapel übergibt, vereinbart mit seiner Kanzlei, wer die Umsatzsteuer-Voranmeldung erstellt und abgibt und aus welchen Zahlen** (zum Beispiel aus dem eigenen Umsatzsteuerbericht von ERPNext).
 
 ## Von Hauptbucheinträgen zu Zeilen
 
-ERPNext bucht Steuer ausdrücklich auf Steuerkonten. Die Zeilen des Stapels tragen deshalb keinen Steuerschlüssel, jede Zeile steht auf einem Konto ohne Automatikfunktion, und ein Steuereintrag ist eine eigene Zeile; sonst berechnete der Import die Steuer ein zweites Mal ([Übergabe](uebergabe.md#buchhalterische-prüfungen)). Die Regel, in `kanzleibote/ledger_rows.py`:
+Die Regel, in `kanzleibote/ledger_rows.py`, schreibt die Zeilen so, wie eine Kanzlei einen Beleg liest: jedes Konto des Belegs gegen die Partei des Belegs.
 
-1. **Kontonummer.** Ein Parteieintrag eines Customer oder Supplier trägt den Namen der Partei, der in dieser App-Familie ihre Debitoren- oder Kreditorennummer ist: Ziffern, Sachkontenlänge + 1 davon, nicht mit 0 beginnend. Jeder andere Eintrag trägt die Nummer seines Kontos: Ziffern, höchstens die Sachkontenlänge.
-2. **Seiten.** Der Betrag jedes Eintrags ist Soll minus Haben; Einträge von null entfallen. Soll- und Habenseite müssen gleich sein.
-3. **Ein Eintrag auf einer Seite.** Hat eine Seite genau einen Eintrag, ist er das Gegenkonto jeder Zeile, eine Zeile je Eintrag der anderen Seite; eine Zeile auf einem Soll-Eintrag hat die Seite S, auf einem Haben-Eintrag H. Haben beide Seiten je einen Eintrag, ist der Parteieintrag das Gegenkonto, sonst der Haben-Eintrag.
-4. **Paarung.** Sonst werden beide Seiten geordnet (Parteieinträge zuerst, dann Einträge auf Konten, die keine Steuerkonten sind, dann Steuerkonten; innerhalb jeder Gruppe nach Kontonummer, dann nach dem Namen des Eintrags) und gepaart: Jede Zeile nimmt den kleineren der offenen Beträge des ersten Soll- und des ersten Haben-Eintrags. Keine Zeile hat mehr als einen Eintrag je Seite, und es gibt höchstens n + m − 1 Zeilen.
-5. **Automatikkonten.** Ein Eintrag auf einem Konto, das die Einstellungen als Automatikkonto nennen, wird abgewiesen; mit `automatic_accounts_mode: key_40` tragen die Zeilen, die es berühren, den Steuerschlüssel 40, der die Automatik aufhebt.
+1. **Kontonummer.** Ein Eintrag mit einem Customer oder Supplier auf einem Forderungskonto unter den Aktiva oder einem Verbindlichkeitskonto unter den Passiva trägt den Namen der Partei, der in dieser App-Familie ihre Debitoren- oder Kreditorennummer ist: Ziffern, Sachkontenlänge + 1 davon, Debitoren von 10000 bis 69999 und Kreditoren von 70000 bis 99999 bei Sachkontenlänge 4 (in beiden Kontenrahmen). Ein Supplier mit einer Debitorennummer oder ein Customer mit einer Kreditorennummer wird abgewiesen. Jeder andere Eintrag trägt die Nummer seines Kontos, auch ein Eintrag mit einer Partei auf einem anderen Konto: eine erhaltene Anzahlung auf einem eigenen Personenkonto (ein Forderungskonto unter den Passiva) bleibt auf diesem Konto, und der Debitor wird nicht berührt.
+2. **Saldieren.** Der Betrag jedes Eintrags ist Soll minus Haben; Einträge werden je Kontonummer (und Kostenstelle) saldiert, so dass keine Zeile ein Konto gegen sich selbst bewegt. Eine Partei behält ihre Beträge je Rechnung, auf die sie sich bezieht (`against_voucher`).
+3. **Das Zentrum.** Eine Kontonummer ist das Zentrum, und jede andere bekommt eine Zeile dagegen: die eine Partei des Belegs; ohne Partei sein eines Bank- oder Kassenkonto; ohne das eine Kontonummer, die allein eine Seite bildet; ohne das das `clearing_account` der Einstellungen (auch wenn ein Beleg zwei Parteien hat). Ein Beleg ohne Zentrum wird abgewiesen, außer die Einstellungen sagen `pairing_fallback: greedy`: dann werden beide Seiten der Reihe nach gepaart, mit Warnung.
+4. **Steuerschuld des Leistungsempfängers.** Steuereinträge, die sich genau aufheben, Vorsteuer gegen Umsatzsteuer eines Einkaufs mit Steuerschuld des Leistungsempfängers oder eines innergemeinschaftlichen Erwerbs, bilden eine eigene Zeile statt zweier Zeilen gegen das Zentrum.
+5. **Mehrere Rechnungen.** Bezieht sich die Partei auf mehrere Rechnungen (eine Zahlung mehrerer Rechnungen oder einer Rechnung und einer Gutschrift), werden ihre Zeilen je Rechnung geteilt, so dass jede Zeile die Rechnung trägt, die sie ausgleicht: Der größte andere Eintrag (die Bank) nimmt den Betrag jeder Rechnung, und weitere Einträge wie ein Skonto gehen an die erste Rechnung.
+6. **Automatikkonten.** Ein Eintrag auf einem Konto, das die Einstellungen als Automatikkonto nennen, wird abgewiesen; mit `automatic_accounts_mode: key_40` tragen die Zeilen, die es berühren, den Steuerschlüssel 40.
 
-Jede Zeile trägt die Beleg-ID ihres Belegs, Belegfeld 1 und den Buchungstext; jeder Beleg ist ausgeglichen, und bei einer Rechnung ist die Nettobewegung auf dem Personenkonto gleich ihrem Bruttobetrag, was das Formatpaket noch einmal prüft.
+Jede Zeile trägt die Beleg-ID ihres Belegs; jeder Beleg ist ausgeglichen, und bei einer Rechnung ist die Nettobewegung auf dem Personenkonto gleich ihrem Bruttobetrag (null bei einer Rechnung, die in ihrem eigenen Beleg bezahlt ist), was das Formatpaket noch einmal prüft.
 
 Beispiele mit den Nummern der Tests (SKR03, Sachkontenlänge 4):
 
 | Beleg | Hauptbucheinträge (Soll + / Haben −) | Zeilen (Betrag, S/H, Konto, Gegenkonto) |
 |---|---|---|
 | Ausgangsrechnung | 10001 +119,00, 8401 −100,00, 1776 −19,00 | 100,00 H 8401 10001; 19,00 H 1776 10001 |
-| Aufgeteilte Ausgangsrechnung | 10001 +172,50, 8401 −100,00, 8300 −50,00, 1776 −19,00, 1771 −3,50 | eine H-Zeile je Erlös- und Steuerkonto gegen 10001 |
-| Gutschrift an einen Kunden | 10001 −119,00, 8401 +100,00, 1776 +19,00 | 100,00 S 8401 10001; 19,00 S 1776 10001 |
+| Ausgangsrechnung mit Skontokonto | 10001 +1130,50, 8730 +50,00, 8401 −1000,00, 1776 −180,50 | 1000,00 H 8401 10001; 50,00 S 8730 10001; 180,50 H 1776 10001 |
+| Gutschrift an einen Kunden | 10001 −119,00, 8401 +100,00, 1776 +19,00 | 100,00 S 8401 10001; 19,00 S 1776 10001, Belegfeld 1 die Rechnung |
 | Eingangsrechnung | 4930 +100,00, 1576 +19,00, 70001 −119,00 | 100,00 S 4930 70001; 19,00 S 1576 70001 |
 | Einkauf mit Steuerschuld des Leistungsempfängers | 4930 +100,00, 1577 +19,00, 70001 −100,00, 1787 −19,00 | 100,00 S 4930 70001; 19,00 S 1577 1787 |
+| Eingangsrechnung, sofort bar bezahlt | 4930 +100,00, 1576 +19,00, 70001 −119,00 und +119,00, 1000 −119,00 | 100,00 S 4930 1000; 19,00 S 1576 1000 |
 | Zahlung mit Skonto | 1200 +116,62, 8730 +2,00, 1776 +0,38, 10001 −119,00 | 116,62 S 1200 10001; 2,00 S 8730 10001; 0,38 S 1776 10001 |
-| Buchungssatz, mehrere Zeilen | 4930 +50, 4970 +70, 1200 −100, 1000 −20 | 20 S 4930 1000; 30 S 4930 1200; 70 S 4970 1200 |
+| Zahlung zweier Rechnungen | 1200 +357,00, 10001 −119,00 (Rechnung 1), −238,00 (Rechnung 2) | 119,00 S 1200 10001 (Rechnung 1); 238,00 S 1200 10001 (Rechnung 2) |
+| Zahlung einer Rechnung und einer Gutschrift | 1200 +119,00, 10001 −238,00 (Rechnung), +119,00 (Gutschrift) | 238,00 S 1200 10001 (Rechnung); 119,00 H 1200 10001 (Gutschrift) |
+| Erhaltene Anzahlung auf einem eigenen Personenkonto | 1200 +119,00, 1710 −119,00 (mit dem Kunden) | 119,00 H 1710 1200 |
 | Buchungssatz, je eine Zeile | 4970 +12,50, 1200 −12,50 | 12,50 S 4970 1200 |
+| Buchungssatz, Bank und Kasse | 4930 +50, 4970 +70, 1200 −100, 1000 −20 | abgewiesen; mit Verrechnungskonto 1360: 20 H 1000 1360; 100 H 1200 1360; 50 S 4930 1360; 70 S 4970 1360 |
 
-Ein Einkauf mit Steuerschuld des Leistungsempfängers ist in ERPNext 16 eine Purchase Invoice, deren Steuern auf die Nettosumme Vorsteuer hinzufügen und Umsatzsteuer abziehen (`add_deduct_tax: Deduct`), so dass der Gesamtbetrag der Nettobetrag ist; die Regel paart Aufwand mit Kreditor und Vorsteuer mit Umsatzsteuer. Das Skonto sind die Abzüge der Payment Entry: das Skonto auf seinem Konto und, wo die Steuer berichtigt wird, der Anteil der Umsatzsteuer auf dem Steuerkonto.
+Ein Einkauf mit Steuerschuld des Leistungsempfängers ist in ERPNext 16 eine Purchase Invoice, deren Steuern auf die Nettosumme Vorsteuer hinzufügen und Umsatzsteuer abziehen (`add_deduct_tax: Deduct`), so dass der Gesamtbetrag der Nettobetrag ist. Das Skonto sind die Abzüge der Payment Entry: das Skonto auf seinem Konto und, wo die Steuer berichtigt wird, der Anteil der Umsatzsteuer auf dem Steuerkonto.
 
 ## Was abgewiesen wird
 
-Die Leseseite sammelt jedes Problem und weist die ganze Übergabe ab, mit jedem davon:
+Die Leseseite sammelt jedes Problem und weist die ganze Übergabe ab, mit jedem Beleg und dem Grund:
 
+- das unveränderliche Hauptbuch ist ausgeschaltet;
 - ein Eintrag auf einem Konto ohne Kontonummer oder mit mehr Stellen als die Sachkontenlänge;
-- eine Partei, deren Name keine Debitoren- oder Kreditorennummer mit Sachkontenlänge + 1 Stellen ist, oder eine Partei eines anderen Typs als Customer oder Supplier;
-- ein Beleg, dessen Soll- und Habenseite verschieden sind;
+- eine Partei, deren Name keine Debitoren- oder Kreditorennummer mit Sachkontenlänge + 1 Stellen ist, oder deren Nummer im Bereich des anderen Parteityps liegt, oder eine Partei eines anderen Typs als Customer oder Supplier auf einem Forderungs- oder Verbindlichkeitskonto;
+- ein Beleg, dessen Soll- und Habenseite verschieden sind, oder der kein Zentrum hat, während die Einstellungen weder ein Verrechnungskonto nennen noch die Paarung der Reihe nach erlauben;
 - ein Automatikkonto, außer die Einstellungen erlauben den Steuerschlüssel 40;
-- Hauptbucheinträge eines anderen Belegtyps als der vier (zum Beispiel Stock Entry, Purchase Receipt, Period Closing Voucher);
-- ein stornierter Beleg, dessen Einträge im Hauptbuch bleiben, wie ERPNext Stornos mit dem unveränderlichen Hauptbuch bucht (Accounts Settings `enable_immutable_ledger`): die ursprünglichen Einträge und ihr Storno zählen beide, oft in verschiedenen Zeiträumen;
-- ein Beleg, der im übergebenen Stand der Beleg-IDs steht, also übergeben wurde, und seither storniert ist;
+- eine Kostenstelle ohne Code, wenn die Einstellungen Kostenstellen abbilden;
+- eine innergemeinschaftliche Lieferung, deren Rechnung keine USt-IdNr. eines anderen EU-Mitgliedstaats hat;
+- eine Rechnung ohne Belegbild, außer der Aufrufer gibt sie mit einem Grund frei (`releases`, nach `"<doctype> <name>"`); der Grund geht in die Warnungen der Übergabe. Andere Belege ohne Bild gehen mit Warnung hinaus;
+- eine Eröffnungsbuchung (`is_opening`): die Kanzlei übernimmt die Eröffnungssalden selbst;
+- Hauptbucheinträge eines anderen Belegtyps als der vier ([Was die App nicht unterstützt](#was-die-app-nicht-unterstützt));
+- ein stornierter Beleg, der nicht einfach weggelassen werden kann ([Stornierungen](#stornierungen));
 - ein Unternehmen, dessen Währung nicht EUR ist;
 - was das Formatpaket an der zusammengesetzten Eingabe abweist.
 
-Ein im Zeitraum stornierter Beleg ohne unveränderliches Hauptbuch hat seine Einträge und deren Storno beide als `is_cancelled` markiert; er entfällt mit Hinweis. Ein Storno nach einer Übergabe braucht einen späteren Eintrag in der Kanzlei, den das vorgeschlagene Datenmodell festhalten soll; bis dahin wird er abgewiesen, nicht erraten. Ein Beleg ohne Belegbild hat keine Beleg-ID, sein Storno nach einer Übergabe ist am Stand deshalb nicht zu erkennen.
+## Was die App nicht unterstützt
+
+- **Permanente Inventur**: Lagerbelege (Stock Entry, Purchase Receipt, Delivery Note, Stock Reconciliation, Landed Cost Voucher und dergleichen) werden abgewiesen, jeder mit diesem Grund. Die App ist für Buchhaltung ohne permanente Inventur.
+- **Spesenabrechnungen** (Expense Claims): abgewiesen; buchen Sie die Abrechnung als Journal Entry oder Purchase Invoice.
+- **Period Closing Voucher**: abgewiesen; die Kanzlei schließt das Jahr in ihrem eigenen Programm ab.
+- **Eröffnungsbuchungen**, **andere Parteitypen als Customer und Supplier** auf Forderungs- oder Verbindlichkeitskonten, **Unternehmen in einer anderen Währung** als EUR.
+- Von den Tests nicht abgedeckt: Zahlungen in anderer Währung, Kassenrechnungen eines POS-Profils, Ausbuchungen, Rechnungsabgrenzung und die Zuordnung von Anzahlungen zu Rechnungen; wo ihre Einträge nicht ausgeglichen sind, werden sie abgewiesen.
+
+## Stornierungen
+
+Mit dem unveränderlichen Hauptbuch lässt eine Stornierung die Einträge des Belegs, wie sie sind, und bucht ihre Umkehrung am Tag der Stornierung. Jeder übergebene Beleg steht im Stand der Beleg-IDs, mit oder ohne ID. Ein stornierter Beleg, dessen Einträge in den Zeitraum fallen, wird
+
+- **mit Hinweis weggelassen**, wenn er nie übergeben wurde und seine Einträge und ihre Umkehrung beide in den Zeitraum fallen, so dass sie sich zu null saldieren;
+- **abgewiesen, für diesen Beleg allein,** wenn er übergeben wurde und seine Umkehrung in diesen Zeitraum fällt, oder wenn nur sein Original oder nur seine Umkehrung in den Zeitraum fällt. Der Ausweg, bis es Korrekturübergaben gibt: die Umkehrung in der Kanzlei von Hand buchen (oder den Beleg anders ausgleichen) und ihn in `settled_cancellations` übergeben; seine Einträge werden dann in jedem Zeitraum mit Hinweis weggelassen.
+
+Andere Belege und spätere Zeiträume werden nicht blockiert: Die Prüfung sieht nur die stornierten Belege, deren Einträge im zu bauenden Zeitraum liegen.
+
+Um einen übergebenen Monat in ERPNext zu schützen, hält ein Accounting Period (Accounting > Accounting Period) für das Unternehmen und den Monat, mit geschlossenen Belegtypen, neue oder geänderte Einträge darin auf; die App legt keinen von selbst an.
+
+## Berechtigungen und Leistung
+
+Einen Endpunkt gibt es noch nicht. Der Endpunkt, der eine Übergabe baut, muss die Rolle des Benutzers prüfen und dass der Benutzer für das Unternehmen handeln darf (User Permission auf Company), und den Bau als Hintergrundjob laufen lassen, da ein Monat mit vielen Belegen viele Dateien liest und hasht. Die Leseseite liest schon jede Art von Datensatz mit einer Abfrage je Zeitraum und nur den Zeitraum selbst, nicht die ganze Geschichte.
 
 ## Unternehmensnummern
 
-Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu einer ERPNext-Company, ebenso eine Übergabe: `read` und `build` nehmen das Unternehmen und seine Einstellungen, jede Abfrage filtert nach diesem Unternehmen, und nichts Siteweites gilt für ein zweites Unternehmen. Die Leseseite nimmt die Nummern als ausdrückliches Argument, ein Mapping, das `kanzleibote.settings.read` prüft:
+Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu einer ERPNext-Company, ebenso eine Übergabe: `read` und `build` nehmen das Unternehmen und seine Einstellungen, jede Abfrage filtert nach diesem Unternehmen, und nichts Siteweites gilt für ein zweites Unternehmen. Bis es den Datensatz dafür gibt, nimmt die Leseseite die Nummern als ausdrückliches Argument, ein Mapping, das `kanzleibote.settings.read` prüft:
 
 | Einstellung | Bedeutung |
 |---|---|
@@ -110,12 +160,17 @@ Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu eine
 | `chart` | `SKR03` oder `SKR04` |
 | `automatic_accounts`, `tax_accounts` | Kontonummern des Kontenrahmens der Kanzlei, als Zeichenketten |
 | `automatic_accounts_mode` | `refuse` (Vorgabe) oder `key_40` |
+| `clearing_account` | die Kontonummer, über die ein Beleg ohne Zentrum gebucht wird (als Vorgabe leer) |
+| `pairing_fallback` | `refuse` (Vorgabe) oder `greedy`: einen Beleg ohne Zentrum der Reihe nach paaren, mit Warnung |
+| `cost_centers` | ERPNext-Kostenstelle → KOST1-Code (1 bis 8 Buchstaben und Ziffern); leer: keine Kostenstellen |
+| `intra_community_accounts` | die Konten innergemeinschaftlicher Lieferungen, deren Zeilen die USt-IdNr. des Kunden tragen |
 | `store_version` | `previous` (Vorgabe) oder `new`; mit `new` liefert `build` den Stapel ohne Belegverknüpfungen und die nach der Rechnungsnummer benannten einfachen Dateien, ohne Beleg-IDs |
 | `batch_lock`, `document_state`, `purpose` | Header-Feld 21, wie ein Dokument abgelegt wird, `real` oder `test` |
 
-**Vorgeschlagen, nicht gebaut:** ein Einstellungsdatensatz je Unternehmen (eine Zeile je Unternehmen auf einer Einstellungsseite der App, oder ein DocType „Kanzleibote Company Settings", benannt nach dem Unternehmen) mit diesen Werten, eine Untertabelle für die Automatik- und Steuerkonten mit je einem Link auf `Account`, und der Stand der Beleg-IDs je Bestand als eigener Datensatz mit einer Zeile je Beleg-ID, damit die vergebenen IDs mit dem Unternehmen in der Datenbank liegen. Als neue DocTypes brauchen sie die Zustimmung der Maintainer; bis dahin übergibt der Aufrufer die Werte und bewahrt den Stand auf.
+**Geplant, nicht gebaut:** ein Datensatz `Tax Adviser Settings` je Unternehmen mit diesen Werten, ein Datensatz `Handover` je Unternehmen und Zeitraum, der festhält, was hinausging, und ein Datensatz `Document Store ID` je vergebener ID, damit die vergebenen IDs mit dem Unternehmen in der Datenbank liegen. Sie folgen in einem eigenen Pull Request; bis dahin übergibt der Aufrufer die Werte, die Freigaben und den Stand.
 
 ## Nicht geprüft
 
 - Die Zeilen wurden auf einer Site in der CI gegen die Belege oben geprüft. Ein Stapel des Formatpakets mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege ([Übergabe](uebergabe.md#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)); ein aus dem Hauptbuch von ERPNext gebauter Stapel wurde noch nicht importiert, Steuerschlüssel ebenso wenig.
-- Zahlungen in anderer Währung, Kassenrechnungen, Rechnungen mit Ausbuchung oder Anzahlungsverrechnung und Rechnungsabgrenzung decken die Tests nicht ab; wo ihre Hauptbucheinträge nicht zum Bruttobetrag passen, werden sie abgewiesen.
+- Wie das Programm der Kanzlei die ausdrücklichen Steuerzeilen in seiner Umsatzsteuerabstimmung und -voranmeldung behandelt ([Steuer und Umsatzsteuer-Voranmeldung](#steuer-und-umsatzsteuer-voranmeldung)).
+- Ob Feld 40 ohne Steuerschlüssel eine Wirkung hat und was es für einen innergemeinschaftlichen Erwerb enthalten soll.

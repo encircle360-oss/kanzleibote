@@ -193,6 +193,8 @@ jobs:
           bench get-app kanzleibote "$GITHUB_WORKSPACE"
           bench setup requirements --dev
           git config --global --unset-all url."https://x-access-token:${TOKEN}@github.com/encircle360-oss/kanzleibote".insteadOf
+          # The app is tested against the format package of this checkout, not against the commit it pins.
+          ./env/bin/python -m pip install --force-reinstall --no-deps "$GITHUB_WORKSPACE/format"
           bench new-site --db-root-password root --admin-password admin test_site
           bench --site test_site install-app erpnext
 

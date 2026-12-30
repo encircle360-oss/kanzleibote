@@ -1,21 +1,24 @@
 """The read side: the input of a hand-over for a company and a period, from ERPNext's own records.
 
-It reads the general ledger entries of the period that are not cancelled, grouped by voucher, and for each voucher
-its document: submitted Sales Invoices, Purchase Invoices, Journal Entries and Payment Entries. The document images are
-the stored PDF of a Sales Invoice, which the apps of the family keep in the attach field `invoice_pdf`, and the files
-attached to the other vouchers. What it cannot hand over without guessing it refuses with the reason: ledger entries
-of other voucher types, a cancelled voucher whose entries stay in the ledger, and a voucher cancelled after it was
-handed over. The company numbers come as an explicit argument (settings.py). Nothing is written to the site.
+It reads the general ledger entries of the period, grouped by voucher, and for each voucher its document: submitted
+Sales Invoices, Purchase Invoices, Journal Entries and Payment Entries. The document images are the stored PDF of a
+Sales Invoice, which the apps of the family keep in the attach field `invoice_pdf`, and the files attached to the other
+vouchers. A hand-over needs ERPNext's immutable ledger, so that a voucher handed over is never changed in place: a
+cancellation stays a reversal of its own. What it cannot hand over without guessing it refuses, per voucher, with the
+reason and the way out. The company numbers come as an explicit argument (settings.py). Nothing is written to the
+site, and every kind of record is read with one query per period, not one per voucher.
 """
 
-from collections.abc import Mapping
+import os
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 
 import frappe
 from frappe.utils import getdate
-from kanzleibote_format import handover, model
-from kanzleibote_format.document_ids import DocumentIds
+from kanzleibote_format import document_files, handover, model
+from kanzleibote_format.document_ids import SOURCE_PREFIX, DocumentIds
 from kanzleibote_format.errors import HandoverRefused
 
 from kanzleibote import settings as company_settings
@@ -25,6 +28,67 @@ from kanzleibote.vouchers import INVOICES, KINDS, VoucherFacts, handover_input
 # The attach field the apps of the family keep the PDF of a submitted Sales Invoice in, stored at submit.
 STORED_PDF_FIELD = "invoice_pdf"
 DOCTYPES = tuple(KINDS)
+UNSUPPORTED = {
+	"Period Closing Voucher": "closes the fiscal year in ERPNext; the tax office closes the year in its own program, "
+	"so it is not handed over",
+	"Expense Claim": "expense claims are not handed over; book the claim as a Journal Entry or Purchase Invoice",
+}
+STOCK = (
+	"Stock Entry",
+	"Purchase Receipt",
+	"Delivery Note",
+	"Stock Reconciliation",
+	"Landed Cost Voucher",
+	"Asset Capitalization",
+	"Subcontracting Receipt",
+)
+GL_FIELDS = (
+	"name",
+	"voucher_type",
+	"voucher_no",
+	"account",
+	"debit",
+	"credit",
+	"party_type",
+	"party",
+	"against_voucher_type",
+	"against_voucher",
+	"cost_center",
+	"is_opening",
+)
+VOUCHER_FIELDS = {
+	"Sales Invoice": (
+		"customer",
+		"customer_name",
+		"base_net_total",
+		"base_total_taxes_and_charges",
+		"due_date",
+		"tax_id",
+	),
+	"Purchase Invoice": (
+		"supplier",
+		"supplier_name",
+		"bill_no",
+		"bill_date",
+		"base_net_total",
+		"base_total_taxes_and_charges",
+		"due_date",
+		"tax_id",
+	),
+	"Journal Entry": ("user_remark", "title"),
+	"Payment Entry": (
+		"party_type",
+		"party",
+		"party_name",
+		"remarks",
+		"payment_type",
+		"base_total_allocated_amount",
+		"unallocated_amount",
+		"source_exchange_rate",
+		"target_exchange_rate",
+	),
+}
+INVOICE_TOTALS = ("base_grand_total", "base_rounded_total", "disable_rounded_total")
 
 
 @dataclass
@@ -37,136 +101,185 @@ def _decimal(value) -> Decimal:
 	return Decimal(str(value or 0)).quantize(Decimal("0.01"))
 
 
-def stored_pdf(document) -> str | None:
-	"""The path of the stored PDF of a Sales Invoice: the file named in its field invoice_pdf and attached to it, or
-	None when the field is missing, empty or names no file of the invoice."""
-	url = document.get(STORED_PDF_FIELD)
-	if not url:
-		return None
-	found = frappe.get_all(
-		"File",
-		filters={"file_url": url, "attached_to_doctype": document.doctype, "attached_to_name": document.name},
-		pluck="name",
-		order_by="creation desc, name desc",
-		limit=1,
-	)
-	return frappe.get_doc("File", found[0]).get_full_path() if found else None
-
-
-def attached_files(doctype: str, name: str) -> tuple[str, ...]:
-	"""The paths of the files attached to a voucher, oldest first."""
-	names = frappe.get_all(
-		"File",
-		filters={"attached_to_doctype": doctype, "attached_to_name": name, "is_folder": 0},
-		pluck="name",
-		order_by="creation asc, name asc",
-	)
-	return tuple(frappe.get_doc("File", file).get_full_path() for file in names)
-
-
-def _entries(doctype: str, name: str, account_numbers: dict[str, str]) -> tuple[Entry, ...]:
-	rows = frappe.get_all(
-		"GL Entry",
-		filters={"voucher_type": doctype, "voucher_no": name, "is_cancelled": 0},
-		fields=["name", "account", "debit", "credit", "party_type", "party"],
-		order_by="name asc",
-	)
-	return tuple(
-		Entry(
-			name=row.name,
-			account=row.account,
-			account_number=account_numbers.get(row.account) or "",
-			debit=_decimal(row.debit),
-			credit=_decimal(row.credit),
-			party_type=row.party_type or "",
-			party=row.party or "",
-		)
-		for row in rows
-	)
-
-
-def _gross(document) -> Decimal | None:
+def _gross(doctype: str, row) -> Decimal | None:
 	"""What the voucher moves on its party, in the company's currency."""
-	if document.doctype in INVOICES:
-		total = document.base_grand_total
-		if not document.get("disable_rounded_total") and document.get("base_rounded_total"):
-			total = document.base_rounded_total
+	if doctype in INVOICES:
+		total = row.base_grand_total
+		if not row.disable_rounded_total and row.base_rounded_total:
+			total = row.base_rounded_total
 		return _decimal(total)
-	if document.doctype == "Payment Entry" and document.party_type in ("Customer", "Supplier"):
+	if doctype == "Payment Entry" and row.party_type in ("Customer", "Supplier"):
 		# ERPNext's own party amount (PaymentEntry.set_difference_amount): what is allocated plus what is not.
-		rate = (
-			document.source_exchange_rate
-			if document.payment_type == "Receive"
-			else document.target_exchange_rate
-		)
+		rate = row.source_exchange_rate if row.payment_type == "Receive" else row.target_exchange_rate
 		return _decimal(
-			Decimal(str(document.base_total_allocated_amount or 0))
-			+ Decimal(str(document.unallocated_amount or 0)) * Decimal(str(rate or 1))
+			Decimal(str(row.base_total_allocated_amount or 0))
+			+ Decimal(str(row.unallocated_amount or 0)) * Decimal(str(rate or 1))
 		)
 	return None
 
 
-def facts(document, account_numbers: dict[str, str], notes: list[str]) -> VoucherFacts:
-	doctype = document.doctype
-	party_type = party = party_name = text = ""
-	due_date = None
-	net = tax = None
-	if doctype == "Sales Invoice":
-		party_type, party, party_name = "Customer", document.customer, document.customer_name
-		path = stored_pdf(document)
-		files = (path,) if path else ()
-		if not path:
-			notes.append(f"Sales Invoice {document.name}: no stored PDF in the field {STORED_PDF_FIELD}")
-	elif doctype == "Purchase Invoice":
-		party_type, party, party_name = "Supplier", document.supplier, document.supplier_name
-		files = attached_files(doctype, document.name)
-	else:
-		files = attached_files(doctype, document.name)
-		if doctype == "Payment Entry":
-			party_type, party, party_name = (
-				document.party_type or "",
-				document.party or "",
-				document.party_name or "",
-			)
-			text = document.get("remarks") if not party_name else ""
-		else:
-			text = document.get("user_remark") or document.get("title") or ""
+def _vouchers(doctype: str, names: list[str]) -> dict[str, frappe._dict]:
+	"""The fields the hand-over needs of the vouchers of one type, in one query."""
+	if not names:
+		return {}
+	fields = ["name", "docstatus", "posting_date", "is_opening", *VOUCHER_FIELDS[doctype]]
 	if doctype in INVOICES:
-		net, tax = _decimal(document.base_net_total), _decimal(document.base_total_taxes_and_charges)
-		due_date = getdate(document.due_date) if document.get("due_date") else None
+		fields += INVOICE_TOTALS
+		if doctype == "Sales Invoice" and frappe.get_meta(doctype).has_field(STORED_PDF_FIELD):
+			fields.append(STORED_PDF_FIELD)
+	return {row.name: row for row in frappe.get_all(doctype, filters={"name": ["in", names]}, fields=fields)}
+
+
+def _files(by_type: Mapping[str, Iterable[str]]) -> dict[tuple[str, str], list[frappe._dict]]:
+	"""The files attached to the vouchers, oldest first, in one query per voucher type."""
+	found: dict[tuple[str, str], list] = defaultdict(list)
+	for doctype, names in by_type.items():
+		names = list(names)
+		if not names:
+			continue
+		for row in frappe.get_all(
+			"File",
+			filters={"attached_to_doctype": doctype, "attached_to_name": ["in", names], "is_folder": 0},
+			fields=["name", "file_url", "file_name", "attached_to_name"],
+			order_by="creation asc, name asc",
+		):
+			found[(doctype, row.attached_to_name)].append(row)
+	return found
+
+
+def _full_path(file_url: str) -> str:
+	"""The path on disk of a file of the site by its URL, as frappe's File.get_full_path finds it; "" for a file that
+	is no file of the site."""
+	for prefix, folder in (("/private/files/", "private"), ("/files/", "public")):
+		if (file_url or "").startswith(prefix):
+			return os.path.abspath(frappe.get_site_path(folder, "files", file_url[len(prefix) :]))
+	return ""
+
+
+def _images(
+	ref: str,
+	candidates: list,
+	recorded: list[str],
+	notes: list[str],
+) -> tuple[str, ...]:
+	"""The document images of a voucher: files of an allowed type, and once the voucher was handed over the files of
+	its first hand-over, found by their SHA-256; a file attached later is left out with a note."""
+	paths = []
+	for file in candidates:
+		path = _full_path(file.file_url)
+		extension = (file.file_name or file.file_url or "").rsplit(".", 1)[-1].lower()
+		if not path:
+			notes.append(f"{ref}: attached file {file.file_name!r} is no file of the site; left out")
+			continue
+		if extension not in document_files.STRICT_TYPES:
+			notes.append(
+				f"{ref}: attached file {file.file_name!r} is of a type the document store does not take; left out"
+			)
+			continue
+		paths.append(path)
+	if not recorded:
+		return tuple(paths)
+	by_digest = {document_files.digest(path): path for path in paths}
+	if not all(digest in by_digest for digest in recorded):
+		return tuple(paths)
+	later = [path for digest, path in by_digest.items() if digest not in recorded]
+	if later:
+		notes.append(
+			f"{ref}: {len(later)} file(s) attached after its first hand-over are left out; its document id stands for "
+			"the files handed over then"
+		)
+	return tuple(by_digest[digest] for digest in recorded)
+
+
+def _state_entry(state: Mapping, doctype: str, name: str) -> Mapping | None:
+	vouchers = state.get("vouchers", state.get("documents", {})) if state else {}
+	return vouchers.get(f"{SOURCE_PREFIX}{doctype} {name}") or vouchers.get(f"{KINDS[doctype]}|{name}")
+
+
+def facts(
+	doctype: str,
+	row,
+	entries: tuple[Entry, ...],
+	files: list,
+	recorded: list[str],
+	notes: list[str],
+	is_opening: bool,
+) -> VoucherFacts:
+	ref = f"{doctype} {row.name}"
+	party_type = party = party_name = text = ""
+	if doctype == "Sales Invoice":
+		party_type, party, party_name = "Customer", row.customer, row.customer_name
+		url = row.get(STORED_PDF_FIELD)
+		stored = [file for file in files if url and file.file_url == url][-1:]
+		if not stored:
+			notes.append(f"{ref}: no stored PDF in the field {STORED_PDF_FIELD}")
+		files = stored
+	elif doctype == "Purchase Invoice":
+		party_type, party, party_name = "Supplier", row.supplier, row.supplier_name
+	elif doctype == "Payment Entry":
+		party_type, party, party_name = row.party_type or "", row.party or "", row.party_name or ""
+		text = row.remarks if not party_name else ""
+	else:
+		text = row.user_remark or row.title or ""
+	invoice = doctype in INVOICES
 	return VoucherFacts(
 		doctype=doctype,
-		name=document.name,
-		posting_date=getdate(document.posting_date),
-		entries=_entries(doctype, document.name, account_numbers),
+		name=row.name,
+		posting_date=getdate(row.posting_date),
+		entries=entries,
 		party_type=party_type,
 		party=party,
 		party_name=party_name,
-		bill_no=document.get("bill_no") or "",
-		gross_amount=_gross(document),
-		net_amount=net,
-		tax_amount=tax,
-		due_date=due_date,
+		bill_no=row.get("bill_no") or "",
+		gross_amount=_gross(doctype, row),
+		net_amount=_decimal(row.base_net_total) if invoice else None,
+		tax_amount=_decimal(row.base_total_taxes_and_charges) if invoice else None,
+		due_date=getdate(row.due_date) if invoice and row.due_date else None,
 		text=text or "",
-		files=files,
+		files=_images(ref, files, recorded, notes),
+		bill_date=getdate(row.bill_date) if row.get("bill_date") else None,
+		tax_id=row.get("tax_id") or "",
+		is_opening=is_opening,
 	)
 
 
-def _handed_over_and_cancelled(company: str, ids: Mapping | None) -> list[str]:
-	"""The vouchers of a state of document ids that were cancelled since they were handed over."""
-	problems = []
-	if not ids:
-		return problems
-	kinds = {"outgoing_invoice": ("Sales Invoice",), "incoming_invoice": ("Purchase Invoice",)}
-	for key in sorted(ids.get("documents", {})):
-		kind, _, number = key.partition("|")
-		for doctype in kinds.get(kind, ("Journal Entry", "Payment Entry")):
-			if frappe.db.get_value(doctype, {"name": number, "company": company}, "docstatus") == 2:
-				problems.append(
-					f"{doctype} {number}: was handed over and is cancelled since; a cancellation after a hand-over "
-					"needs a later entry, which the proposed data model is to record, so it is not guessed here"
-				)
-	return problems
+def _nets_to_zero(entries: Iterable) -> bool:
+	totals: dict[str, Decimal] = defaultdict(Decimal)
+	for entry in entries:
+		totals[entry.account] += _decimal(entry.debit) - _decimal(entry.credit)
+	return not any(totals.values())
+
+
+def _unsupported(doctype: str) -> str:
+	if doctype in UNSUPPORTED:
+		return UNSUPPORTED[doctype]
+	if doctype in STOCK:
+		return "stock vouchers of perpetual inventory are not handed over; the app supports bookkeeping without it"
+	return "vouchers of this type are not handed over"
+
+
+def _cancelled(
+	ref: str, handed_over: Mapping | None, entries: list, settled: set[str], notes: list[str]
+) -> str | None:
+	"""The problem with a cancelled voucher whose entries are in the period, or None when it is left out."""
+	if ref in settled:
+		notes.append(
+			f"{ref}: cancelled; its cancellation is settled outside the hand-over, so its entries are left out"
+		)
+		return None
+	if not handed_over and _nets_to_zero(entries):
+		notes.append(f"{ref}: cancelled within the period; it and its reversal are left out")
+		return None
+	if handed_over:
+		return (
+			f"{ref}: was handed over in period {handed_over.get('period')} and is cancelled since; its reversal is in "
+			"this period. A cancellation after a hand-over goes out as a correction, which is not built yet. Book the "
+			"reversal at the tax office by hand and pass the voucher in settled_cancellations to leave its entries out"
+		)
+	return (
+		f"{ref}: is cancelled and only part of it, the original or its reversal, falls into this period. Pass it in "
+		"settled_cancellations to leave out both, the voucher and its reversal, in every period"
+	)
 
 
 def read(
@@ -175,63 +288,129 @@ def read(
 	date_to,
 	settings: Mapping,
 	document_ids: Mapping | None = None,
+	releases: Mapping[str, str] | None = None,
+	settled_cancellations: Iterable[str] = (),
 ) -> ReadResult:
-	"""The input of the hand-over of a company for a period, with notes; HandoverRefused with every problem."""
+	"""The input of the hand-over of a company for a period, with notes; HandoverRefused with every problem.
+	releases gives the reason per voucher ("<doctype> <name>") released without a document image;
+	settled_cancellations names cancelled vouchers whose entries are left out."""
 	date_from, date_to = getdate(date_from), getdate(date_to)
 	chosen = company_settings.read(settings)
 	problems: list[str] = []
 	notes: list[str] = []
+	settled = set(settled_cancellations)
 	currency = frappe.db.get_value("Company", company, "default_currency")
 	if currency != "EUR":
 		raise HandoverRefused([f"company {company}: its currency is {currency!r}; only EUR is handed over"])
+	if not frappe.db.get_single_value("Accounts Settings", "enable_immutable_ledger"):
+		raise HandoverRefused(
+			[
+				"the immutable ledger is off (Accounts Settings, enable_immutable_ledger): without it a cancellation "
+				"removes the entries of a voucher the tax office may already have, so no hand-over is built. Turn it "
+				"on before the first hand-over"
+			]
+		)
 	from erpnext.accounts.utils import get_fiscal_year
 
 	fiscal_year_start = getdate(get_fiscal_year(date_from, company=company)[1])
-
-	vouchers = frappe.get_all(
+	gl_entries = frappe.get_all(
 		"GL Entry",
 		filters={"company": company, "is_cancelled": 0, "posting_date": ["between", [date_from, date_to]]},
-		fields=["voucher_type", "voucher_no"],
-		distinct=True,
-		order_by="voucher_type asc, voucher_no asc",
+		fields=list(GL_FIELDS),
+		order_by="voucher_type asc, voucher_no asc, name asc",
 	)
-	account_numbers = dict(
-		frappe.get_all(
-			"Account", filters={"company": company}, fields=["name", "account_number"], as_list=True
+	accounts = {
+		row.name: row
+		for row in frappe.get_all(
+			"Account",
+			filters={"company": company},
+			fields=["name", "account_number", "account_type", "root_type"],
 		)
-	)
+	}
+	by_voucher: dict[tuple[str, str], list] = defaultdict(list)
+	for row in gl_entries:
+		by_voucher[(row.voucher_type, row.voucher_no)].append(row)
+	names: dict[str, list[str]] = defaultdict(list)
+	for doctype, name in by_voucher:
+		if doctype in DOCTYPES:
+			names[doctype].append(name)
+		else:
+			problems.append(f"{doctype} {name}: has ledger entries in the period; {_unsupported(doctype)}")
+	documents = {doctype: _vouchers(doctype, names[doctype]) for doctype in DOCTYPES}
+	files = _files(names)
 	found: list[VoucherFacts] = []
-	for row in vouchers:
-		where = f"{row.voucher_type} {row.voucher_no}"
-		if row.voucher_type not in DOCTYPES:
-			problems.append(
-				f"{where}: has ledger entries in the period, but vouchers of this type are not handed over"
-			)
+	for (doctype, name), rows in by_voucher.items():
+		if doctype not in DOCTYPES:
 			continue
-		document = frappe.get_doc(row.voucher_type, row.voucher_no)
-		if document.docstatus != 1:
-			problems.append(
-				f"{where}: is cancelled, but its entries stay in the ledger (immutable ledger); a cancellation "
-				"needs the proposed data model, so it is not guessed here"
-			)
+		row = documents[doctype][name]
+		ref = f"{doctype} {name}"
+		handed_over = _state_entry(document_ids, doctype, name)
+		if row.docstatus != 1:
+			problem = _cancelled(ref, handed_over, rows, settled, notes)
+			if problem:
+				problems.append(problem)
 			continue
-		found.append(facts(document, account_numbers, notes))
-	for doctype in DOCTYPES:
-		for name in frappe.get_all(
-			doctype,
-			filters={"company": company, "docstatus": 2, "posting_date": ["between", [date_from, date_to]]},
-			pluck="name",
-			order_by="name asc",
-		):
-			notes.append(f"{doctype} {name}: cancelled with its reversal in the ledger; not handed over")
-	problems += _handed_over_and_cancelled(company, document_ids)
+		entries = tuple(
+			Entry(
+				name=entry.name,
+				account=entry.account,
+				account_number=(accounts.get(entry.account) or {}).get("account_number") or "",
+				debit=_decimal(entry.debit),
+				credit=_decimal(entry.credit),
+				party_type=entry.party_type or "",
+				party=entry.party or "",
+				account_type=(accounts.get(entry.account) or {}).get("account_type") or "",
+				root_type=(accounts.get(entry.account) or {}).get("root_type") or "",
+				against_voucher_type=entry.against_voucher_type or "",
+				against_voucher=entry.against_voucher or "",
+				cost_center=entry.cost_center or "",
+			)
+			for entry in rows
+		)
+		is_opening = row.get("is_opening") == "Yes" or any(entry.is_opening == "Yes" for entry in rows)
+		recorded = list((handed_over or {}).get("sha256") or []) if (handed_over or {}).get("guid") else []
+		found.append(
+			facts(doctype, row, entries, files.get((doctype, name), []), recorded, notes, is_opening)
+		)
 	try:
-		data = handover_input(company, fiscal_year_start, date_from, date_to, chosen, found, notes)
+		data = handover_input(
+			company,
+			fiscal_year_start,
+			date_from,
+			date_to,
+			chosen,
+			found,
+			notes,
+			references=_references(found),
+			releases=releases,
+		)
 	except HandoverRefused as exc:
 		problems += exc.problems
 	if problems:
 		raise HandoverRefused(problems)
 	return ReadResult(data, notes)
+
+
+def _references(found: list[VoucherFacts]) -> dict[tuple[str, str], str]:
+	"""Belegfeld 1 of the Purchase Invoices the vouchers of the period settle: the supplier's bill number where it fits,
+	in one query. A Sales Invoice's Belegfeld 1 is its name."""
+	from kanzleibote_format.batch import DOCUMENT_FIELD_1
+
+	wanted = {
+		entry.against_voucher
+		for facts_ in found
+		for entry in facts_.entries
+		if entry.against_voucher_type == "Purchase Invoice" and entry.against_voucher != facts_.name
+	}
+	if not wanted:
+		return {}
+	return {
+		("Purchase Invoice", row.name): row.bill_no
+		for row in frappe.get_all(
+			"Purchase Invoice", filters={"name": ["in", sorted(wanted)]}, fields=["name", "bill_no"]
+		)
+		if row.bill_no and DOCUMENT_FIELD_1.fullmatch(row.bill_no)
+	}
 
 
 def build(
@@ -241,12 +420,16 @@ def build(
 	settings: Mapping,
 	document_ids: Mapping | None = None,
 	created_at=None,
+	releases: Mapping[str, str] | None = None,
+	settled_cancellations: Iterable[str] = (),
+	require_schema: bool = True,
 ) -> handover.Handover:
 	"""The hand-over itself: the package and the batch, or for a data set on the new store version the batch without
-	links next to the plain files named by invoice number. The caller keeps the new state of the document ids
-	(Handover.document_ids, None for the new store version) once the files are delivered."""
-	result = read(company, date_from, date_to, settings, document_ids)
+	links next to the plain files named by invoice number. The document.xml must pass the vendor's schema, unless
+	require_schema is turned off. The caller saves Handover.document_ids.to_state() before the files leave the
+	build, and its confirmed() state once they are delivered."""
+	result = read(company, date_from, date_to, settings, document_ids, releases, settled_cancellations)
 	period = model.load(result.data)
 	period.warnings.extend(result.notes)
 	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
-	return handover.build_package(period, ids, created_at=created_at)
+	return handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)

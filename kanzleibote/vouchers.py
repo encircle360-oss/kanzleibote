@@ -5,12 +5,13 @@ amounts, document images and general ledger entries. This module turns them into
 `kanzleibote-handover/1` of kanzleibote-format, one voucher with its rows each (ledger_rows.py), and collects every
 problem, so that one refusal names all of them."""
 
-from collections.abc import Iterable
+import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from kanzleibote_format.batch import BOOKING_TEXT_MAX, DOCUMENT_FIELD_1
+from kanzleibote_format.batch import BOOKING_TEXT_MAX, DOCUMENT_FIELD_1, EU_VAT_ID
 from kanzleibote_format.errors import HandoverRefused
 from kanzleibote_format.model import INPUT_FORMAT, month_end
 
@@ -44,6 +45,13 @@ class VoucherFacts:
 	due_date: date | None = None
 	text: str = ""
 	files: tuple[str, ...] = field(default_factory=tuple)
+	bill_date: date | None = None
+	tax_id: str = ""
+	is_opening: bool = False
+
+	@property
+	def ref(self) -> str:
+		return f"{self.doctype} {self.name}"
 
 
 def period_label(date_from: date, date_to: date) -> str:
@@ -65,6 +73,70 @@ def booking_text(facts: VoucherFacts) -> str:
 	return " ".join((facts.text or facts.party_name or facts.name).split())[:BOOKING_TEXT_MAX]
 
 
+def _row_text(facts: VoucherFacts, settles_other: bool) -> str:
+	"""A row that settles another voucher names the settling voucher, a payment's number, in its text."""
+	if not settles_other:
+		return booking_text(facts)
+	name = " ".join((facts.party_name or facts.text or "").split())
+	room = BOOKING_TEXT_MAX - len(facts.name) - 1
+	return f"{name[:room].rstrip()} {facts.name}".strip() if room > 0 else facts.name[:BOOKING_TEXT_MAX]
+
+
+def eu_vat_id(tax_id: str) -> str:
+	"""The partner's VAT id as field 40 takes it, or "" when it is none of an EU member state other than Germany."""
+	cleaned = re.sub(r"[\s.-]", "", tax_id or "").upper()
+	if cleaned.startswith("GR"):
+		cleaned = "EL" + cleaned[2:]
+	if cleaned[:2] == "DE" or not EU_VAT_ID.fullmatch(cleaned):
+		return ""
+	return cleaned
+
+
+def _voucher_rows(
+	facts: VoucherFacts,
+	found: list[ledger_rows.Row],
+	settings: Settings,
+	references: Mapping[tuple[str, str], str],
+	problems: list[str],
+) -> list[dict]:
+	own = (facts.doctype, facts.name)
+	bookings = []
+	for row in found:
+		settles_other = row.against is not None and row.against != own
+		number = document_number(facts)
+		if settles_other:
+			number = references.get(row.against) or (
+				row.against[1] if DOCUMENT_FIELD_1.fullmatch(row.against[1]) else document_number(facts)
+			)
+		booking = {
+			"amount": f"{row.amount:.2f}",
+			"side": row.side,
+			"account": row.account,
+			"contra_account": row.contra_account,
+			"tax_key": row.tax_key,
+			"date": facts.posting_date.isoformat(),
+			"document_number": number,
+			"text": _row_text(facts, settles_other),
+		}
+		if row.cost_center:
+			booking["cost_center"] = row.cost_center
+		if facts.doctype in INVOICES and facts.due_date:
+			booking["due_date"] = facts.due_date.isoformat()
+		if (
+			facts.doctype == "Sales Invoice"
+			and {row.account, row.contra_account} & settings.intra_community_accounts
+		):
+			vat_id = eu_vat_id(facts.tax_id)
+			if not vat_id:
+				problems.append(
+					f"{facts.ref}: books on an account the settings list for intra-community supplies, but the "
+					f"invoice's tax id {facts.tax_id!r} is no VAT id of another EU member state"
+				)
+			booking["eu_vat_id"] = vat_id
+		bookings.append(booking)
+	return bookings
+
+
 def handover_input(
 	company: str,
 	fiscal_year_start: date,
@@ -73,27 +145,53 @@ def handover_input(
 	settings: Settings,
 	vouchers: Iterable[VoucherFacts],
 	notes: list[str] | None = None,
+	references: Mapping[tuple[str, str], str] | None = None,
+	releases: Mapping[str, str] | None = None,
 ) -> dict:
-	"""The input of the format package; HandoverRefused with every problem of every voucher."""
+	"""The input of the format package; HandoverRefused with every problem of every voucher. references gives the
+	Belegfeld 1 of the invoices that payments settle, releases the reason for each voucher released without a
+	document image, by "<doctype> <name>"."""
 	problems: list[str] = []
 	notes = notes if notes is not None else []
+	references = references or {}
+	releases = releases or {}
 	voucher_inputs: list[dict] = []
 	bookings: list[dict] = []
 	for facts in vouchers:
-		where = f"{facts.doctype} {facts.name}"
-		found, voucher_problems = ledger_rows.rows(list(facts.entries), settings)
-		problems += [f"{where}: {problem}" for problem in voucher_problems]
-		if voucher_problems:
+		where = facts.ref
+		if facts.is_opening:
+			problems.append(
+				f"{where}: is an opening entry; the opening balances are taken over by the tax office itself and are "
+				"not handed over in a period's batch"
+			)
 			continue
+		result = ledger_rows.rows(list(facts.entries), settings)
+		problems += [f"{where}: {problem}" for problem in result.problems]
+		notes += [f"{where}: {warning}" for warning in result.warnings]
+		if result.problems:
+			continue
+		found = result.rows
 		if not found:
-			notes.append(f"{where}: its ledger entries are all zero; nothing to hand over")
+			notes.append(f"{where}: its ledger entries net to zero; nothing to hand over")
 			continue
-		voucher_id = where
+		if (
+			facts.doctype == "Purchase Invoice"
+			and facts.bill_no
+			and not DOCUMENT_FIELD_1.fullmatch(facts.bill_no)
+		):
+			notes.append(
+				f"{where}: bill number {facts.bill_no!r} does not fit Belegfeld 1 (at most 36 of A-Z a-z 0-9 _ $ & % "
+				"* + - /); the voucher's name is used instead"
+			)
+		has_party = facts.party_type in ledger_rows.PARTY_TYPES and any(
+			facts.party in (row.account, row.contra_account) for row in found
+		)
 		gross = facts.gross_amount
-		if gross is None:
+		if gross is None or not (has_party or facts.doctype in INVOICES):
 			gross = sum((row.amount for row in found), Decimal(0))
 		voucher = {
-			"id": voucher_id,
+			"id": where,
+			"source": where,
 			"kind": KINDS[facts.doctype],
 			"number": facts.name,
 			"date": facts.posting_date.isoformat(),
@@ -101,8 +199,10 @@ def handover_input(
 			"gross_amount": f"{gross:.2f}",
 			"currency": "EUR",
 		}
-		if facts.party_type in ledger_rows.PARTY_TYPES and facts.party:
+		if has_party or (facts.doctype in INVOICES and facts.party):
 			voucher["partner_account"] = facts.party
+		if facts.doctype in INVOICES and not has_party:
+			voucher["settled_in_voucher"] = True
 		if (
 			facts.net_amount is not None
 			and facts.tax_amount is not None
@@ -112,27 +212,27 @@ def handover_input(
 			voucher["tax_amount"] = f"{facts.tax_amount:.2f}"
 		if facts.due_date:
 			voucher["due_date"] = facts.due_date.isoformat()
+		if facts.bill_date:
+			voucher["document_date"] = facts.bill_date.isoformat()
 		if not facts.party_name:
 			voucher["designation"] = facts.text or facts.name
 		if facts.files:
 			voucher["file"] = facts.files[0]
 			voucher["attachments"] = list(facts.files[1:])
+		elif where in releases:
+			voucher["document_missing_reason"] = releases[where]
+		elif facts.doctype in INVOICES:
+			problems.append(
+				f"{where}: has no document image; attach it, or release the invoice with a reason under "
+				f"releases[{where!r}]"
+			)
+			continue
 		else:
 			notes.append(f"{where}: no document image found; its rows carry no document link")
 		voucher_inputs.append(voucher)
 		bookings += [
-			{
-				"voucher": voucher_id,
-				"amount": f"{row.amount:.2f}",
-				"side": row.side,
-				"account": row.account,
-				"contra_account": row.contra_account,
-				"tax_key": row.tax_key,
-				"date": facts.posting_date.isoformat(),
-				"document_number": document_number(facts),
-				"text": booking_text(facts),
-			}
-			for row in found
+			{"voucher": where, **booking}
+			for booking in _voucher_rows(facts, found, settings, references, problems)
 		]
 	if problems:
 		raise HandoverRefused(problems)

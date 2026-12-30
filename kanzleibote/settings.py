@@ -1,13 +1,14 @@
 """The numbers of a company that the hand-over needs and ERPNext does not keep, without Frappe.
 
 Adviser and client number, the length of the general ledger accounts, the chart, the version of the vendor's document
-store, the automatic and tax accounts of the adviser's chart and how a row on an automatic account is handled have no
-field in ERPNext yet. The read side therefore takes them as an explicit argument, a mapping that `read` checks; where
-they are proposed to live is on the page ERPNext (docs/en/erpnext.md, "Company numbers")."""
+store, the automatic and tax accounts of the adviser's chart, how a row on an automatic account is handled, the
+clearing account, the cost centre codes and the accounts of intra-community supplies have no record in ERPNext yet.
+The read side therefore takes them as an explicit argument, a mapping that `read` checks (docs/en/erpnext.md,
+"Company numbers")."""
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from kanzleibote_format.errors import HandoverRefused
 from kanzleibote_format.model import CHARTS, DOCUMENT_STATES, PURPOSES, STORE_VERSIONS
@@ -15,6 +16,8 @@ from kanzleibote_format.model import CHARTS, DOCUMENT_STATES, PURPOSES, STORE_VE
 REFUSE = "refuse"
 KEY_40 = "key_40"
 AUTOMATIC_ACCOUNT_MODES = (REFUSE, KEY_40)
+GREEDY = "greedy"
+PAIRING_FALLBACKS = (REFUSE, GREEDY)
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,10 @@ class Settings:
 	batch_lock: bool = False
 	document_state: str = "filed"
 	purpose: str = "real"
+	clearing_account: str = ""
+	pairing_fallback: str = REFUSE
+	cost_centers: Mapping[str, str] = field(default_factory=dict)
+	intra_community_accounts: frozenset[str] = frozenset()
 
 	@property
 	def personal_length(self) -> int:
@@ -53,14 +60,39 @@ def _choice(raw: Mapping, key: str, choices, default: str, problems: list[str]) 
 	return value
 
 
-def _accounts(raw: Mapping, key: str, problems: list[str]) -> frozenset[str]:
-	value = raw.get(key)
+def _accounts(raw: Mapping, key: str, problems: list[str], required: bool = True) -> frozenset[str]:
+	value = raw.get(key, None if required else [])
 	if not isinstance(value, list | tuple | set | frozenset) or not all(
 		isinstance(account, str) and re.fullmatch(r"\d{1,9}", account) for account in value
 	):
 		problems.append(f"settings: '{key}' must be a list of account numbers as strings of digits")
 		return frozenset()
 	return frozenset(value)
+
+
+def _clearing_account(raw: Mapping, account_length: int, problems: list[str]) -> str:
+	value = raw.get("clearing_account", "")
+	if value != "" and not (
+		isinstance(value, str) and re.fullmatch(rf"[1-9]\d{{0,{account_length - 1}}}", value)
+	):
+		problems.append(
+			f"settings: 'clearing_account' must be an account number of at most {account_length} digits as a string"
+		)
+		return ""
+	return value
+
+
+def _cost_centers(raw: Mapping, problems: list[str]) -> dict[str, str]:
+	value = raw.get("cost_centers", {})
+	if not isinstance(value, Mapping) or not all(
+		isinstance(name, str) and isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9]{1,8}", code)
+		for name, code in value.items()
+	):
+		problems.append(
+			"settings: 'cost_centers' must map ERPNext cost centres to KOST1 codes of 1 to 8 letters and digits"
+		)
+		return {}
+	return dict(value)
 
 
 def read(raw: Mapping) -> Settings:
@@ -85,6 +117,12 @@ def read(raw: Mapping) -> Settings:
 		batch_lock=lock is True,
 		document_state=_choice(raw, "document_state", DOCUMENT_STATES, "filed", problems),
 		purpose=_choice(raw, "purpose", PURPOSES, "real", problems),
+		clearing_account=_clearing_account(
+			raw, raw.get("account_length") if raw.get("account_length") in (4, 5, 6, 7, 8) else 4, problems
+		),
+		pairing_fallback=_choice(raw, "pairing_fallback", PAIRING_FALLBACKS, REFUSE, problems),
+		cost_centers=_cost_centers(raw, problems),
+		intra_community_accounts=_accounts(raw, "intra_community_accounts", problems, required=False),
 	)
 	if problems:
 		raise HandoverRefused(problems)

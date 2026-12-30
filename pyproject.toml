@@ -11,7 +11,7 @@ dynamic = ["version"]
 # the folder format/ of this repository, at a commit until it has a release (docs/en/development.md, "The format
 # package as a dependency").
 dependencies = [
-    "kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@6c66632fa6316db4086022a96b34dd6188501274#subdirectory=format",
+    "kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@3c591491a604382747ec479bd518851f3a085d0d#subdirectory=format",
 ]
 
 [project.urls]
