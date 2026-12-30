@@ -23,6 +23,10 @@ spec:
     spec:
       # The connector sees whether the program runs in the desktop container.
       shareProcessNamespace: true
+      # The upload program is a Windows x64 program: the desktop image exists for amd64 only, and so the pod, the
+      # connector with it, runs on amd64 nodes.
+      nodeSelector:
+        kubernetes.io/arch: amd64
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
@@ -55,6 +59,9 @@ spec:
               value: archive
             - name: APP_AUTO_UPLOAD
               value: "off"
+            # One time zone for both containers: the program's log carries times without an offset.
+            - name: TZ
+              value: Europe/Berlin
           # The remote view. No Service points at it; reach it with kubectl port-forward.
           ports:
             - name: remote-view
@@ -92,6 +99,15 @@ spec:
               value: /watch/status/log
             - name: SERVER_ADDRESS
               value: 0.0.0.0
+            # The companies of the upload program (adviser-client, comma-separated, for example 29098-55003) the
+            # connector serves; empty = none.
+            - name: KANZLEIBOTE_COMPANIES_ALLOWED
+              value: ""
+            # The desktop's zone, in which the connector reads the times of the program's log.
+            - name: TZ
+              value: Europe/Berlin
+            - name: KANZLEIBOTE_WATCHER_LOG_TIME_ZONE
+              value: Europe/Berlin
           ports:
             - name: http
               containerPort: 8090

@@ -19,6 +19,8 @@ services:
       DESKTOP_VIEW_USER: ${DESKTOP_VIEW_USER:-desktop}
       APP_AFTER_UPLOAD: ${APP_AFTER_UPLOAD:-archive}
       APP_AUTO_UPLOAD: "off"
+      # One time zone for both containers: the program's log carries times without an offset.
+      TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
     volumes:
       # Holds the user's sign-in to the upload program: whoever can read it can use that sign-in.
       - kanzleibote-wine:/data/wine
@@ -47,6 +49,11 @@ services:
       KANZLEIBOTE_WATCHER_STATUS: /watch/status
       KANZLEIBOTE_WATCHER_LOG_DIRECTORY: /watch/status/log
       SERVER_ADDRESS: 0.0.0.0
+      # The companies of the upload program (adviser-client, comma-separated) the connector serves; empty = none.
+      KANZLEIBOTE_COMPANIES_ALLOWED: ${KANZLEIBOTE_COMPANIES_ALLOWED:-}
+      # The zone in which the connector reads the times of the program's log: the desktop's zone.
+      TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
+      KANZLEIBOTE_WATCHER_LOG_TIME_ZONE: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
     # Never the Wine volume: the desktop publishes what the connector may know in the status volume.
     volumes:
       - kanzleibote-documents:/data/docs
