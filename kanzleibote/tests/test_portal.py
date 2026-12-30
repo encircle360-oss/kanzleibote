@@ -342,3 +342,13 @@ class DownloadLimitTest(HandoverTestCase):
 			limited()
 		self.assertEqual(len(calls), portal.LIMIT)
 		self.assertEqual(int(frappe.cache.get(portal.download_key())), portal.LIMIT + 1)
+
+	def test_a_count_without_expiry_gets_one(self):
+		limited = portal.per_user_limit(lambda: None)
+		frappe.cache.delete(portal.download_key())
+		self.addCleanup(frappe.cache.delete, portal.download_key())
+		frappe.cache.incrby(portal.download_key(), 3)
+		self.assertEqual(frappe.cache.ttl(portal.download_key()), -1)
+		limited()
+		self.assertTrue(0 < frappe.cache.ttl(portal.download_key()) <= 60)
+		self.assertEqual(int(frappe.cache.get(portal.download_key())), 4)

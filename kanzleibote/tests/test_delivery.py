@@ -302,18 +302,53 @@ class RetryTest(DeliveryTestCase):
 		first = self.package(doc.name)
 		self.fake.settle(first.connector_item_id, "failed", reason="refused", code="DCO01301")
 		delivery.check(doc.name)
-		frappe.db.set_value("Tax Adviser Settings", site_data.COMPANY, "client_number", 7)
+		self.fake.companies = {COMPANY_KEY: {"other": "folder"}}
 		delivery.deliver(doc.name, retry_refused=True)
 		row = self.package(doc.name)
 		self.assertEqual((row.state, row.code, row.attempt), ("Refused", delivery.DESCRIBE, 1))
 		self.assertFalse(row.connector_item_id)
 		self.assertIn(first.connector_item_id, row.history)
-		frappe.db.set_value("Tax Adviser Settings", site_data.COMPANY, "client_number", 1)
+		self.fake.companies = {COMPANY_KEY: {"package": "folder", "invoice-in": "mail", "other": "folder"}}
 		delivery.deliver(doc.name, retry_refused=True)
 		row = self.package(doc.name)
 		self.assertEqual((row.state, row.attempt), ("Waiting", 1))
 		self.assertNotEqual(row.connector_item_id, first.connector_item_id)
 		self.assertNotEqual(row.idempotency_key, first.idempotency_key)
+
+	def test_a_failed_item_the_connector_delivered_since_is_not_handed_in_again(self):
+		doc = self.submitted("2026-10-21")
+		delivery.deliver(doc.name)
+		first = self.package(doc.name)
+		self.fake.settle(first.connector_item_id, "failed", reason="refused", code="DCO01301")
+		delivery.check(doc.name)
+		self.assertEqual(self.package(doc.name).state, "Failed")
+		self.fake.settle(first.connector_item_id, "uploaded")
+		delivery.deliver(doc.name, retry_refused=True)
+		row = self.package(doc.name)
+		self.assertEqual(
+			(row.state, row.attempt, row.connector_item_id), ("Uploaded", 0, first.connector_item_id)
+		)
+		self.assertIn("not handed in again", row.reason)
+		self.assertEqual(len(self.fake.items), 1)
+
+	def test_a_failed_item_is_not_handed_in_again_while_the_connector_cannot_be_asked(self):
+		doc = self.submitted("2026-10-22")
+		delivery.deliver(doc.name)
+		first = self.package(doc.name)
+		self.fake.settle(first.connector_item_id, "failed", reason="refused", code="DCO01301")
+		delivery.check(doc.name)
+		frappe.db.set_single_value("Kanzleibote Settings", "connector_url", "http://127.0.0.1:9")
+		delivery.deliver(doc.name, retry_refused=True)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.attempt, row.code), ("Failed", 0, delivery.UNREACHABLE))
+		self.assertEqual(row.connector_item_id, first.connector_item_id)
+		frappe.db.set_single_value("Kanzleibote Settings", "connector_url", self.fake.url)
+		self.fake.items[first.connector_item_id]["company"] = "1001-9"
+		delivery.deliver(doc.name, retry_refused=True)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.attempt), ("Failed", 0))
+		self.assertIn("not handed in again", row.reason)
+		self.assertEqual(len(self.fake.items), 1)
 
 	def test_a_person_asking_again_after_the_sweep_gave_up_starts_a_new_two_days(self):
 		doc = self.submitted("2026-10-20")
