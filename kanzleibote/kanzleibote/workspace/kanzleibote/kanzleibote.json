@@ -1,0 +1,78 @@
+{
+ "charts": [],
+ "content": "[{\"id\": \"kbshort001\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Invoices\", \"col\": 3}}, {\"id\": \"kbshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Purchase Invoices\", \"col\": 3}}, {\"id\": \"kbshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Journal Entries\", \"col\": 3}}, {\"id\": \"kbshort004\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payment Entries\", \"col\": 3}}, {\"id\": \"kbspace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"kbabout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Kanzleibote\", \"col\": 12}}]",
+ "creation": "2026-12-30 12:00:00.000000",
+ "custom_blocks": [
+  {
+   "custom_block_name": "Über Kanzleibote",
+   "label": "Über Kanzleibote"
+  }
+ ],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "folder-up",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "Kanzleibote",
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kanzleibote",
+ "name": "Kanzleibote",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Auditor"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "sequence_id": 34.0,
+ "shortcuts": [
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Sales Invoices",
+   "link_to": "Sales Invoice",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Purchase Invoices",
+   "link_to": "Purchase Invoice",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Journal Entries",
+   "link_to": "Journal Entry",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Payment Entries",
+   "link_to": "Payment Entry",
+   "type": "DocType"
+  }
+ ],
+ "standard": 1,
+ "title": "Kanzleibote",
+ "type": "Workspace"
+}

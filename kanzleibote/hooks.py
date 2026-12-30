@@ -1,0 +1,24 @@
+app_name = "kanzleibote"
+app_title = "Kanzleibote"
+app_publisher = "encircle360 GmbH"
+app_description = (
+	"Hands a company's bookkeeping from ERPNext 16 to its tax office: a booking batch per period and the document "
+	"images, each booking linked to its image"
+)
+app_email = "oss@encircle360.com"
+app_license = "AGPL-3.0-or-later"
+
+required_apps = ["frappe/erpnext"]
+
+# The icon of the module on the rail of ERPNext (dock/kanzleibote) and in the header of its sidebar.
+app_include_icons = ["/assets/kanzleibote/icons/module-icons.svg"]
+
+# The block Über Kanzleibote at the bottom of the workspace is a Custom HTML Block, which has no module; bench migrate
+# imports it anew each time, and removing the app removes it (install.after_uninstall).
+fixtures = [{"dt": "Custom HTML Block", "filters": [["name", "=", "Über Kanzleibote"]]}]
+
+# Install and migrate are refused on a Frappe or ERPNext older than the app needs (requirements.py); removing the app
+# takes away the rail entry and the block (install.py). The app makes no DocType and no custom field.
+before_install = ["kanzleibote.install.before_install"]
+before_migrate = ["kanzleibote.install.before_migrate"]
+after_uninstall = ["kanzleibote.install.after_uninstall"]

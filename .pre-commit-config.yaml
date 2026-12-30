@@ -1,4 +1,4 @@
-exclude: '^(connector/build|connector/\.gradle|\.git)/'
+exclude: '^(connector/build|connector/\.gradle|\.git|format/tests/golden)/'
 default_stages: [pre-commit]
 fail_fast: false
 

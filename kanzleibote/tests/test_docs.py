@@ -17,6 +17,10 @@ GERMAN_NAMES = {
 	"index.md": "index.md",
 	"development.md": "entwicklung.md",
 	"disclaimer.md": "haftungsausschluss.md",
+	"handover.md": "uebergabe.md",
+	"input-format.md": "eingabeformat.md",
+	"erpnext.md": "erpnext.md",
+	"format-package.md": "formatpaket.md",
 	"connector.md": "connector.md",
 	"without-containers.md": "ohne-container.md",
 }

@@ -1,0 +1,12 @@
+[
+ {
+  "doctype": "Custom HTML Block",
+  "name": "Über Kanzleibote",
+  "private": 0,
+  "roles": [],
+  "html": "<div class=\"kanzleibote-about-block\"></div>",
+  "script": "frappe.call({ method: \"kanzleibote.about_block.render\" }).then((response) => {\n\troot_element.querySelector(\".kanzleibote-about-block\").innerHTML = response.message;\n});",
+  "style": "",
+  "modified": "2026-12-29 12:00:00.000000"
+ }
+]

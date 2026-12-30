@@ -1,0 +1,16 @@
+About Kanzleibote,Über Kanzleibote
+Kanzleibote is free software (AGPL-3.0) by encircle360 GmbH and all contributors.,Kanzleibote ist freie Software (AGPL-3.0) der encircle360 GmbH und aller Mitwirkenden.
+No warranty. Whoever runs it stays responsible for every booking and document it hands to the tax office.,"Ohne Gewähr. Wer sie betreibt, bleibt für jede Buchung und jeden Beleg verantwortlich, die sie der Kanzlei übergibt."
+"Introduction, Operation and Support: {0}","Einführung, Betrieb und Unterstützung: {0}"
+Source Code,Quelltext
+Documentation,Dokumentation
+Report a Problem,Fehler melden
+Community (Matrix),Community (Matrix)
+Disclaimer,Haftungsausschluss
+Sales Invoices,Ausgangsrechnungen
+Purchase Invoices,Eingangsrechnungen
+Journal Entries,Buchungssätze
+Payment Entries,Zahlungen
+Kanzleibote needs ERPNext {0} or later; this site has ERPNext {1}. Update ERPNext first.,Kanzleibote braucht ERPNext {0} oder neuer; diese Site hat ERPNext {1}. Aktualisieren Sie zuerst ERPNext.
+Kanzleibote needs Frappe {0} or later; this site has Frappe {1}. Update Frappe first.,Kanzleibote braucht Frappe {0} oder neuer; diese Site hat Frappe {1}. Aktualisieren Sie zuerst Frappe.
+"Kanzleibote could not read the version of {0} on this site ({1}); it needs {0} {2} or later. Install a released version, or one whose version names its numbers.","Kanzleibote konnte die Version von {0} auf dieser Site nicht lesen ({1}); es braucht {0} {2} oder neuer. Installieren Sie eine veröffentlichte Version oder eine, deren Version ihre Nummern nennt."

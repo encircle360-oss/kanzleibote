@@ -4,9 +4,10 @@
 
 ## Layout
 
-The repository holds three parts with one version:
+The repository holds four parts; the format package has a version of its own, the other three share one:
 
 - the Frappe app at the root as the Python package `kanzleibote`; its modules without a Frappe import are tested without a bench and covered to 100 % of their lines and branches, and the modules that read and write a site are tested on a site with ERPNext 16 in the CI;
+- the format package kanzleibote-format in `format/`, a distribution of its own with its own `pyproject.toml`, tests and coverage gate of 100 %; its tests run with `python -m pytest --cov` in `format/`, after `python scripts/fetch_schemas.py` for the tests against the vendor's schema;
 - the service Kanzleibote Connector, a Gradle project in `connector/`; Gradle commands run there;
 - the desktop in `desktop/`, a container build with its scripts.
 
@@ -21,6 +22,10 @@ pre-commit run --all-files
 ```
 
 Each part adds its own tests and its own CI workflow when it arrives.
+
+## The format package as a dependency
+
+The app names the format package in `pyproject.toml` as `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, a commit of this repository whose folder `format/` it needs, until the format package has a release. A change to `format/` that the app uses is followed by a commit that moves this pin to it. The tests without a bench install `./format` from the checkout, and the Frappe site job installs it from the checkout over the pinned commit, so that the site tests always run against the format package of the same commit. A pinned commit of a branch stays reachable once that branch is merged with a merge commit; the pin then moves to the merge commit on `main`. While the repository is private, the Frappe site job lets git fetch this repository with the token of the run, for this repository only; once it is public, those two lines of the job go and anybody can install the app with bench as it is.
 
 ## Files of other vendors
 

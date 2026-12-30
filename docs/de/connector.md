@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 a67593f1bd47e6b053e794a58155932f207baecedadc469fcbec64e92ab61784 -->
+<!-- translated from docs/en/connector.md sha256 98849db0f68163c21c6a2d5b33fa5679a33cd8829c98f82b564081bf91da71a2 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -305,5 +305,5 @@ Der Native-Image-Builder ist auf 6 GB Heap begrenzt. Der CI-Workflow `connector.
 
 ## Nicht geprüft
 
-- **Die Ordnernamen aller Belegarten.** Gesehen sind bisher die sieben in der Tabelle; andere stehen unter `unknownFolders`.
+- **Die Ordnernamen aller Belegarten.** Gesehen sind bisher die sieben in der Tabelle; andere stehen unter `unknown_folders`.
 - **Andere Endzustände.** Das Abschlussprotokoll eines echten Tages enthielt nur `FileDeletedOrMoved`, `JobDeletedOrMoved`, `JobCreationFailed` und `JobProtocolEntriesSuccess`; das Zustandsprotokoll, das der Connector nicht liest, zeigte `Undefined`, `WaitForUpload`, `Uploading`, `UploadSucceeded`, `FileDeletedOrMoved`, `JobCreating`, `JobCreated`, `JobFinalizing`, `JobFinalized` und `JobGetStatusSucceeded`. Kein anderer Fehler als `JobCreationFailed` wurde gesehen.
