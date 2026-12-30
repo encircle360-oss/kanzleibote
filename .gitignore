@@ -33,3 +33,6 @@ application-local.yaml
 
 # Files of other vendors are fetched into a local cache and never committed
 *.xsd
+
+# The PDFs of the examples are written by their scripts
+format/examples/**/pdfs/

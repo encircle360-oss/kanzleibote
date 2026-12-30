@@ -4,9 +4,10 @@
 
 ## Layout
 
-The repository holds three parts with one version:
+The repository holds four parts; the format package has a version of its own, the other three share one:
 
 - the Frappe app at the root as the Python package `kanzleibote`; its modules without a Frappe import are tested without a bench and covered to 100 % of their lines and branches, and the modules that read and write a site are tested on a site with ERPNext 16 in the CI;
+- the format package kanzleibote-format in `format/`, a distribution of its own with its own `pyproject.toml`, tests and coverage gate of 100 %; its tests run with `python -m pytest --cov` in `format/`, after `python scripts/fetch_schemas.py` for the tests against the vendor's schema;
 - the service Kanzleibote Connector, a Gradle project in `connector/`; Gradle commands run there;
 - the desktop in `desktop/`, a container build with its scripts.
 
