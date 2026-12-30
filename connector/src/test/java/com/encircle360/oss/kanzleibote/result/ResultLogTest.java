@@ -107,6 +107,55 @@ class ResultLogTest {
   }
 
   @Test
+  void readsTheObservedShapeOfTheFinalLog() {
+    ResultEntry moved =
+        parse(
+                ResultLines.observed(
+                    "30.12.26 13:02:12.525",
+                    "1001-1",
+                    "other_documents",
+                    "Sonstige",
+                    "TEST_SO_0001.pdf",
+                    "FileDeletedOrMoved",
+                    null))
+            .orElseThrow();
+    assertThat(moved.time()).isEqualTo(Instant.parse("2026-12-30T12:02:12.525Z"));
+    assertThat(moved.client()).isEqualTo("1001-1");
+    assertThat(moved.file()).isEqualTo("TEST_SO_0001.pdf");
+    assertThat(moved.outcome()).isEqualTo(Outcome.DELETED_OR_MOVED);
+
+    ResultEntry refused =
+        parse(
+                ResultLines.observed(
+                    "30.12.26 13:05:40.118",
+                    "29098-55003",
+                    "",
+                    "ohne Belegtyp",
+                    "package-x.zip",
+                    "JobCreationFailed",
+                    "Das Unternehmen nutzt die neue Version der Belegablage. @@#DCO01301"))
+            .orElseThrow();
+    assertThat(refused.outcome()).isEqualTo(Outcome.REFUSED);
+    assertThat(refused.reason())
+        .isEqualTo("Das Unternehmen nutzt die neue Version der Belegablage.");
+    assertThat(refused.code()).isEqualTo("DCO01301");
+    assertThat(
+            parse("31.12.99 23:59:59 INF mandant=1001-1 file=a.pdf state=FileDeletedOrMoved")
+                .orElseThrow()
+                .time())
+        .isEqualTo(Instant.parse("2099-12-31T22:59:59Z"));
+  }
+
+  @Test
+  void takesResultsFromTheFinalLogOnly() throws IOException {
+    String success = ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf");
+    write("state20261230.log", success, 1);
+    write("details20261230.log", success, 2);
+
+    assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE)).isEmpty();
+  }
+
+  @Test
   void ignoresLinesItCannotReadCompletely() {
     String[] malformed = {
       "",
@@ -151,16 +200,16 @@ class ResultLogTest {
   void readsOnlyLogFilesAndSkipsWhatItCannotRead() throws IOException {
     Files.writeString(
         log.resolve("notes.txt"), ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"));
-    Files.createDirectory(log.resolve("folder.log"));
+    Files.createDirectory(log.resolve("final-folder.log"));
 
     assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE)).isEmpty();
   }
 
   @Test
   void theNewestEntryWinsAcrossRotatedFiles() throws IOException {
-    write("upload_1.log", ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
-    write("upload_2.log", ResultLines.succeeded("2026-12-30 14:20:00", "1001-1", "a.pdf"), 2);
-    write("upload_3.log", ResultLines.succeeded("2026-12-30 14:21:00", "1001-1", "b.pdf"), 3);
+    write("final20261229.log", ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
+    write("final20261230.log", ResultLines.succeeded("2026-12-30 14:20:00", "1001-1", "a.pdf"), 2);
+    write("final20261231.log", ResultLines.succeeded("2026-12-30 14:21:00", "1001-1", "b.pdf"), 3);
 
     assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
         .get()
@@ -171,7 +220,7 @@ class ResultLogTest {
   @Test
   void aRefusalWrittenAfterASuccessWins() throws IOException {
     write(
-        "upload.log",
+        "final20261230.log",
         ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf")
             + "\r\n"
             + ResultLines.refused("2026-12-30 14:06:00", "1001-1", "a.pdf")
@@ -186,8 +235,8 @@ class ResultLogTest {
 
   @Test
   void ofTwoEntriesAtTheSameTimeTheOneReadLaterWins() throws IOException {
-    write("a.log", ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"), 2);
-    write("b.log", ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
+    write("final20261231.log", ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"), 2);
+    write("final20261228.log", ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
 
     assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
         .get()
@@ -198,7 +247,7 @@ class ResultLogTest {
   @Test
   void aFileThatLeftTheFolderNeverOutweighsARefusalOrASuccess() throws IOException {
     write(
-        "upload.log",
+        "final20261230.log",
         ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf")
             + "\n"
             + ResultLines.moved("2026-12-30 14:05:13", "1001-1", "a.pdf")
@@ -223,7 +272,7 @@ class ResultLogTest {
   @Test
   void entriesBeforeTheGivenTimeForAnotherClientOrAnotherFileDoNotCount() throws IOException {
     write(
-        "upload.log",
+        "final20261230.log",
         ResultLines.refused("2026-12-30 13:59:59", "1001-1", "a.pdf")
             + "\n"
             + ResultLines.succeeded("2026-12-30 14:05:12", "29098-55003", "a.pdf")
@@ -251,7 +300,7 @@ class ResultLogTest {
       line.getBytes(Charset.forName("windows-1252")),
     };
     for (byte[] content : encodings) {
-      Files.write(log.resolve("upload.log"), content);
+      Files.write(log.resolve("final20261230.log"), content);
 
       assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
           .get()
@@ -262,7 +311,7 @@ class ResultLogTest {
 
   @Test
   void aLogFolderItMayNotListGivesNoEntries() throws IOException {
-    write("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
+    write("final20261230.log", ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
     log.toFile().setReadable(false);
     try {
       assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE)).isEmpty();

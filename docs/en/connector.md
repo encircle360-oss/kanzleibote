@@ -24,7 +24,7 @@ any system ──HTTP, bearer token──▶ connector :8090 (127.0.0.1)
                                       │ checks, then staging → hard link (atomic)
                                       ▼
                     documents volume /data/docs
-                      belege/<adviser>-<client>/            ◀── one folder per company, package kind
+                      belege/<adviser>-<client>/            ◀── one folder per company
                       belege/<adviser>-<client>/<type>/     ◀── one folder per document type, watched
                       .kanzleibote/                         ◀── the connector's records and staging
                                       ▲
@@ -112,7 +112,7 @@ A company is identified by its adviser number and its client number, joined by a
 | `bank-statement` | `Kontoauszug` | likewise |
 | `credit-note-in` | `Gutschriftseingang` | likewise |
 | `no-type` | `ohne Belegtyp` | likewise |
-| `package` | the company folder itself | a ZIP in the format of the vendor's XML interface, with `document.xml` at its root, placed unopened |
+| `package` | `ohne Belegtyp`, the folder without document type | a ZIP in the format of the vendor's XML interface, with `document.xml` at its root, placed unopened; only for a company that has that folder |
 
 A company offers only the kinds it has folders for; the set differs per company. A call for a kind the company does not offer is refused with 404 `kind_not_offered`. A subfolder with another name is listed under `unknownFolders` and never used; when the vendor adds a document type, the connector learns its key in a new version.
 
@@ -221,7 +221,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: ER-2026-0041' \
 
 ![A placed file](../bilder/connector-item.svg)
 
-A package in the format of the vendor's XML interface (documents plus `document.xml` in one ZIP), placed unopened in the company folder:
+A package in the format of the vendor's XML interface (documents plus `document.xml` in one ZIP), placed unopened in the company's folder without document type:
 
 ```sh
 curl -sS -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: period-2026-11' \
@@ -285,7 +285,16 @@ Each file is written and synced in `.kanzleibote/staging` on the same file syste
 | `not_sent` | mail mode: no mail server replied in all attempts; `reason` says why |
 | `interrupted` | mail mode: the connector stopped during an attempt; whether the mail was accepted is not known, so it is not sent again |
 
-Every item names its `mode`. An item has the most pressing state of its files, in the order `not_placed`, `not_sent`, `failed`, `interrupted`, `waiting`, `sending`, `gone`, `uploaded`, `accepted`. A refused file looks like this:
+Every item names its `mode`. An item has the most pressing state of its files, in the order `not_placed`, `not_sent`, `failed`, `interrupted`, `waiting`, `sending`, `gone`, `uploaded`, `accepted`.
+
+What the program logs, as observed:
+
+- **A plain file uploaded:** the final log has exactly one line for it, `state=FileDeletedOrMoved`, once the program has uploaded it and moved it to the archive. For a plain file that line is the success: `uploaded`.
+- **A package accepted:** after `FileDeletedOrMoved` the final log adds `state=JobProtocolEntriesSuccess` two to three seconds later: `uploaded`.
+- **A file refused:** the final log has `state=JobCreationFailed` with the program's reason and code, and the file stays in the watched folder; the program shows an error dialog on the desktop. The item is `failed` although the file is still there. Remove the refused file from the folder; a corrected document handed in under the same name is refused with 409 `name_in_use` until then, so give it another name.
+- **Timing:** a plain file reached the archive five to eleven seconds after the call; a package had its final result after about ten seconds, once after 33 seconds.
+
+A refused file looks like this:
 
 ![A file the upload program refused](../bilder/connector-failed.svg)
 
@@ -293,17 +302,19 @@ The state comes from the result log, per company: an entry counts for a file whe
 
 ### The result log
 
-The desktop copies the upload program's newest log files into `log/` of the status volume. The vendor does not document their format. What is known are fragments of observed lines:
+The upload program writes three log files a day, `final<yyyymmdd>.log`, `state<yyyymmdd>.log` and `details<yyyymmdd>.log`; the desktop copies the newest into `log/` of the status volume. Only the final log carries results, so the connector reads `final*.log` alone; the state log shows the steps of an upload (`Undefined`, `WaitForUpload`, `Uploading`) and is not read. The vendor does not document the format. Observed lines look like this, with invented numbers, in the local time of the desktop:
 
 ```
-mandant=<adviser>-<client> … file=<name> state=JobCreationFailed details=<reason> @@#<code>
-mandant=<adviser>-<client> … file=<name> state=FileDeletedOrMoved
-mandant=<adviser>-<client> … file=<name> state=JobProtocolEntriesSuccess
+30.12.26 13:02:12.525 INF mandant=1001-1 category=other_documents documentName=Sonstige file=TEST_SO_0001.pdf state=FileDeletedOrMoved
+… mandant=29098-55003 category= documentName=ohne Belegtyp file=package-x.zip state=JobCreationFailed details=<reason> @@#DCO01301
+… mandant=29098-55003 category= documentName=ohne Belegtyp file=package-y.zip state=JobProtocolEntriesSuccess
 ```
+
+`category=` is empty for the folder without document type.
 
 The connector reads them tolerantly:
 
-- A line counts when it starts with a timestamp it can read (`2026-12-30 14:05:12,431`, `2026-12-30T14:05:12Z`, `30.12.2026 14:05:12`, optionally in square brackets, with or without fraction and offset) and carries `mandant=`, `file=` and one of the three states. Every other line is skipped.
+- A line counts when it starts with a timestamp it can read (the observed `30.12.26 13:02:12.525`, and also `30.12.2026 14:05:12`, `2026-12-30 14:05:12,431` or `2026-12-30T14:05:12Z`, optionally in square brackets, with or without fraction and offset; a level such as `INF` may follow) and carries `mandant=`, `file=` and one of the three states. Every other line is skipped.
 - Tokens are `key=value` pairs in any order; each value runs to the next `key=`. `details=` runs to `@@#`, or to the end of the line, and the code is the word after `@@#`.
 - The company is compared without leading zeros, the file name without its folder and without case.
 - A timestamp without offset is read in `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`.
@@ -353,7 +364,9 @@ The connector reads them tolerantly:
 | a mail item is `interrupted` | the connector stopped while it sent the mail; check in the store whether the document arrived before sending it again with a new key |
 | the connector does not start | the log names the setting: token missing or doubled, an allowed company that is no `adviser-client`, a base outside the root |
 
-**Known faults.** The format of the result log is known only in fragments; a line in another shape is skipped, and the file then stays `waiting` or `gone`. The state `uploaded` from `FileDeletedOrMoved` alone means only that the program took the file from the folder.
+**Known faults.** A refused file stays in the watched folder until someone removes it, and the program shows an error dialog for it. A line of the final log in a shape the parser does not know is skipped, and the file then stays `waiting` or `gone`.
+
+**The archive.** The program moves an uploaded file to `<archive>/<adviser>-<client>-Archiv/<document type>-Archiv/<name>-<yymmdd>-<hhmmss>.<ext>`, renamed with a time stamp. The connector does not use the archive for the state.
 
 ## Pictures of this page
 
@@ -374,10 +387,7 @@ The native image builder is capped at 6 GB of heap. The CI workflow `connector.y
 
 ## Not verified
 
-- **The full format of a line of the result log.** Only the fragments above are known; the timestamp formats the parser accepts are assumptions.
-- **That the program uploads a package from the company folder itself.** The connector places the `package` kind there, beside the document type folders; that the program's XML interface takes it from there is an assumption.
-- **A package folder of its own per company.** Should the program take packages from another folder, the folder can become a setting per company later.
 - **The folder names of all document types.** Seen so far are the seven in the table; others are listed under `unknownFolders`.
 - **Mail mode against the real store.** The connector was tested with a fake mail server only: TLS, sign-in, the limits of about 20 MB and ten attachments per mail and how the store reads the attachments were not checked against the vendor's service.
 - **Several folder sites end to end.** Only one site was run with a desktop.
-- **What the program does with a refused file**: whether it leaves it in the folder, moves it or deletes it. The state follows the log either way.
+- **Log lines of other outcomes.** The observed final log shows the three results above; other states are skipped.

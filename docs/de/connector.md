@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 4bd5fc5d40d3547707d166210fb0580c2620768f3b697c4268f2026bd5dcec38 -->
+<!-- translated from docs/en/connector.md sha256 daac09bc6df6d00da630fdcf471e5ac10ddbcd05323a3fc4118238270be5b9b1 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -25,7 +25,7 @@ beliebiges System ──HTTP, Bearer-Token──▶ Connector :8090 (127.0.0.1)
                                       │ prüft, dann Staging → Hardlink (atomar)
                                       ▼
                     Dokumenten-Volume /data/docs
-                      belege/<Berater>-<Mandant>/            ◀── ein Ordner je Unternehmen, Art package
+                      belege/<Berater>-<Mandant>/            ◀── ein Ordner je Unternehmen
                       belege/<Berater>-<Mandant>/<Belegart>/ ◀── ein Ordner je Belegart, überwacht
                       .kanzleibote/                          ◀── Datensätze und Staging des Connectors
                                       ▲
@@ -113,7 +113,7 @@ Ein Unternehmen wird durch seine Beraternummer und seine Mandantennummer bestimm
 | `bank-statement` | `Kontoauszug` | ebenso |
 | `credit-note-in` | `Gutschriftseingang` | ebenso |
 | `no-type` | `ohne Belegtyp` | ebenso |
-| `package` | der Unternehmensordner selbst | ein ZIP im Format der XML-Schnittstelle des Herstellers, mit `document.xml` in seiner Wurzel, ungeöffnet abgelegt |
+| `package` | `ohne Belegtyp`, der Ordner ohne Belegart | ein ZIP im Format der XML-Schnittstelle des Herstellers, mit `document.xml` in seiner Wurzel, ungeöffnet abgelegt; nur für ein Unternehmen, das diesen Ordner hat |
 
 Ein Unternehmen bietet nur die Arten an, für die es Ordner hat; die Menge ist je Unternehmen verschieden. Ein Aufruf für eine Art, die das Unternehmen nicht anbietet, wird mit 404 `kind_not_offered` abgelehnt. Ein Unterordner mit anderem Namen steht unter `unknownFolders` und wird nie genutzt; fügt der Hersteller eine Belegart hinzu, lernt der Connector ihren Schlüssel in einer neuen Version.
 
@@ -222,7 +222,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: ER-2026-0041' \
 
 ![Eine abgelegte Datei](../bilder/connector-item.svg)
 
-Ein Paket im Format der XML-Schnittstelle des Herstellers (Belege und `document.xml` in einem ZIP), ungeöffnet im Unternehmensordner abgelegt:
+Ein Paket im Format der XML-Schnittstelle des Herstellers (Belege und `document.xml` in einem ZIP), ungeöffnet im Ordner ohne Belegart des Unternehmens abgelegt:
 
 ```sh
 curl -sS -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: period-2026-11' \
@@ -286,7 +286,16 @@ Jede Datei wird in `.kanzleibote/staging` auf demselben Dateisystem geschrieben 
 | `not_sent` | Mail-Modus: in allen Versuchen hat kein Mailserver geantwortet; `reason` sagt warum |
 | `interrupted` | Mail-Modus: der Connector hat während eines Versuchs angehalten; ob die Mail angenommen wurde, ist unbekannt, darum wird sie nicht erneut gesendet |
 
-Jeder Eintrag nennt seinen `mode`. Ein Eintrag hat den dringendsten Zustand seiner Dateien, in der Reihenfolge `not_placed`, `not_sent`, `failed`, `interrupted`, `waiting`, `sending`, `gone`, `uploaded`, `accepted`. Eine abgelehnte Datei sieht so aus:
+Jeder Eintrag nennt seinen `mode`. Ein Eintrag hat den dringendsten Zustand seiner Dateien, in der Reihenfolge `not_placed`, `not_sent`, `failed`, `interrupted`, `waiting`, `sending`, `gone`, `uploaded`, `accepted`.
+
+Was das Programm protokolliert, wie beobachtet:
+
+- **Eine einzelne Datei hochgeladen:** Das Abschlussprotokoll hat genau eine Zeile für sie, `state=FileDeletedOrMoved`, sobald das Programm sie hochgeladen und ins Archiv verschoben hat. Für eine einzelne Datei ist diese Zeile der Erfolg: `uploaded`.
+- **Ein Paket angenommen:** Nach `FileDeletedOrMoved` fügt das Abschlussprotokoll zwei bis drei Sekunden später `state=JobProtocolEntriesSuccess` an: `uploaded`.
+- **Eine Datei abgelehnt:** Das Abschlussprotokoll hat `state=JobCreationFailed` mit Grund und Code des Programms, und die Datei bleibt im überwachten Ordner; das Programm zeigt auf dem Desktop einen Fehlerdialog. Der Eintrag ist `failed`, obwohl die Datei noch da ist. Die abgelehnte Datei aus dem Ordner entfernen; ein korrigierter Beleg unter demselben Namen wird bis dahin mit 409 `name_in_use` abgelehnt, darum einen anderen Namen geben.
+- **Dauer:** Eine einzelne Datei war fünf bis elf Sekunden nach dem Aufruf im Archiv; ein Paket hatte sein Endergebnis nach etwa zehn Sekunden, einmal nach 33 Sekunden.
+
+Eine abgelehnte Datei sieht so aus:
 
 ![Eine Datei, die das Upload-Programm abgelehnt hat](../bilder/connector-failed.svg)
 
@@ -294,17 +303,19 @@ Der Zustand kommt aus dem Ergebnisprotokoll, je Unternehmen: Eine Zeile zählt f
 
 ### Das Ergebnisprotokoll
 
-Der Desktop kopiert die neuesten Protokolldateien des Upload-Programms nach `log/` im Status-Volume. Der Hersteller dokumentiert ihr Format nicht. Bekannt sind Bruchstücke beobachteter Zeilen:
+Das Upload-Programm schreibt drei Protokolldateien am Tag, `final<yyyymmdd>.log`, `state<yyyymmdd>.log` und `details<yyyymmdd>.log`; der Desktop kopiert die neuesten nach `log/` im Status-Volume. Nur das Abschlussprotokoll trägt Ergebnisse, darum liest der Connector allein `final*.log`; das Zustandsprotokoll zeigt die Schritte eines Uploads (`Undefined`, `WaitForUpload`, `Uploading`) und wird nicht gelesen. Der Hersteller dokumentiert das Format nicht. Beobachtete Zeilen sehen so aus, mit erfundenen Nummern, in der Ortszeit des Desktops:
 
 ```
-mandant=<adviser>-<client> … file=<name> state=JobCreationFailed details=<reason> @@#<code>
-mandant=<adviser>-<client> … file=<name> state=FileDeletedOrMoved
-mandant=<adviser>-<client> … file=<name> state=JobProtocolEntriesSuccess
+30.12.26 13:02:12.525 INF mandant=1001-1 category=other_documents documentName=Sonstige file=TEST_SO_0001.pdf state=FileDeletedOrMoved
+… mandant=29098-55003 category= documentName=ohne Belegtyp file=package-x.zip state=JobCreationFailed details=<Grund> @@#DCO01301
+… mandant=29098-55003 category= documentName=ohne Belegtyp file=package-y.zip state=JobProtocolEntriesSuccess
 ```
+
+`category=` ist für den Ordner ohne Belegart leer.
 
 Der Connector liest sie tolerant:
 
-- Eine Zeile zählt, wenn sie mit einem Zeitstempel beginnt, den er lesen kann (`2026-12-30 14:05:12,431`, `2026-12-30T14:05:12Z`, `30.12.2026 14:05:12`, wahlweise in eckigen Klammern, mit oder ohne Bruchteil und Versatz), und `mandant=`, `file=` und einen der drei Zustände trägt. Jede andere Zeile wird übersprungen.
+- Eine Zeile zählt, wenn sie mit einem Zeitstempel beginnt, den er lesen kann (das beobachtete `30.12.26 13:02:12.525` und auch `30.12.2026 14:05:12`, `2026-12-30 14:05:12,431` oder `2026-12-30T14:05:12Z`, wahlweise in eckigen Klammern, mit oder ohne Bruchteil und Versatz; eine Stufe wie `INF` darf folgen), und `mandant=`, `file=` und einen der drei Zustände trägt. Jede andere Zeile wird übersprungen.
 - Tokens sind `key=value`-Paare in beliebiger Reihenfolge; jeder Wert reicht bis zum nächsten `key=`. `details=` reicht bis `@@#` oder bis zum Zeilenende, und der Code ist das Wort nach `@@#`.
 - Das Unternehmen wird ohne führende Nullen verglichen, der Dateiname ohne seinen Ordner und ohne Groß- und Kleinschreibung.
 - Ein Zeitstempel ohne Versatz wird in `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` gelesen.
@@ -354,7 +365,9 @@ Der Connector liest sie tolerant:
 | ein Mail-Eintrag ist `interrupted` | der Connector hat beim Senden angehalten; in der Belegablage prüfen, ob der Beleg angekommen ist, bevor er mit neuem Schlüssel erneut gesendet wird |
 | der Connector startet nicht | das Log nennt die Einstellung: Token fehlt oder doppelt, ein erlaubtes Unternehmen, das kein `Berater-Mandant` ist, eine Basis außerhalb des Dokumentenordners |
 
-**Bekannte Fehler.** Das Format des Ergebnisprotokolls ist nur in Bruchstücken bekannt; eine Zeile in anderer Form wird übersprungen, und die Datei bleibt dann `waiting` oder `gone`. Der Zustand `uploaded` allein aus `FileDeletedOrMoved` heißt nur, dass das Programm die Datei aus dem Ordner genommen hat.
+**Bekannte Fehler.** Eine abgelehnte Datei bleibt im überwachten Ordner, bis jemand sie entfernt, und das Programm zeigt für sie einen Fehlerdialog. Eine Zeile des Abschlussprotokolls in einer Form, die der Parser nicht kennt, wird übersprungen, und die Datei bleibt dann `waiting` oder `gone`.
+
+**Das Archiv.** Das Programm verschiebt eine hochgeladene Datei nach `<Archiv>/<Berater>-<Mandant>-Archiv/<Belegart>-Archiv/<Name>-<yymmdd>-<hhmmss>.<Endung>`, mit einem Zeitstempel umbenannt. Der Connector nutzt das Archiv nicht für den Zustand.
 
 ## Bilder dieser Seite
 
@@ -375,10 +388,7 @@ Der Native-Image-Builder ist auf 6 GB Heap begrenzt. Der CI-Workflow `connector.
 
 ## Nicht geprüft
 
-- **Das vollständige Format einer Zeile des Ergebnisprotokolls.** Bekannt sind nur die Bruchstücke oben; die Zeitstempelformate, die der Parser annimmt, sind Annahmen.
-- **Dass das Programm ein Paket aus dem Unternehmensordner selbst hochlädt.** Der Connector legt die Art `package` dort ab, neben die Belegart-Ordner; dass die XML-Schnittstelle des Programms es von dort nimmt, ist eine Annahme.
-- **Ein eigener Paketordner je Unternehmen.** Nimmt das Programm Pakete aus einem anderen Ordner, kann der Ordner später eine Einstellung je Unternehmen werden.
 - **Die Ordnernamen aller Belegarten.** Gesehen sind bisher die sieben in der Tabelle; andere stehen unter `unknownFolders`.
 - **Der Mail-Modus gegen die echte Belegablage.** Der Connector wurde nur mit einem nachgebildeten Mailserver geprüft: TLS, Anmeldung, die Grenzen von etwa 20 MB und zehn Anhängen je Mail und wie die Belegablage die Anhänge liest, wurden nicht gegen den Dienst des Herstellers geprüft.
 - **Mehrere Ordner-Standorte von Ende zu Ende.** Nur ein Standort lief mit einem Desktop.
-- **Was das Programm mit einer abgelehnten Datei tut**: ob es sie im Ordner lässt, verschiebt oder löscht. Der Zustand folgt in jedem Fall dem Protokoll.
+- **Protokollzeilen anderer Ergebnisse.** Das beobachtete Abschlussprotokoll zeigt die drei Ergebnisse oben; andere Zustände werden übersprungen.

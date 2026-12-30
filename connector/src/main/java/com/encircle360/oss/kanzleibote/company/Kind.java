@@ -8,8 +8,9 @@ import java.util.Optional;
 /**
  * What a file is for the company's document store, by a stable key that does not depend on the
  * folder names of the upload program. Each document type is a subfolder the program creates in the
- * company folder; the set differs per company. {@link #PACKAGE} is the company folder itself, for a
- * ZIP in the format of the vendor's XML interface.
+ * company folder; the set differs per company. {@link #PACKAGE} is a ZIP in the format of the
+ * vendor's XML interface, which the program takes from the folder without document type ({@link
+ * #NO_TYPE}); a company without that folder does not offer it.
  */
 public enum Kind {
   INVOICE_IN("invoice-in", "Rechnungseingang"),

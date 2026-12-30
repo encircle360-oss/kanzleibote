@@ -140,9 +140,9 @@ answer=$(curl --silent -H "Authorization: Bearer $token" -H 'Idempotency-Key: ER
 id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' <<< "$answer")
 
 # An invented refusal in the shape of the observed fragments of the program's result log.
-later=$(date -u -d '+1 minute' '+%Y-%m-%d %H:%M:%S')
-printf '%s ERROR [Upload] mandant=1001-1 file=ER-2026-0041.pdf state=JobCreationFailed details=Der Beleg konnte nicht übernommen werden. Für den Mandanten ist kein Belegtyp Rechnungseingang eingerichtet. @@#DCO01301\n' \
-  "$later" > "$work/status/log/upload.log"
+later=$(date -u -d '+1 minute' '+%d.%m.%y %H:%M:%S.000')
+printf '%s ERR mandant=1001-1 category=incoming_invoices documentName=Rechnungseingang file=ER-2026-0041.pdf state=JobCreationFailed details=Der Beleg konnte nicht übernommen werden. Für den Mandanten ist kein Belegtyp Rechnungseingang eingerichtet. @@#DCO01301\n' \
+  "$later" > "$work/status/log/final$(date -u '+%Y%m%d').log"
 call "curl -H \"Authorization: Bearer \$TOKEN\" http://127.0.0.1:8090/v1/companies/1001-1/items/$id" \
   "http://127.0.0.1:$port/v1/companies/1001-1/items/$id" | render "GET /v1/companies/{company}/items/{id}" connector-failed.svg
 

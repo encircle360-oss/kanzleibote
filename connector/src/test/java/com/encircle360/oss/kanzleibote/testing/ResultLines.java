@@ -1,9 +1,9 @@
 package com.encircle360.oss.kanzleibote.testing;
 
 /**
- * Invented lines of the upload program's result log. Only the fragments {@code mandant=}, {@code
- * file=}, {@code state=}, {@code details=} and {@code @@#} are taken from observed lines; the
- * timestamp, the level and the bracketed part around them are invented, so that the parser is
+ * Lines of the upload program's result log with invented numbers and names. {@link #observed} has
+ * the shape of observed lines of the final log ({@code dd.MM.yy HH:mm:ss.SSS LEVEL key=value ...});
+ * the other helpers use invented shapes around the observed key=value pairs, so that the parser is
  * tested against more than one shape.
  */
 public final class ResultLines {
@@ -46,5 +46,28 @@ public final class ResultLines {
         + " file="
         + file
         + " state=FileDeletedOrMoved";
+  }
+
+  /** A line in the observed shape of the final log; {@code details} is null for none. */
+  public static String observed(
+      String time,
+      String client,
+      String category,
+      String folder,
+      String file,
+      String state,
+      String details) {
+    return time
+        + " INF mandant="
+        + client
+        + " category="
+        + category
+        + " documentName="
+        + folder
+        + " file="
+        + file
+        + " state="
+        + state
+        + (details == null ? "" : " details=" + details);
   }
 }

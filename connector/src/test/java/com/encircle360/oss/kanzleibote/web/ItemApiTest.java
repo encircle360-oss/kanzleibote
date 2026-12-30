@@ -246,7 +246,8 @@ class ItemApiTest {
     byte[] export = Samples.zip(Map.of("document.xml", Samples.XML, "d.pdf", Samples.PDF));
     assertThat(post(B, "package", "export.zip", export, "zip-2", TOKEN).statusCode())
         .isEqualTo(201);
-    assertThat(Files.readAllBytes(BASE.resolve(B).resolve("export.zip"))).isEqualTo(export);
+    assertThat(Files.readAllBytes(BASE.resolve(B).resolve("ohne Belegtyp/export.zip")))
+        .isEqualTo(export);
   }
 
   @Test
@@ -263,7 +264,7 @@ class ItemApiTest {
     assertThat(a.path("site").asString()).isEqualTo("default");
     assertThat(a.path("kinds").get(1).path("kind").asString()).isEqualTo("bank-statement");
     assertThat(a.path("kinds").get(3).path("kind").asString()).isEqualTo("package");
-    assertThat(a.path("kinds").get(3).path("folder").asString()).isEqualTo(A);
+    assertThat(a.path("kinds").get(3).path("folder").asString()).isEqualTo("ohne Belegtyp");
     assertThat(a.path("unknownFolders").toString()).isEqualTo("[\"Sonderordner\"]");
     assertThat(companies.get(1).path("company").asString()).isEqualTo(CompanyFolders.NOT_ALLOWED);
     assertThat(companies.get(1).path("allowed").asBoolean()).isFalse();
@@ -351,7 +352,7 @@ class ItemApiTest {
             .truncatedTo(ChronoUnit.SECONDS)
             .toString();
     Files.writeString(
-        LOG.resolve("upload.log"), ResultLines.refused(later, A, "refused.pdf") + "\n");
+        LOG.resolve("final20261230.log"), ResultLines.refused(later, A, "refused.pdf") + "\n");
 
     JsonNode item = JSON.readTree(get(items(A) + "/" + id, TOKEN).body());
 
