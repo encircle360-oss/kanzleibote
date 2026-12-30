@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 6151d8c727ee7515b34bfa909a38eff173f0d25dae7f5a00c3eea30b4a76ca18 -->
+<!-- translated from docs/en/user-guide.md sha256 f855e05842e1b54b68fd4982126bb2098150f3f740788b274b0d0c4154a37d98 -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -97,10 +97,14 @@ Kanzleibote > Belegkennungen listet das Verzeichnis: eine Zeile je Kennung, bena
 
 Die Personen der Kanzlei sind Website-Benutzer der Site, nie Desk-Benutzer: Sie haben keine Berechtigung auf Handover, File oder einen anderen Datensatz der App, und ein Aufruf von `/api/resource` oder `frappe.client` wird ihnen verweigert.
 
-- **Zugang.** Kanzleibote > Zugang Kanzlei enthält eine Zeile je Person und Unternehmen: den Website-Benutzer, das Unternehmen, *Aktiv* und was die Person selbst einstellen darf: das Festschreiben der Stapel des Unternehmens beim Import und die Benachrichtigung bei einer neuen Übergabe. Ein Desk-Benutzer erhält keine Zeile. Ein Kanzleibote Manager pflegt die Zeilen.
-- **Die Seite** `/tax-office` listet je Unternehmen einer aktiven Zeile die gebuchten Übergaben, der neueste Zeitraum zuerst, jede mit ihren Dateien zum Herunterladen. Sonst zeigt sie nichts von der Site, und ohne Zeile sieht eine Person kein Unternehmen.
-- **Downloads** gehen über eine einzige Methode, die die aktive Zeile der Person für das Unternehmen der Übergabe prüft und dass die Datei zu einer gebuchten Übergabe dieses Unternehmens gehört und noch die ist, die hinausging; eine geratene Übergabe, Zeile oder Dateiadresse wird gleich abgewiesen. Jeder Download wird im Access Log von Frappe mit Person, Übergabe und Datei protokolliert.
-- **Einstellungen.** Wo die Zeile es erlaubt, stellt die Person auf der Seite ein, ob die Stapel des Unternehmens beim Import festgeschrieben werden und ob ihr eine neue reguläre Übergabe des Unternehmens gemailt wird.
+- **Die Person.** Ein Kanzleibote Manager legt den Website-Benutzer an (User, Typ Website User, ohne Rollen) und schickt ihm den Link, mit dem er sein Passwort setzt (Reset Password am Benutzer). Lassen Sie die Selbstregistrierung ausgeschaltet (Website Settings, Disable Signup), damit niemand selbst einen Website-Benutzer anlegt.
+- **Zugang.** Kanzleibote > Zugang Steuerkanzlei enthält eine Zeile je Person und Unternehmen: den Website-Benutzer, das Unternehmen, *Aktiv* und was die Person selbst einstellen darf: das Festschreiben der Stapel des Unternehmens beim Import und die Benachrichtigung bei einer neuen Übergabe. Ein Desk-Benutzer erhält keine Zeile. Ein Kanzleibote Manager pflegt die Zeilen.
+- **Die Seite** `/tax-office` listet je Unternehmen einer aktiven Zeile die gebuchten regulären Übergaben, der neueste Zeitraum zuerst, jede mit ihren Dateien zum Herunterladen; eine Test-Übergabe wird nicht gezeigt. Sonst zeigt sie nichts von der Site, und ohne Zeile sieht eine Person kein Unternehmen.
+
+![Die Seite der Kanzlei](../bilder/de/tax-office.png)
+
+- **Downloads** gehen über eine einzige Methode, die die aktive Zeile der Person für das Unternehmen der Übergabe prüft, dass die Datei zu einer gebuchten regulären Übergabe dieses Unternehmens gehört und dass sie noch die Kopie ist, die hinausging, mit derselben Prüfung und demselben Satz wie der Download im Desk; eine geratene Übergabe, Zeile oder Dateiadresse wird gleich abgewiesen. Jeder Versuch wird im Access Log von Frappe mit Person, Übergabe und Datei protokolliert, ein abgewiesener als *Download refused* mit Übergabe und Zeile, wie sie angegeben wurden; die Person erfährt nicht mehr, als dass er abgewiesen ist. Die Methode ist auf 120 Aufrufe je Minute und Adresse begrenzt, und eine Datei geht mit `Cache-Control: no-store` hinaus.
+- **Einstellungen.** Wo die Zeile es erlaubt, stellt die Person auf der Seite ein, ob die Stapel des Unternehmens beim Import festgeschrieben werden und ob ihr eine neue reguläre Übergabe des Unternehmens gemailt wird. Eine Änderung des Festschreibens geht über die Einstellungen Steuerkanzlei, deren Verlauf die Person nennt, mit einem Kommentar, dass sie über die Seite gesetzt wurde.
 - **Anmeldung mit zweitem Faktor.** Diese Benutzer sehen die Bücher eines Unternehmens, erzwingen Sie für sie daher die Anmeldung mit zweitem Faktor: Schalten Sie in den System Settings die Zwei-Faktor-Authentifizierung ein und haken Sie Two Factor Authentication an einer Rolle an, die jeder Benutzer der Kanzlei hat (eine Rolle ohne Desk-Zugang, die Sie ihnen dafür geben), oder an der Rolle All, um sie für jeden Benutzer der Site zu erzwingen. Die erste Anmeldung fragt dann nach dem zweiten Faktor, und nur wer ihn bestanden hat, erreicht die Seite.
 
 ## Den Zeitraum schließen
