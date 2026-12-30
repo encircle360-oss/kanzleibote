@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 7d9d6c003f5aaba3dcf048016541d77616a8f348fdc8ed846e9eed1a18189886 -->
+<!-- translated from docs/en/connector.md sha256 300f9affaf7e1427318f7680f4e58e1c363807d2254e2befd5a4bb19e7376d47 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -210,7 +210,7 @@ Was der Mail-Modus nimmt und was er nicht kann:
 - **Dieselben Prüfungen vorher.** Typ nach Inhalt, Größe, Dateiname und Idempotenzschlüssel werden geprüft, bevor etwas gespeichert wird; ein wiederholter Aufruf sendet nie eine zweite Mail.
 - **Ein gespeicherter Postausgang.** Der Eintrag und eine Kopie jedes Belegs werden gespeichert, bevor der Aufruf zurückkehrt, nur für den Eigentümer lesbar, und die Kopie wird entfernt, sobald ihre Mail angenommen oder aufgegeben ist. Neue Versuche überstehen einen Neustart. Ein Versuch wird markiert, bevor seine Mail hinausgeht; hält der Connector währenddessen an, wird die Datei `interrupted` und nie erneut gesendet, weil unbekannt ist, ob der Server sie angenommen hat.
 - **Keine Adressen im Log.** Das Log nennt Eintrag, Dateiname, Unternehmen, Art und Ergebnis, nie eine Adresse oder einen Inhalt; Beschreibung und Health zeigen nie eine Adresse. Die `reply` einer abgelehnten Mail ist der eigene Text des Mailservers und kann die Upload-Adresse nennen; sie steht im Eintrag, weil der Aufrufer das Unternehmen selbst ist, und wird nie protokolliert.
-- **Versuche, die nicht fertig wurden.** Der Postausgang synchronisiert jede Kopie und ihren Ordner, bevor der Eintrag gespeichert wird, und die Markierung eines Versuchs, bevor die Mail hinausgeht. Ein Versuch, der beim nächsten Lauf des Postausgangs oder beim Start des Connectors noch markiert ist, wurde nicht fertig: Die Datei wird `interrupted` und nicht erneut gesendet. Die Wartezeit zwischen zwei Versuchen beträgt höchstens sechs Stunden.
+- **Versuche, die nicht fertig wurden.** Der Postausgang synchronisiert jede Kopie und ihren Ordner, bevor der Eintrag gespeichert wird, und die Markierung eines Versuchs, bevor die Mail hinausgeht. Ein Versuch, der beim nächsten Lauf des Postausgangs oder beim Start des Connectors noch markiert ist, wurde nicht fertig: Die Datei wird `interrupted` und nicht erneut gesendet. Die Wartezeit zwischen zwei Versuchen beträgt höchstens sechs Stunden. Eintrag, sein Platz im Index des Unternehmens und der Schlüssel werden vor der Markierung geschrieben, mit der der Postausgang ihn sendet; ein Start nach einem Anhalten dazwischen sendet den Eintrag, wenn sein Schlüssel geschrieben war, und markiert ihn sonst `not_sent` mit `error` `interrupted`, sodass ein Aufruf nie zu zwei Mails führt. Der Postausgang liest nur die Einträge, die noch eine Mail zu senden haben.
 
 ## Dateien übergeben
 
