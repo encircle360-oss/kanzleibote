@@ -22,7 +22,7 @@ Kanzleibote > Tax Adviser: one record per company, named after it. A company wit
 - **Batch:** whether the tax office's program locks the imported bookings, and where a delivered document lands (inbox or filed).
 - **Accounts:** the tax accounts, the automatic accounts of the adviser's chart, what happens with a row on an automatic account, the clearing account, the intra-community supply accounts and the reverse charge pairs (input tax account to output tax account). Each is a link to an account of the company with an account number; the form offers only those. **Choose the clearing account before the first hand-over**: a voucher with two parties or with several entries on both sides is booked through it, and refused without it.
 - **Cost Centres:** the code (KOST1) of each cost centre at the tax office; without rows no cost centre goes out.
-- **Routes:** how the batch, the document package and the documents of outgoing invoices, incoming invoices and other vouchers reach the tax office. Today the route is *Download*; the documents of a kind can also be *Delivered Elsewhere*, when another system already brings them to the document store: tick the confirmation, and the hand-over leaves those documents out, issues no id for them and their rows carry no link.
+- **Routes:** how the batch, the document package and the documents of outgoing invoices, incoming invoices and other vouchers reach the tax office. The batch is a *Download*. The package and the documents of each kind are a *Download* or go to the *Connector* ([Delivery through the connector](#delivery-through-the-connector)); the documents of a kind can also be *Delivered Elsewhere*, when another system already brings them to the document store: tick the confirmation, and the hand-over leaves those documents out, issues no id for them and their rows carry no link. *Company at the Connector* shows the company as the connector names it, adviser and client number joined by a hyphen.
 
 ## A hand-over step by step
 
@@ -76,6 +76,15 @@ A submitted hand-over lists its files with a button **Download** each, and **Dow
 ### Cancel
 
 A Kanzleibote Manager can cancel a submitted hand-over. Its document ids stay: the document store accepts an id only once, so the next hand-over of the same vouchers gives them the same ids (the change says *Repeated*). A cancelled hand-over stays as the record of what went out and cannot be deleted. A voucher of a submitted regular hand-over never goes into another regular one.
+
+### Delivery through the connector
+
+Kanzleibote > Connector holds the address and the token of the Kanzleibote Connector, once per site; one connector serves every company ([Kanzleibote Connector](connector.md)). The token is stored encrypted and shown nowhere, not in a row, a message or a log.
+
+- **Before anything goes out**, the connector's description must name interface 1 and allow the company with the kind of each file (the package as `package`, plain documents as `invoice-out`, `invoice-in` or `other`); a package is never mailed. Otherwise the build is refused with the sentence, and a file of a submitted hand-over is *Refused* with it.
+- **After Submit** the files whose route is *Connector* go to the connector in the background. Each file goes in with an idempotency key derived from the hand-over file, so that a repeated call returns the same item and never hands the file in twice.
+- **The states** come from the connector: the sweep every five minutes and the button **Check Delivery** fetch them for every file that may still change (*Placing*, *Waiting*, *Sending*, *Gone*) and write them to the file with the time of the check. A file ends *Uploaded* or *Accepted*, or *Failed*, *Not Placed*, *Not Sent* or *Interrupted* with the reason and code the connector reports.
+- **A refusal** shows its reason, code and way out in the table of files. Once the cause is removed, **Deliver to the Connector** hands the refused files in again, with the same keys. A connector that cannot be reached leaves the file *Ready*; the next sweep tries again.
 
 ## The document ids
 
