@@ -27,6 +27,7 @@ container=kanzleibote-connector-smoke-$$
 # A fresh named volume for the records, as compose creates one: it takes user, group and mode from the
 # image, so the connector's user can write it.
 records_volume=kanzleibote-connector-smoke-records-$$
+mail_records_volume=kanzleibote-connector-smoke-mail-records-$$
 pid=""
 smtp_pid=""
 
@@ -49,6 +50,7 @@ cleanup() {
   if [[ $mode == image ]]; then
     docker rm -f "$container" > /dev/null 2>&1 || true
     docker volume rm "$records_volume" > /dev/null 2>&1 || true
+    docker volume rm "$mail_records_volume" > /dev/null 2>&1 || true
   elif [[ -n $pid ]]; then
     kill "$pid" 2> /dev/null || true
     wait "$pid" 2> /dev/null || true
@@ -280,7 +282,7 @@ if [[ $mode == image ]]; then
     --cap-drop ALL --security-opt no-new-privileges --user "1001:$group" "${env_args[@]}" \
     --env KANZLEIBOTE_API_TOKEN_FILE=/run/secrets/token \
     --env SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/ \
-    --volume "$work/mail-records:/data/records" --volume "$work/config:/config:ro" \
+    --volume "$mail_records_volume:/data/records" --volume "$work/config:/config:ro" \
     --volume "$work/secrets:/run/secrets:ro" "$image" > /dev/null
 else
   env "${mail_env[@]}" KANZLEIBOTE_API_TOKEN="$token" KANZLEIBOTE_RECORDS="$work/mail-records" \
