@@ -130,18 +130,33 @@ def test_two_files_with_one_name_in_a_package_are_refused(example):
 		document_package.zip_bytes(b"<x/>", part, CREATED_AT)
 
 
-def test_plain_files_are_named_by_the_invoice_number_and_never_collide(write_input):
+def test_plain_files_are_named_by_the_voucher_s_own_number_and_never_collide(write_input):
 	def mutate(d):
-		# Two suppliers may use the same invoice number; the second file then carries its voucher number too.
-		d["bookings"][2]["document_number"] = "RE/0815"
-		d["bookings"][3]["document_number"] = "RE/0815"
-		d["bookings"][0]["document_number"] = "RE/0815"
-		d["bookings"][1]["document_number"] = "RE/0815"
+		# Two suppliers may use the same invoice number; the later files get the next free counter.
+		d["vouchers"][0]["document_number"] = "RE/0815"
+		d["vouchers"][1]["document_number"] = "RE/0815"
 
 	names = [name for name, _ in plain_files.collect(model.load_file(write_input(mutate)))]
-	assert "RE_0815.pdf" in names and "RE_0815_ER-2026-0042.pdf" in names
-	assert "RE_0815_ER-2026-0042_2.pdf" in names
+	assert [n for n in names if n.startswith("RE_")] == ["RE_0815.pdf", "RE_0815_2.pdf", "RE_0815_3.pdf"]
 	assert len(names) == len(set(names)) == 5
+
+
+def test_a_counter_never_takes_the_name_of_another_voucher(write_input):
+	def mutate(d):
+		d["vouchers"][1]["document_number"] = "RE-1"
+		d["vouchers"][0]["document_number"] = "RE-1_2"
+		d["vouchers"].insert(0, d["vouchers"].pop(1))
+
+	names = [name for name, _ in plain_files.collect(model.load_file(write_input(mutate)))]
+	assert {"RE-1.pdf", "RE-1_2.pdf", "RE-1_2_2.pdf"} <= set(names) and len(names) == 5
+
+
+def test_a_file_is_named_after_its_own_voucher_not_after_the_invoice_its_rows_settle(write_input):
+	def mutate(d):
+		d["bookings"][5]["document_number"] = "AR-2026-0107"
+
+	names = [name for name, _ in plain_files.collect(model.load_file(write_input(mutate)))]
+	assert "BK-2026-0011.pdf" in names and names.count("AR-2026-0107.pdf") == 1
 
 
 def test_a_voucher_without_rows_or_usable_number_is_named_by_its_voucher_number(write_input):

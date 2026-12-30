@@ -101,9 +101,7 @@ def test_new_store_version_builds_a_batch_without_links_next_to_the_plain_files(
 	assert any("no document links" in warning for warning in built.warnings)
 	assert any("a person can search for it" in warning for warning in built.warnings)
 	written = handover.write(built, tmp_path / "o")
-	assert sorted(path.name for path in (tmp_path / "o").iterdir()) == sorted(
-		[handover.MANIFEST, *(path.name for path in written)]
-	)
+	assert sorted(path.name for path in (tmp_path / "o").iterdir()) == sorted([path.name for path in written])
 
 
 def test_plain_files_alone_for_either_store_version(write_input, tmp_path):
