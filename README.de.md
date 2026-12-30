@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 21afe1b5c420779a67bb678106bb1e7f899078e3f9ed86f4411d01a5dacb5c98 -->
+<!-- translated from README.md sha256 0f0ba713cbdf5c5d4aa7071801ce560e1ed86160997c26c4a6642eefe48b5d5a -->
 <div align="center">
 
 # Kanzleibote
@@ -61,6 +61,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 ## Dokumentation
 
 - [Überblick](docs/de/index.md): was eine Übergabe ist und wie die Teile zusammenpassen
+- [Das Formatpaket](docs/de/formatpaket.md): eine Anleitung zu kanzleibote-format und seiner Kommandozeile, mit Beispielen
 - [Übergabe](docs/de/uebergabe.md): was die Dateien enthalten, was die Formate verlangen, die getroffenen Entscheidungen und was nicht geprüft ist
 - [Eingabeformat](docs/de/eingabeformat.md): die neutrale Eingabe des Formatpakets, Feld für Feld, und ihre Kompatibilitätsregel
 - [Entwicklung](docs/de/entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt

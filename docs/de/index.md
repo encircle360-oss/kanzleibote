@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 0e318e0823654659a3819a2320a3d679168f8f8503ec8a7932daf33cbe1c816a -->
+<!-- translated from docs/en/index.md sha256 dbdf4707c7aa72044b6ada0642553a409c911a1509705a451b18dc326e2e2cd3 -->
 # Dokumentation von Kanzleibote
 
 [English](../en/index.md)
@@ -33,6 +33,7 @@ Kanzleibote ist unabhängig von der DATEV eG und enthält keine Datei von DATEV:
 
 ## Seiten
 
+- [Das Formatpaket](formatpaket.md): eine Anleitung zu kanzleibote-format und seiner Kommandozeile, mit Beispielen
 - [Übergabe](uebergabe.md): was die Dateien enthalten, was die Formate verlangen, die getroffenen Entscheidungen und was nicht geprüft ist
 - [Eingabeformat](eingabeformat.md): die neutrale Eingabe des Formatpakets, Feld für Feld, und ihre Kompatibilitätsregel
 - [Entwicklung](entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt
