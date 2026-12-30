@@ -50,6 +50,7 @@ class MailApiTest {
   static void properties(DynamicPropertyRegistry registry) {
     registry.add("kanzleibote.api-token", () -> TOKEN);
     registry.add("kanzleibote.root", RECORDS::toString);
+    registry.add("kanzleibote.records", () -> RECORDS.resolve("records").toString());
     registry.add("kanzleibote.companies.allowed", () -> A + "," + B);
     registry.add("kanzleibote.modes.folder.enabled", () -> "false");
     registry.add("kanzleibote.modes.mail.enabled", () -> "true");

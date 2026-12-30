@@ -42,7 +42,7 @@ public final class ApiToken {
   /** Whether the value of an Authorization header carries this token. */
   public boolean matches(String authorization) {
     String presented =
-        authorization != null && authorization.startsWith("Bearer ")
+        authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7)
             ? authorization.substring(7)
             : "";
     return MessageDigest.isEqual(

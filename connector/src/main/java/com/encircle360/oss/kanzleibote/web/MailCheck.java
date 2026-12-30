@@ -28,7 +28,7 @@ final class MailCheck {
             "unsupported_type_for_mail",
             document.name() + ": mail mode sends PDF and TIFF files only");
       }
-      long encoded = (document.data().length + 2L) / 3 * 4 + OVERHEAD_BYTES;
+      long encoded = (document.size() + 2L) / 3 * 4 + OVERHEAD_BYTES;
       if (encoded > maxMailBytes) {
         throw new Refusal(
             413,

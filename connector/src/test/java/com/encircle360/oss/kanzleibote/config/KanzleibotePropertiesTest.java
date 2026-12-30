@@ -74,9 +74,14 @@ class KanzleibotePropertiesTest {
   }
 
   @Test
-  void theLogTimeZoneDefaultsToTheConnectorsOwn() {
-    assertThat(watcher(null).zone()).isEqualTo(ZoneId.systemDefault());
-    assertThat(watcher(" ").zone()).isEqualTo(ZoneId.systemDefault());
+  void theLogTimeZoneOfTheDesktopIsRequired() {
+    for (String missing : new String[] {null, " "}) {
+      assertThatThrownBy(() -> watcher(missing).zone())
+          .isInstanceOf(InvalidConfigurationException.class)
+          .hasMessage(
+              "kanzleibote.watcher.log-time-zone is missing: set it to the time zone of the"
+                  + " desktop, such as Europe/Berlin");
+    }
     assertThat(watcher(" Europe/Berlin ").zone()).isEqualTo(ZoneId.of("Europe/Berlin"));
   }
 

@@ -324,7 +324,7 @@ components:
       enum: [folder, mail]
     Company:
       type: object
-      required: [company, allowed, site, kinds, unknownFolders]
+      required: [company, allowed, site, kinds, unknown_folders]
       properties:
         company:
           type: string
@@ -346,20 +346,21 @@ components:
               folder:
                 type: string
                 description: Folder mode, the display name of the folder, as the upload program named it.
-        unknownFolders:
+        unknown_folders:
           type: array
           description: Subfolders that are no known document type; nothing is placed there.
           items:
             type: string
     State:
       type: string
-      enum: [not_placed, not_sent, failed, interrupted, waiting, sending, gone, uploaded, accepted]
+      enum: [not_placed, not_sent, failed, interrupted, placing, waiting, sending, gone, uploaded, accepted]
       description: |
         - not_placed (folder): the connector could not write the file; the key stays free for a retry.
         - not_sent (mail): no mail server replied in all attempts; `reason` says why.
         - failed: folder: the upload program refused the file, `reason` and `code` as it logged them;
           mail: the mail server refused it, `reply_code` and `reply` as it answered.
         - interrupted (mail): the connector stopped during an attempt; whether the mail was accepted is not known, it is not sent again.
+        - placing (folder): the record is written and the file is being linked into the watched folder; a start settles it.
         - waiting (folder): the file is still in the watched folder, and the log names no result yet.
         - sending (mail): the mail waits for its first or a further attempt.
         - gone (folder): the file left the folder, and the log names no result for it.
@@ -521,7 +522,17 @@ components:
       required: [error, message]
       properties:
         error:
-          type: string
-          description: A stable code, such as name_in_use, unknown_company, company_not_allowed, kind_not_offered, unsupported_type_for_mail or too_large_for_mail.
+          description: >-
+            A stable code: one of the connector's own, or for an error of the HTTP layer the name of
+            the status in lower case, such as not_found or method_not_allowed.
+          anyOf:
+            - type: string
+              enum: [bad_filename, bad_zip, company_not_allowed, content_mismatch, duplicate_entry,
+                empty, encrypted_zip, idempotency_conflict, idempotency_key_required, incomplete_body,
+                internal_error, kind_not_offered, kind_not_supported_by_store, company_on_two_sites, length_required, missing_document_xml, name_in_use,
+                nested_zip, not_found, too_large, too_many_entries, unauthorized, unknown_company,
+                unsupported_type, unsupported_type_for_mail, too_large_for_mail, write_failed, zip_required]
+            - type: string
+              pattern: '^[a-z_0-9]+$'
         message:
           type: string

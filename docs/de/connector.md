@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 daac09bc6df6d00da630fdcf471e5ac10ddbcd05323a3fc4118238270be5b9b1 -->
+<!-- translated from docs/en/connector.md sha256 ac7cd90ecbeb90a70aa71eb8f0c14c0513eb9714d49e3321f6901c14647e8f8c -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -60,9 +60,11 @@ connector:
     KANZLEIBOTE_COMPANIES_ALLOWED: 1001-1,29098-55003
     KANZLEIBOTE_WATCHER_STATUS: /data/status
     KANZLEIBOTE_WATCHER_LOG_DIRECTORY: /data/status/log
+    KANZLEIBOTE_WATCHER_LOG_TIME_ZONE: Europe/Berlin   # die Zone des Desktops, Pflicht
   volumes:
     - docs:/data/docs                       # mit dem Desktop geteilt
     - status:/data/status:ro                # vom Desktop geschrieben
+    - records:/data/records                 # die eigenen Datensätze des Connectors, für niemanden sonst
   secrets: [kanzleibote-token]
   ports: ["127.0.0.1:8090:8090"]
 ```
@@ -77,20 +79,22 @@ Der Connector wird über Umgebungsvariablen konfiguriert (oder die gleichwertige
 |---|---|---|
 | `KANZLEIBOTE_API_TOKEN` | – | das Bearer-Token, mindestens 32 Zeichen |
 | `KANZLEIBOTE_API_TOKEN_FILE` | – | stattdessen: eine Datei mit dem Token in einer Zeile; ein Zeilenende am Schluss wird ignoriert. Genau eins von beiden ist gesetzt |
-| `KANZLEIBOTE_ROOT` | `/data/docs` | der mit dem Upload-Programm geteilte Dokumentenordner; der Connector führt seine Datensätze dort in `.kanzleibote/` |
+| `KANZLEIBOTE_ROOT` | `/data/docs` | der mit dem Upload-Programm geteilte Dokumentenordner; der Staging-Ordner `.kanzleibote/staging` liegt darunter |
+| `KANZLEIBOTE_RECORDS` | `/data/records` | der eigene Ordner des Connectors für Datensätze, Schlüssel und Verzeichnisse, auf einem eigenen Volume, nur für den Benutzer des Connectors lesbar (Ordner 0700, Dateien 0600) |
 | `KANZLEIBOTE_COMPANIES_BASE` | `<root>/belege` | der Ordner, in dem das Upload-Programm je Unternehmen einen Ordner anlegt; innerhalb des Dokumentenordners |
 | `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` | keine | die Unternehmen, deren Belegablage auf der vorigen Version ist, die einzigen, die die Art package nehmen, durch Kommas getrennt |
 | `KANZLEIBOTE_COMPANIES_ALLOWED` | keine | die Unternehmen, die der Connector nutzen darf, als `Berater-Mandant`, durch Kommas getrennt, etwa `1001-1,29098-55003` |
 | `KANZLEIBOTE_WATCHER_STATUS` | – | der Statusordner des Desktops mit `setup.json` und `session.json`, nur lesbar eingebunden |
 | `KANZLEIBOTE_WATCHER_LOG_DIRECTORY` | – | der Ordner mit den Kopien des Ergebnisprotokolls, etwa `/data/status/log` |
-| `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` | die des Connectors | die Zeitzone von Protokollzeitstempeln ohne Versatz, etwa `Europe/Berlin` |
+| `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` | – | Pflicht: die Zeitzone des Desktops, in der das Protokoll des Programms seine Zeiten nennt, etwa `Europe/Berlin`; ohne sie verweigert der Connector den Start |
+| `KANZLEIBOTE_LIMITS_MAX_EXPANDED_BYTES` | `200MB` | worauf sich ein entpacktes ZIP insgesamt ausdehnen darf; jeder Eintrag höchstens 20 MB |
 | `KANZLEIBOTE_WATCHER_PROCESS_NAME` | `BTTMain.exe` | die ausführbare Datei des Upload-Programms, wie sie in einer Prozess-Befehlszeile erscheint |
 | `KANZLEIBOTE_WATCHER_PROC` | `/proc` | das proc-Dateisystem des PID-Namensraums des Desktops |
 | `KANZLEIBOTE_WATCHER_SESSION_DAYS` | `30` | wie lange eine Anmeldung gilt, für die Schätzung in der Health-Ausgabe |
 | `SERVER_ADDRESS` | `127.0.0.1` | die Adresse, auf der der Connector lauscht; der Container setzt `0.0.0.0` und veröffentlicht den Port auf dem Loopback des Hosts |
 | `SERVER_PORT` | `8090` | der Port |
 
-Das Upload-Programm schreibt sein Protokoll in der Zeit der Zone des Desktop-Containers. Beiden Containern dieselbe `TZ` geben oder `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` auf die Zone des Desktops setzen.
+Das Upload-Programm schreibt sein Protokoll in der Ortszeit des Desktop-Containers, ohne Versatz. `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` auf diese Zone setzen und dem Desktop dieselbe `TZ` geben. Zeilen, die bis zu zwei Sekunden vor einer Ablage gestempelt sind, zählen noch, für Uhren, die leicht auseinandergehen. In der Stunde, die sich am Ende der Sommerzeit wiederholt, wird eine Zeit im früheren Versatz gelesen.
 
 Der Connector verweigert den Start ohne Token, mit zwei Tokens, mit einer Token-Datei, die er nicht lesen kann oder die mehr als eine Zeile enthält, mit einem erlaubten Unternehmen, das kein `Berater-Mandant` ist, oder mit einer Basis außerhalb des Dokumentenordners, und nennt die Einstellung.
 
@@ -130,7 +134,7 @@ Der Connector ist der eine Übergabedienst für alle Unternehmen eines Benutzers
 | `folder` | `KANZLEIBOTE_MODES_FOLDER_ENABLED` (Vorgabe `true`) | legt die Datei in den Ordner, den die Kopie des Upload-Programms des Benutzers für Unternehmen und Art überwacht | einen Desktop je angemeldeter Person, Dokumenten- und Status-Volume |
 | `mail` | `KANZLEIBOTE_MODES_MAIL_ENABLED` (Vorgabe `false`) | sendet den Beleg per E-Mail an die Upload-Adresse der Belegablage des Unternehmens für diese Art | einen SMTP-Server und die Upload-Adressen; keinen Desktop |
 
-Eine Art, die für ein Unternehmen im Mail-Modus konfiguriert ist, wird per Mail bedient; jede andere Art, die der Ordner des Unternehmens anbietet, über den Ordner. Die Antworten von `GET /v1`, `GET /v1/companies` und die Health-Komponente `delivery` nennen den Modus jedes erlaubten Unternehmens und jeder Art. Mit dem Mail-Modus allein startet der Connector und ist gesund ohne Desktop, Status-Volume, überwachten Ordner oder geteilten PID-Namensraum; er braucht nur ein beschreibbares `KANZLEIBOTE_ROOT` für seine Datensätze und seinen Postausgang.
+Eine Art, die für ein Unternehmen im Mail-Modus konfiguriert ist, wird per Mail bedient; jede andere Art, die der Ordner des Unternehmens anbietet, über den Ordner. Die Antworten von `GET /v1`, `GET /v1/companies` und die Health-Komponente `delivery` nennen den Modus jedes erlaubten Unternehmens und jeder Art. Mit dem Mail-Modus allein startet der Connector und ist gesund ohne Desktop, Status-Volume, überwachten Ordner oder geteilten PID-Namensraum; er braucht nur ein beschreibbares `KANZLEIBOTE_RECORDS` für seine Datensätze und seinen Postausgang.
 
 **Version der Belegablage.** Die Art `package` (Belege mit IDs im Format der XML-Schnittstelle des Herstellers) gibt es nur in der vorigen Version der Belegablage. Sie wird nur für Unternehmen angeboten, die in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` stehen; für jedes andere Unternehmen wird ein Paket mit 409 `kind_not_supported_by_store` abgelehnt. Der Mail-Modus nimmt nie ein Paket.
 
@@ -148,7 +152,7 @@ kanzleibote:
           companies-base: /data/second/docs/belege   # Vorgabe <root>/belege
           status: /data/second/status
           log-directory: /data/second/status/log
-          log-time-zone: Europe/Berlin
+          log-time-zone: Europe/Berlin       # Pflicht für jeden Standort
           # proc und process-name nur, wenn der Connector den PID-Namensraum dieses Desktops teilt;
           # ohne sie zeigt die Health nur die Statusdateien des Standorts
 ```
@@ -205,7 +209,8 @@ Was der Mail-Modus nimmt und was er nicht kann:
 - **Nur, was der Mailserver sagt.** Der Connector weiß, ob sein Mailserver eine Mail angenommen oder abgelehnt hat; ob die Mail die Belegablage erreicht hat, lässt sich in diesem Modus nicht wissen, und kein Zustand behauptet es.
 - **Dieselben Prüfungen vorher.** Typ nach Inhalt, Größe, Dateiname und Idempotenzschlüssel werden geprüft, bevor etwas gespeichert wird; ein wiederholter Aufruf sendet nie eine zweite Mail.
 - **Ein gespeicherter Postausgang.** Der Eintrag und eine Kopie jedes Belegs werden gespeichert, bevor der Aufruf zurückkehrt, nur für den Eigentümer lesbar, und die Kopie wird entfernt, sobald ihre Mail angenommen oder aufgegeben ist. Neue Versuche überstehen einen Neustart. Ein Versuch wird markiert, bevor seine Mail hinausgeht; hält der Connector währenddessen an, wird die Datei `interrupted` und nie erneut gesendet, weil unbekannt ist, ob der Server sie angenommen hat.
-- **Keine Adressen im Log.** Das Log nennt Eintrag, Dateiname, Unternehmen, Art und Ergebnis, nie eine Adresse oder einen Inhalt; Eintrag, Beschreibung und Health zeigen nie eine Adresse.
+- **Keine Adressen im Log.** Das Log nennt Eintrag, Dateiname, Unternehmen, Art und Ergebnis, nie eine Adresse oder einen Inhalt; Beschreibung und Health zeigen nie eine Adresse. Die `reply` einer abgelehnten Mail ist der eigene Text des Mailservers und kann die Upload-Adresse nennen; sie steht im Eintrag, weil der Aufrufer das Unternehmen selbst ist, und wird nie protokolliert.
+- **Versuche, die nicht fertig wurden.** Der Postausgang synchronisiert jede Kopie und ihren Ordner, bevor der Eintrag gespeichert wird, und die Markierung eines Versuchs, bevor die Mail hinausgeht. Ein Versuch, der beim nächsten Lauf des Postausgangs oder beim Start des Connectors noch markiert ist, wurde nicht fertig: Die Datei wird `interrupted` und nicht erneut gesendet. Die Wartezeit zwischen zwei Versuchen beträgt höchstens sechs Stunden.
 
 ## Dateien übergeben
 
@@ -260,11 +265,11 @@ Nichts erreicht einen überwachten Ordner, bevor diese Prüfungen bestanden sind
 | das Unternehmen bietet die Art an | 404 `kind_not_offered` |
 | Header `Idempotency-Key`, 1–128 Zeichen aus `A-Z a-z 0-9 . _ : -` | 400 `idempotency_key_required` |
 | gleicher Schlüssel für dasselbe Unternehmen, andere Anfrage | 409 `idempotency_conflict` |
-| Dateiname: kein Pfad, kein `..`, keine `<>:"/\|?*` oder Steuerzeichen, kein Punkt oder Leerzeichen am Anfang oder Ende, keine Windows-Gerätenamen, höchstens 180 Zeichen | 400 `bad_filename` |
+| Dateiname: kein Pfad, kein `..`, keine `<>:"/\|?*` oder Steuerzeichen, keine unsichtbaren oder Richtungszeichen, in Unicode NFC, kein Punkt oder Leerzeichen am Anfang oder Ende, keine Windows-Gerätenamen (auch mit hochgestellten Ziffern), höchstens 180 Zeichen | 400 `bad_filename` |
 | Endung in der Liste der Art | 415 `unsupported_type` |
 | Inhalt passt zur Endung (führende Bytes; XML ohne DTD oder Entities) | 415 `content_mismatch` |
 | höchstens 20 MB je Datei, die angegebene Länge wird vor dem Lesen des Rumpfs geprüft | 413 `too_large`, 411 `length_required` |
-| ZIP: höchstens 5.000 Einträge, kein Passwort, keine Ordner, kein ZIP im ZIP, keine Doppelten, zentrales Verzeichnis gleich den gestreamten Einträgen, kein ZIP64 | 413 / 415 / 400 |
+| ZIP: höchstens 5.000 Einträge, kein Passwort, keine Ordner, kein ZIP im ZIP, keine Doppelten, zentrales Verzeichnis gleich den gestreamten Einträgen und auf sie zeigend, kein ZIP64, entpackt höchstens `KANZLEIBOTE_LIMITS_MAX_EXPANDED_BYTES`; Einträge werden beim Schreiben erneut gelesen, nie zusammen im Speicher gehalten | 413 / 415 / 400 |
 | `package`: ein ZIP mit `document.xml` in seiner Wurzel | 415 `zip_required` / 400 `missing_document_xml` |
 | eine gleichnamige Datei liegt noch im Ordner | 409 `name_in_use` |
 | der Connector konnte die Datei nicht schreiben | 500 `write_failed`, der Eintrag `not_placed` |
@@ -291,15 +296,17 @@ Jeder Eintrag nennt seinen `mode`. Ein Eintrag hat den dringendsten Zustand sein
 Was das Programm protokolliert, wie beobachtet:
 
 - **Eine einzelne Datei hochgeladen:** Das Abschlussprotokoll hat genau eine Zeile für sie, `state=FileDeletedOrMoved`, sobald das Programm sie hochgeladen und ins Archiv verschoben hat. Für eine einzelne Datei ist diese Zeile der Erfolg: `uploaded`.
-- **Ein Paket angenommen:** Nach `FileDeletedOrMoved` fügt das Abschlussprotokoll zwei bis drei Sekunden später `state=JobProtocolEntriesSuccess` an: `uploaded`.
-- **Eine Datei abgelehnt:** Das Abschlussprotokoll hat `state=JobCreationFailed` mit Grund und Code des Programms, und die Datei bleibt im überwachten Ordner; das Programm zeigt auf dem Desktop einen Fehlerdialog. Der Eintrag ist `failed`, obwohl die Datei noch da ist. Die abgelehnte Datei aus dem Ordner entfernen; ein korrigierter Beleg unter demselben Namen wird bis dahin mit 409 `name_in_use` abgelehnt, darum einen anderen Namen geben.
+- **Ein Paket angenommen:** Nach `FileDeletedOrMoved` fügt das Abschlussprotokoll zwei bis drei Sekunden später `state=JobProtocolEntriesSuccess` an. Ein Paket ist nur mit dieser Zeile `uploaded`; dass es den Ordner verlassen hat, lässt es allein `gone`.
+- **Eine Datei abgelehnt:** Das Abschlussprotokoll hat `state=JobCreationFailed` mit Grund und Code des Programms, und die Datei bleibt im überwachten Ordner; das Programm zeigt auf dem Desktop einen Fehlerdialog und würde die Datei erneut versuchen. Der Eintrag ist `failed`, obwohl die Datei noch da ist. Der Connector nimmt die abgelehnte Datei, die er abgelegt hat, dann wieder aus dem Ordner, und die Datei des Eintrags zeigt `removed_from_folder`, damit das Programm sie nicht weiter versucht und ihr Name für einen korrigierten Beleg frei ist. Jeder protokollierte Zustand, der auf `Failed` endet, gilt als Ablehnung.
 - **Dauer:** Eine einzelne Datei war fünf bis elf Sekunden nach dem Aufruf im Archiv; ein Paket hatte sein Endergebnis nach etwa zehn Sekunden, einmal nach 33 Sekunden.
 
 Eine abgelehnte Datei sieht so aus:
 
 ![Eine Datei, die das Upload-Programm abgelehnt hat](../bilder/connector-failed.svg)
 
-Der Zustand kommt aus dem Ergebnisprotokoll, je Unternehmen: Eine Zeile zählt für eine Datei, wenn sie das Unternehmen des Eintrags und den Namen der Datei nennt und in der Sekunde der Ablage oder später geschrieben wurde. Von den zählenden Zeilen entscheidet die neueste Ablehnung oder der neueste Erfolg; eine Zeile, dass die Datei gelöscht oder verschoben wurde, zählt nur, wenn es keins von beidem gibt, und macht darum nie aus einer Ablehnung einen Upload. Ein einmal gelesenes Ergebnis bleibt beim Eintrag gespeichert, damit es die Rotation des Protokolls übersteht; nur eine neuere Ablehnung oder ein neuerer Erfolg ersetzt es. Eine Datei gleichen Inhalts im Archiv entscheidet nichts, denn derselbe Beleg kann für ein anderes Unternehmen hochgeladen worden sein. Eine Ablehnung für ein Unternehmen berührt nie die Einträge eines anderen.
+Der Zustand kommt aus dem Ergebnisprotokoll, je Unternehmen: Eine Zeile zählt für eine Datei, wenn sie das Unternehmen des Eintrags und den Namen der Datei nennt, in `documentName=` den Ordner des Eintrags nennt (oder keinen) und in das Fenster des Eintrags fällt: ab der Sekunde der Ablage, weniger zwei Sekunden, bis zur Ablage des nächsten Eintrags gleichen Namens im selben Ordner desselben Unternehmens. Von den zählenden Zeilen entscheidet die neueste Ablehnung oder der neueste Erfolg; eine Zeile, dass die Datei gelöscht oder verschoben wurde, zählt nur, wenn es keins von beidem gibt, und nie für ein Paket, und macht darum nie aus einer Ablehnung einen Upload. Ein einmal gelesenes Ergebnis bleibt beim Eintrag gespeichert, damit es die Rotation des Protokolls übersteht; nur eine neuere Ablehnung oder ein neuerer Erfolg ersetzt es. Eine Datei gleichen Inhalts im Archiv entscheidet nichts, denn derselbe Beleg kann für ein anderes Unternehmen hochgeladen worden sein. Eine Ablehnung für ein Unternehmen berührt nie die Einträge eines anderen.
+
+`placing` ist der kurze Zustand zwischen dem Schreiben des Datensatzes und dem Verlinken der Dateien: Datensatz und Schlüssel werden geschrieben und synchronisiert, bevor etwas im überwachten Ordner erscheint, sodass ein Anhalten dazwischen einen Eintrag hinterlässt, den der nächste Start regelt, als `waiting`, wenn jede Datei den Ordner erreicht hat, sonst als `not_placed` mit zurückgenommenen Dateien. Ein Schlüssel, der zu einem nicht abgelegten Eintrag führt, oder ein beschädigter Schlüssel ist wieder frei.
 
 ### Das Ergebnisprotokoll
 
@@ -343,6 +350,9 @@ Der Connector liest sie tolerant:
 - **Das Token** kommt aus der Umgebung oder aus einer Datei, wird in konstanter Zeit verglichen und nie protokolliert oder angezeigt. Jeder Aufruf außer den beiden Proben braucht es.
 - **Nichts wird ohne Erlaubnis genutzt.** Ein im Baum gefundenes Unternehmen wird nur genutzt, wenn es in `KANZLEIBOTE_COMPANIES_ALLOWED` steht.
 - **Der Connector bindet das Wine-Präfix nie ein**, in dem das Upload-Programm die Anmeldung aufbewahrt. Er liest nur das Status-Volume, das der Desktop schreibt: den Einrichtungszustand, Anzahl und Schreibzeit der Zugangseinträge (nie ihre Werte) und die Kopien des Ergebnisprotokolls.
+- **Seine Datensätze gehören ihm.** Datensätze, Schlüssel und Verzeichnisse liegen in `KANZLEIBOTE_RECORDS`, auf einem eigenen Volume, nur für den Benutzer des Connectors lesbar; nur die abgelegten Dateien und ihr Staging-Ordner werden mit dem Desktop geteilt.
+- **Ein Aufruf ohne gültiges Token wird protokolliert**, mit der Adresse des Aufrufers und dem Pfad, nie mit dem gesendeten Header. `Bearer` wird ohne Groß- und Kleinschreibung erkannt.
+- **Jeder Fehler antwortet in einer Form**, `{"error": code, "message": text}`: die eigenen Codes des Connectors, die `openapi.yaml` auflistet, und für Fehler der HTTP-Schicht der Name des Status, etwa `not_found` oder `method_not_allowed`; ein unerwarteter Fehler ist `internal_error` ohne Einzelheiten.
 - **Er läuft als eigener Benutzer** (uid 1001) in der Gruppe des Desktop-Benutzers (gid 1000). Als anderer Benutzer kann er die Dateien der Desktop-Prozesse über den geteilten PID-Namensraum nicht lesen. Jede Datei, die er im Dokumenten-Volume anlegt, bekommt 0660 und jeder Ordner 2770, unabhängig von der umask, damit das Upload-Programm sie lesen, verschieben und löschen kann; er erwartet, dass Statusdateien und Protokolle für die Gruppe lesbar sind (0640).
 - **Das Image** läuft auf einer Distroless-Basis mit schreibgeschütztem Wurzeldateisystem, einem tmpfs auf `/tmp`, ohne Capabilities und ohne neue Privilegien, was der Smoke-Test prüft.
 - **Er lauscht auf Loopback**, sofern nicht anders konfiguriert. Von einem anderen Host aus nur über einen Tunnel oder einen Proxy mit TLS erreichen.

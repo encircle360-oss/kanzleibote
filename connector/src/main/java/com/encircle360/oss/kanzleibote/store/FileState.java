@@ -23,6 +23,8 @@ public enum FileState {
    * known, so it is not sent again.
    */
   INTERRUPTED,
+  /** Folder mode: the record is written and the file is being linked into the watched folder. */
+  PLACING,
   /** Folder mode: the file is still in the watched folder, and the log names no result yet. */
   WAITING,
   /** Mail mode: the mail is waiting for its first or a further attempt. */

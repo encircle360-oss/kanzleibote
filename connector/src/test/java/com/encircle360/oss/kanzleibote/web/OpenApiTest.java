@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -67,6 +68,26 @@ class OpenApiTest {
         .isEqualTo(Arrays.stream(FileState.values()).map(FileState::json).toList());
     assertThat(map(api, "components", "schemas", "Kind").get("enum"))
         .isEqualTo(Arrays.stream(Kind.values()).map(Kind::key).toList());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void namesEveryRefusalCodeOfTheCode() throws IOException {
+    Set<String> used = new TreeSet<>(Set.of("unauthorized", "internal_error"));
+    java.util.regex.Pattern code =
+        java.util.regex.Pattern.compile("new Refusal\\(\\s*\\d+,\\s*\"([a-z_]+)\"");
+    try (var sources = Files.walk(Path.of("src/main/java"))) {
+      for (Path source : sources.filter(p -> p.toString().endsWith(".java")).toList()) {
+        java.util.regex.Matcher matcher = code.matcher(Files.readString(source));
+        while (matcher.find()) {
+          used.add(matcher.group(1));
+        }
+      }
+    }
+    Map<String, Object> error = map(api, "components", "schemas", "Refusal", "properties", "error");
+    List<Object> options = (List<Object>) error.get("anyOf");
+    assertThat(new TreeSet<>((List<String>) ((Map<String, Object>) options.get(0)).get("enum")))
+        .isEqualTo(used);
   }
 
   @Test

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/without-containers.md sha256 6f29ea847d7cce69af8042bc5952f65d9ae9d13cd0bf104f95a22725052e5bbf -->
+<!-- translated from docs/en/without-containers.md sha256 1a734703db8196fa142abd70a07bb86b384e6386d6044eaea3fab575519be66e -->
 # Den Connector ohne Container betreiben
 
 [English](../en/without-containers.md)
@@ -52,9 +52,11 @@ sudo install -o root -g kanzleibote-desktop -m 0640 connector.env token /etc/kan
 ```ini
 KANZLEIBOTE_API_TOKEN_FILE=/etc/kanzleibote-connector/token
 KANZLEIBOTE_ROOT=/srv/kanzleibote/docs
+KANZLEIBOTE_RECORDS=/var/lib/kanzleibote-connector
 KANZLEIBOTE_COMPANIES_ALLOWED=1001-1,29098-55003
 KANZLEIBOTE_WATCHER_STATUS=/srv/kanzleibote/status
 KANZLEIBOTE_WATCHER_LOG_DIRECTORY=/srv/kanzleibote/status/log
+KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=Europe/Berlin
 ```
 
 Die Unit `/etc/systemd/system/kanzleibote-connector.service`; für das Jar mit der zweiten `ExecStart`-Zeile statt der ersten:
@@ -77,6 +79,8 @@ ExecStart=/opt/kanzleibote-connector/kanzleibote-connector
 Restart=on-failure
 RestartSec=30s
 ReadWritePaths=/srv/kanzleibote/docs
+StateDirectory=kanzleibote-connector
+StateDirectoryMode=0700
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 PrivateTmp=yes

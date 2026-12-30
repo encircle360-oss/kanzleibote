@@ -25,8 +25,10 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,13 +63,19 @@ public class ItemController {
   private final Routing routing;
   private final KanzleiboteProperties.Mail mail;
   private final BuildProperties build;
+  private final long maxExpanded;
 
   public ItemController(
-      ItemStore store, Routing routing, KanzleiboteProperties properties, BuildProperties build) {
+      ItemStore store,
+      Routing routing,
+      KanzleiboteProperties properties,
+      BuildProperties build,
+      @Value("${kanzleibote.limits.max-expanded-bytes:200MB}") DataSize maxExpanded) {
     this.store = store;
     this.routing = routing;
     this.mail = properties.modes().mail();
     this.build = build;
+    this.maxExpanded = maxExpanded.toBytes();
   }
 
   /**
@@ -157,7 +165,7 @@ public class ItemController {
         kind.put("folder", offer.folder());
       }
     }
-    var unknown = entry.putArray("unknownFolders");
+    var unknown = entry.putArray("unknown_folders");
     company.unknownFolders().forEach(unknown::add);
     return entry;
   }
@@ -178,7 +186,7 @@ public class ItemController {
     }
     String filename = filename(request.getQueryString());
     byte[] body = body(request);
-    List<Document> documents = DocumentCheck.documents(route.kind(), filename, body);
+    List<Document> documents = DocumentCheck.documents(route.kind(), filename, body, maxExpanded);
     String digest = digest(route.company(), route.kind().key(), filename, body);
     Placed placed =
         switch (route) {

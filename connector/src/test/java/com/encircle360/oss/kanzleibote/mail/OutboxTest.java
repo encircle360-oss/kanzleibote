@@ -44,7 +44,7 @@ class OutboxTest {
   void setUp() throws IOException {
     smtp = new FakeSmtp();
     clock = new MovableClock(Instant.parse("2026-12-30T13:00:00Z"));
-    store = new ItemStore(temp, List.of(), clock);
+    store = new ItemStore(temp, temp.resolve("records"), List.of(), clock);
   }
 
   @AfterEach
@@ -82,7 +82,7 @@ class OutboxTest {
   }
 
   private Path outboxFolder() {
-    return temp.resolve(".kanzleibote/outbox");
+    return temp.resolve("records/outbox");
   }
 
   @Test
@@ -253,7 +253,7 @@ class OutboxTest {
   void aQueuedMailSurvivesARestart() {
     Placed placed = queue(A, "k1", "a.pdf");
 
-    ItemStore reopened = new ItemStore(temp, List.of(), clock);
+    ItemStore reopened = new ItemStore(temp, temp.resolve("records"), List.of(), clock);
     MailSettings settings = MailerTest.settings(smtp.port(), MailSettings.Tls.NONE, null);
     new Outbox(reopened, new Mailer(settings), settings, ADDRESSES).process();
 
@@ -307,7 +307,7 @@ class OutboxTest {
     } finally {
       outboxFolder.toFile().setWritable(true);
     }
-    Path items = temp.resolve(".kanzleibote/items");
+    Path items = temp.resolve("records/items");
     items.toFile().setReadable(false);
     try {
       org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.dueMail())
@@ -315,5 +315,22 @@ class OutboxTest {
     } finally {
       items.toFile().setReadable(true);
     }
+  }
+
+  @Test
+  void aScheduledRunSendsAndTheWaitBetweenAttemptsHasACap() {
+    queue(A, "k1", "a.pdf");
+    OutboxSchedule.run(outbox());
+    assertThat(smtp.accepted()).hasSize(1);
+
+    Placed late = queue(A, "k2", "b.pdf");
+    MailTask task = store.dueMail().getFirst();
+    store.finishAttempt(
+        new MailTask(task.item(), task.company(), task.kind(), task.file(), 30, task.attachment()),
+        new MailOutcome.Refused(451, "451 later"),
+        40,
+        Duration.ofMinutes(1));
+
+    assertThat(file(late).path("next_attempt_at").asString()).isEqualTo("2026-12-30T19:00:00Z");
   }
 }

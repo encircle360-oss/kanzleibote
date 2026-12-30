@@ -69,8 +69,8 @@ fi
 docs="$work/docs"
 folder="belege/1001-1/Rechnungseingang"
 # Two invented companies as the upload program lays them out; only 1001-1 is allowed.
-mkdir -p "$docs/$folder" "$docs/belege/1001-2/Rechnungseingang" "$docs/.kanzleibote" \
-  "$work/status/log" "$work/secrets"
+mkdir -p "$docs/$folder" "$docs/belege/1001-1/ohne Belegtyp" "$docs/belege/1001-2/Rechnungseingang" \
+  "$docs/.kanzleibote" "$work/status/log" "$work/secrets" "$work/records"
 printf '%%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%%%EOF\n' > "$work/invoice.pdf"
 printf '%s\n' "$token" > "$work/secrets/token"
 chmod -R a+rwX "$work"
@@ -82,13 +82,15 @@ if [[ $mode == image ]]; then
   docker run --detach --name "$container" --network host --read-only --tmpfs /tmp \
     --cap-drop ALL --security-opt no-new-privileges --user "1001:$group" \
     --env KANZLEIBOTE_API_TOKEN_FILE=/run/secrets/token --env SERVER_PORT="$port" \
-    --env KANZLEIBOTE_COMPANIES_ALLOWED=1001-1 \
+    --env KANZLEIBOTE_COMPANIES_ALLOWED=1001-1 --env KANZLEIBOTE_COMPANIES_PREVIOUS_STORE=1001-1 \
     --env KANZLEIBOTE_WATCHER_LOG_DIRECTORY=/data/status/log --env KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
     --volume "$docs:/data/docs" --volume "$work/status:/data/status:ro" \
+    --volume "$work/records:/data/records" \
     --volume "$work/secrets:/run/secrets:ro" "$image" > /dev/null
 else
   KANZLEIBOTE_API_TOKEN="$token" SERVER_PORT="$port" KANZLEIBOTE_ROOT="$docs" \
-    KANZLEIBOTE_COMPANIES_ALLOWED=1001-1 \
+    KANZLEIBOTE_RECORDS="$work/records" KANZLEIBOTE_COMPANIES_ALLOWED=1001-1 \
+    KANZLEIBOTE_COMPANIES_PREVIOUS_STORE=1001-1 \
     KANZLEIBOTE_WATCHER_LOG_DIRECTORY="$work/status/log" KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
     "${command[@]}" > "$work/service.log" 2>&1 &
   pid=$!
@@ -110,7 +112,7 @@ done
 description=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1")
 grep -q '"name":"Kanzleibote Connector"' <<< "$description" || fail "GET /v1 answered $description"
 grep -q '"interface":1' <<< "$description" || fail "GET /v1 names no interface 1: $description"
-grep -q '"company":"1001-1","kinds":\[{"kind":"invoice-in","mode":"folder"}\]' <<< "$description" ||
+grep -q '"company":"1001-1","kinds":\[{"kind":"invoice-in","mode":"folder"},{"kind":"no-type","mode":"folder"},{"kind":"package","mode":"folder"}\]' <<< "$description" ||
   fail "GET /v1 does not offer the allowed company: $description"
 if grep -q '1001-2' <<< "$description"; then fail "GET /v1 shows a company that is not allowed"; fi
 status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $token" \
@@ -138,14 +140,52 @@ status=$(hand_in)
 [[ $status == 200 ]] || fail "the repeated call answered $status"
 [[ $(find "$docs/belege" -type f | wc -l) == 1 ]] || fail "the repeated call made a second copy"
 
-# An invented refusal with a German reason in the code page of the Windows program.
-later=$(date -u -d '+1 minute' '+%d.%m.%y %H:%M:%S.000')
-printf '%s ERR mandant=1001-1 category=incoming_invoices documentName=Rechnungseingang file=invoice.pdf state=JobCreationFailed details=Beleg nicht \374bernommen @@#DCO01301\r\n' \
-  "$later" > "$work/status/log/final$(date -u '+%Y%m%d').log"
+# The program's logs in the observed shapes, with invented numbers, in the code page of the Windows
+# program: a refusal (the refused file stays in the folder), a plain file uploaded (the state log
+# shows the steps, the final log one line FileDeletedOrMoved), and a package accepted (the final
+# log ends with JobProtocolEntriesSuccess a few seconds after FileDeletedOrMoved).
+final="$work/status/log/final$(date -u '+%Y%m%d').log"
+stamp() { date -u -d "+$1 seconds" '+%d.%m.%y %H:%M:%S.000'; }
+printf '%s INF mandant=1001-1 category=incoming_invoices documentName=Rechnungseingang file=invoice.pdf state=JobCreationFailed details=Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301\r\n' \
+  "$(stamp 5)" >> "$final"
 item=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1/companies/1001-1/items/$id")
 grep -q '"state" *: *"failed"' <<< "$item" || fail "the refused item is not failed: $item"
 grep -q '"code" *: *"DCO01301"' <<< "$item" || fail "the refused item shows no code: $item"
-grep -q 'Beleg nicht übernommen' <<< "$item" || fail "the reason was not decoded: $item"
+grep -q 'Nutzer der neuen Version von Belege online.' <<< "$item" || fail "the reason was not decoded: $item"
+[[ ! -e $placed ]] || fail "the refused file was not taken back from the folder"
+
+place_file() {
+  curl --silent -H "Authorization: Bearer $token" -H "Idempotency-Key: $1" --data-binary @"$2" \
+    "http://127.0.0.1:$port/v1/companies/1001-1/items/$3?filename=$4"
+}
+state_of() {
+  curl --silent -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1/companies/1001-1/items/$1" |
+    grep -o '"state" *: *"[a-z_]*"' | tail -n 1 | grep -o '"[a-z_]*"$' | tr -d '"'
+}
+cp "$work/invoice.pdf" "$work/plain.pdf"
+plain=$(place_file smoke-plain "$work/plain.pdf" invoice-in plain.pdf | grep -o '"id" *: *"[0-9a-f]*"' | grep -o '[0-9a-f]\{32\}')
+rm "$docs/$folder/plain.pdf"
+for step in Undefined WaitForUpload Uploading; do
+  printf '%s INF mandant=1001-1 category=incoming_invoices documentName=Rechnungseingang file=plain.pdf state=%s\r\n' \
+    "$(stamp 6)" "$step" >> "$work/status/log/state$(date -u '+%Y%m%d').log"
+done
+printf '%s INF mandant=1001-1 category=incoming_invoices documentName=Rechnungseingang file=plain.pdf state=FileDeletedOrMoved\r\n' \
+  "$(stamp 9)" >> "$final"
+[[ $(state_of "$plain") == uploaded ]] || fail "the plain file is not uploaded: $(state_of "$plain")"
+
+python3 -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("document.xml", "<?xml version=\"1.0\"?><archive/>")
+    z.write(sys.argv[2], "plain.pdf")' "$work/package-y.zip" "$work/invoice.pdf"
+package=$(place_file smoke-package "$work/package-y.zip" package package-y.zip | grep -o '"id" *: *"[0-9a-f]*"' | grep -o '[0-9a-f]\{32\}')
+[[ -f "$docs/belege/1001-1/ohne Belegtyp/package-y.zip" ]] || fail "the package is not in the folder without document type"
+rm "$docs/belege/1001-1/ohne Belegtyp/package-y.zip"
+printf '%s INF mandant=1001-1 category= documentName=ohne Belegtyp file=package-y.zip state=FileDeletedOrMoved\r\n' \
+  "$(stamp 10)" >> "$final"
+[[ $(state_of "$package") == gone ]] || fail "the package counts before its protocol entries: $(state_of "$package")"
+printf '%s INF mandant=1001-1 category= documentName=ohne Belegtyp file=package-y.zip state=JobProtocolEntriesSuccess\r\n' \
+  "$(stamp 12)" >> "$final"
+[[ $(state_of "$package") == uploaded ]] || fail "the accepted package is not uploaded: $(state_of "$package")"
 
 health=$(curl --silent -H "Authorization: Bearer $token" "http://127.0.0.1:$port/actuator/health")
 grep -q '"watcher"' <<< "$health" || fail "the health answer has no watcher component: $health"
@@ -161,13 +201,15 @@ if [[ $mode == image ]]; then
   docker rm -f "$container" > /dev/null
   started=0
   docker run --name "$container" --network none --read-only --tmpfs /tmp --cap-drop ALL \
-    --user "1001:$group" --volume "$docs:/data/docs" "$image" > "$work/empty.log" 2>&1 || started=$?
+    --user "1001:$group" --env KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
+    --volume "$docs:/data/docs" --volume "$work/records:/data/records" "$image" > "$work/empty.log" 2>&1 || started=$?
 else
   kill "$pid"
   wait "$pid" 2> /dev/null || true
   pid=""
   started=0
-  SERVER_PORT="$port" KANZLEIBOTE_ROOT="$docs" "${command[@]}" > "$work/empty.log" 2>&1 || started=$?
+  SERVER_PORT="$port" KANZLEIBOTE_ROOT="$docs" KANZLEIBOTE_RECORDS="$work/records" \
+    KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC "${command[@]}" > "$work/empty.log" 2>&1 || started=$?
 fi
 [[ $started != 0 ]] || fail "the connector started without a token"
 grep -q 'KANZLEIBOTE_API_TOKEN or KANZLEIBOTE_API_TOKEN_FILE must be set' "$work/empty.log" || {
@@ -234,10 +276,10 @@ if [[ $mode == image ]]; then
     --cap-drop ALL --security-opt no-new-privileges --user "1001:$group" "${env_args[@]}" \
     --env KANZLEIBOTE_API_TOKEN_FILE=/run/secrets/token \
     --env SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/ \
-    --volume "$work/mail-records:/data/docs" --volume "$work/config:/config:ro" \
+    --volume "$work/mail-records:/data/records" --volume "$work/config:/config:ro" \
     --volume "$work/secrets:/run/secrets:ro" "$image" > /dev/null
 else
-  env "${mail_env[@]}" KANZLEIBOTE_API_TOKEN="$token" KANZLEIBOTE_ROOT="$work/mail-records" \
+  env "${mail_env[@]}" KANZLEIBOTE_API_TOKEN="$token" KANZLEIBOTE_RECORDS="$work/mail-records" \
     SPRING_CONFIG_ADDITIONAL_LOCATION="file:$work/config/" \
     "${command[@]}" > "$work/service.log" 2>&1 &
   pid=$!

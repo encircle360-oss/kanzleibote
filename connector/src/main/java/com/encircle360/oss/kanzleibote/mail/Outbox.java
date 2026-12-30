@@ -39,6 +39,9 @@ public class Outbox {
 
   /** Makes one attempt for every file whose time has come. */
   public synchronized void process() {
+    // An attempt still marked at the start of a run did not finish: whether its mail was accepted
+    // is not known, so it is never sent again.
+    store.interruptOpenAttempts();
     for (MailTask task : store.dueMail()) {
       String address =
           addresses

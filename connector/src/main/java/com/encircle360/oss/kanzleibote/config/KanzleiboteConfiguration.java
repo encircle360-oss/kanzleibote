@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -71,7 +72,10 @@ public class KanzleiboteConfiguration {
   }
 
   @Bean
-  ItemStore itemStore(KanzleiboteProperties properties, List<Site> sites) {
-    return new ItemStore(properties.root(), sites, Clock.systemUTC());
+  ItemStore itemStore(
+      KanzleiboteProperties properties,
+      List<Site> sites,
+      @Value("${kanzleibote.records:/data/records}") java.nio.file.Path records) {
+    return new ItemStore(properties.root(), records, sites, Clock.systemUTC());
   }
 }

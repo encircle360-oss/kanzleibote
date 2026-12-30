@@ -10,6 +10,7 @@ import com.encircle360.oss.kanzleibote.company.Company;
 import com.encircle360.oss.kanzleibote.company.Kind;
 import com.encircle360.oss.kanzleibote.delivery.Route;
 import com.encircle360.oss.kanzleibote.folder.Site;
+import com.encircle360.oss.kanzleibote.testing.MovableClock;
 import com.encircle360.oss.kanzleibote.testing.ResultLines;
 import com.encircle360.oss.kanzleibote.testing.Samples;
 import com.encircle360.oss.kanzleibote.testing.Sites;
@@ -21,7 +22,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +43,8 @@ class ItemStoreTest {
   private Path root;
   private Path log;
   private ItemStore store;
+  private MovableClock clock;
+  private Path records;
   private Company a;
   private Company b;
 
@@ -52,10 +54,14 @@ class ItemStoreTest {
     log = temp.resolve("log");
     Files.createDirectories(root.resolve(FOLDER_A));
     Files.createDirectories(root.resolve(FOLDER_B));
+    Files.createDirectories(root.resolve("belege/1001-1/Kontoauszug"));
+    Files.createDirectories(root.resolve("belege/1001-1/ohne Belegtyp"));
     Files.createDirectories(root.resolve("archiv"));
     Files.createDirectories(log);
+    clock = new MovableClock(PLACED);
+    records = temp.resolve("records");
     Site site = Sites.site("default", root, log, BERLIN);
-    store = new ItemStore(root, List.of(site), Clock.fixed(PLACED, ZoneOffset.UTC));
+    store = new ItemStore(root, records, List.of(site), clock);
     var found = new Companies(List.of(site)).discover().companies();
     a = found.get(CLIENT_A);
     b = found.get(CLIENT_B);
@@ -71,6 +77,18 @@ class ItemStoreTest {
 
   private static Route.Folder route(Company company) {
     return new Route.Folder(company, Kind.INVOICE_IN, company.kinds().get(Kind.INVOICE_IN));
+  }
+
+  private Placed placeAs(String key, Kind kind, String name) {
+    byte[] data =
+        kind == Kind.PACKAGE
+            ? Samples.zip(java.util.Map.of("document.xml", Samples.XML))
+            : Samples.PDF;
+    return store.place(
+        key,
+        new Route.Folder(a, kind, a.kinds().get(kind)),
+        List.of(new Document(name, data)),
+        key + name);
   }
 
   private void logLines(String name, String... lines) throws IOException {
@@ -107,15 +125,16 @@ class ItemStoreTest {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
     String id = placed.item().path("id").asString();
 
-    for (String folder :
-        List.of(
-            ".kanzleibote", ".kanzleibote/staging", ".kanzleibote/items", ".kanzleibote/keys")) {
+    for (String folder : List.of(".kanzleibote", ".kanzleibote/staging")) {
       assertThat(mode(root.resolve(folder))).as(folder).isEqualTo(02770);
     }
     assertThat(mode(root.resolve(FOLDER_A).resolve("a.pdf"))).isEqualTo(0660);
-    assertThat(mode(root.resolve(".kanzleibote/items").resolve(id + ".json"))).isEqualTo(0660);
-    try (var keys = Files.list(root.resolve(".kanzleibote/keys"))) {
-      assertThat(keys).allSatisfy(key -> assertThat(mode(key)).isEqualTo(0660));
+    for (String folder : List.of("", "items", "keys", "latest")) {
+      assertThat(mode(records.resolve(folder))).as(folder).isEqualTo(0700);
+    }
+    assertThat(mode(records.resolve("items").resolve(id + ".json"))).isEqualTo(0600);
+    try (var keys = Files.list(records.resolve("keys"))) {
+      assertThat(keys).allSatisfy(key -> assertThat(mode(key)).isEqualTo(0600));
     }
   }
 
@@ -126,10 +145,10 @@ class ItemStoreTest {
     Files.setPosixFilePermissions(
         other.resolve(".kanzleibote"), PosixFilePermissions.fromString("rwxr-x---"));
 
-    new ItemStore(other, List.of(), Clock.systemUTC());
+    new ItemStore(other, other.resolve("records"), List.of(), Clock.systemUTC());
 
     assertThat(mode(other.resolve(".kanzleibote"))).isEqualTo(0750);
-    assertThat(mode(other.resolve(".kanzleibote/items"))).isEqualTo(02770);
+    assertThat(mode(other.resolve("records/items"))).isEqualTo(0700);
   }
 
   private static int mode(Path path) {
@@ -288,15 +307,16 @@ class ItemStoreTest {
         ResultLines.observed(
             "30.12.26 14:00:11.004",
             CLIENT_A,
-            "",
-            "ohne Belegtyp",
+            "incoming_invoices",
+            "Rechnungseingang",
             "package-x.pdf",
             "JobCreationFailed",
             "Das Unternehmen nutzt die neue Version der Belegablage. @@#DCO01301"));
 
     ObjectNode item = read(placed);
 
-    assertThat(root.resolve(FOLDER_A).resolve("package-x.pdf")).exists();
+    assertThat(root.resolve(FOLDER_A).resolve("package-x.pdf")).doesNotExist();
+    assertThat(item.path("files").get(0).path("removed_from_folder").asBoolean()).isTrue();
     assertThat(item.path("state").asString()).isEqualTo("failed");
     assertThat(item.path("files").get(0).path("code").asString()).isEqualTo("DCO01301");
   }
@@ -310,16 +330,16 @@ class ItemStoreTest {
         ResultLines.observed(
             "30.12.26 14:00:08.200",
             CLIENT_A,
-            "",
-            "ohne Belegtyp",
+            "incoming_invoices",
+            "Rechnungseingang",
             "package-y.pdf",
             "FileDeletedOrMoved",
             null),
         ResultLines.observed(
             "30.12.26 14:00:10.740",
             CLIENT_A,
-            "",
-            "ohne Belegtyp",
+            "incoming_invoices",
+            "Rechnungseingang",
             "package-y.pdf",
             "JobProtocolEntriesSuccess",
             null));
@@ -330,11 +350,216 @@ class ItemStoreTest {
   }
 
   @Test
+  void aPackageIsUploadedOnlyWithTheProtocolEntriesAndRefusedWithTheObservedReason()
+      throws IOException {
+    Placed accepted = placeAs("p1", Kind.PACKAGE, "package-y.zip");
+    Placed waiting = placeAs("p2", Kind.PACKAGE, "package-z.zip");
+    Placed refused = placeAs("p3", Kind.PACKAGE, "package-x.zip");
+    Path noType = root.resolve("belege/1001-1/ohne Belegtyp");
+    Files.delete(noType.resolve("package-y.zip"));
+    Files.delete(noType.resolve("package-z.zip"));
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:08.200",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-y.zip",
+            "FileDeletedOrMoved",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:00:08.900",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-z.zip",
+            "FileDeletedOrMoved",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:00:10.740",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-y.zip",
+            "JobProtocolEntriesSuccess",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:00:11.004",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-x.zip",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
+
+    assertThat(state(accepted)).isEqualTo("uploaded");
+    assertThat(state(waiting)).isEqualTo("gone");
+    ObjectNode item = read(refused);
+    assertThat(item.path("state").asString()).isEqualTo("failed");
+    assertThat(item.path("files").get(0).path("reason").asString())
+        .isEqualTo("Das Unternehmen ist Nutzer der neuen Version von Belege online.");
+  }
+
+  @Test
+  void theSameNameInTwoKindsOfOneCompanyIsResolvedPerFolder() throws IOException {
+    Placed invoice = place("k1", "a.pdf", Samples.PDF);
+    Placed statement = placeAs("k2", Kind.BANK_STATEMENT, "a.pdf");
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:11.004",
+            CLIENT_A,
+            "bank_statements",
+            "Kontoauszug",
+            "a.pdf",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
+
+    assertThat(state(invoice)).isEqualTo("waiting");
+    assertThat(state(statement)).isEqualTo("failed");
+  }
+
+  @Test
+  void aLaterItemOfTheSameNameBoundsTheResultsOfTheEarlierOne() throws IOException {
+    Placed first = place("k1", "a.pdf", Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    clock.advance(java.time.Duration.ofMinutes(1));
+    Placed second = place("k2", "a.pdf", Samples.PDF);
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:20.000",
+            CLIENT_A,
+            "incoming_invoices",
+            "Rechnungseingang",
+            "a.pdf",
+            "FileDeletedOrMoved",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:01:10.000",
+            CLIENT_A,
+            "incoming_invoices",
+            "Rechnungseingang",
+            "a.pdf",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
+
+    assertThat(state(first)).isEqualTo("uploaded");
+    assertThat(state(second)).isEqualTo("failed");
+    assertThat(state(first)).isEqualTo("uploaded");
+  }
+
+  @Test
+  void aLaterItemBoundsOnlyTheFileOfItsOwnName() throws IOException {
+    Placed both =
+        store.place(
+            "multi",
+            route(a),
+            List.of(new Document("a.pdf", Samples.PDF), new Document("b.png", Samples.PNG)),
+            "multi");
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    clock.advance(java.time.Duration.ofMinutes(1));
+    place("k2", "a.pdf", Samples.PDF);
+
+    ObjectNode item = read(both);
+    assertThat(item.path("files").get(0).has("until")).isTrue();
+    assertThat(item.path("files").get(1).has("until")).isFalse();
+  }
+
+  @Test
+  void aStartSettlesItemsThatWereBeingPlacedAndRemovesLeftoverStaging() throws IOException {
+    Placed complete = place("k1", "a.pdf", Samples.PDF);
+    Placed partial = place("k2", "b.pdf", Samples.PDF);
+    for (Placed placed : List.of(complete, partial)) {
+      Path record = records.resolve("items").resolve(placed.item().path("id").asString() + ".json");
+      Files.writeString(record, Files.readString(record).replace("\"waiting\"", "\"placing\""));
+    }
+    place("k0", "z.pdf", Samples.PDF);
+    assertThat(state(complete)).isEqualTo("placing");
+    Files.delete(root.resolve(FOLDER_A).resolve("b.pdf"));
+    Files.createDirectories(root.resolve(".kanzleibote/staging/leftover"));
+    Files.writeString(root.resolve(".kanzleibote/staging/leftover/c.pdf"), "x");
+
+    ItemStore reopened =
+        new ItemStore(root, records, List.of(Sites.site("default", root, log, BERLIN)), clock);
+
+    assertThat(
+            reopened
+                .get(CLIENT_A, complete.item().path("id").asString())
+                .orElseThrow()
+                .path("state")
+                .asString())
+        .isEqualTo("waiting");
+    ObjectNode settled = reopened.get(CLIENT_A, partial.item().path("id").asString()).orElseThrow();
+    assertThat(settled.path("state").asString()).isEqualTo("not_placed");
+    assertThat(settled.path("error").asString()).isEqualTo("interrupted");
+    assertThat(root.resolve(".kanzleibote/staging/leftover")).doesNotExist();
+    assertThat(
+            reopened
+                .place("k2", route(a), List.of(new Document("b.pdf", Samples.PDF)), "k2b.pdf")
+                .created())
+        .isTrue();
+  }
+
+  @Test
+  void aStartSettlesAnItemOfASiteNoLongerConfiguredAsNotPlaced() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    Path record = records.resolve("items").resolve(placed.item().path("id").asString() + ".json");
+    Files.writeString(
+        record,
+        Files.readString(record)
+            .replace("\"waiting\"", "\"placing\"")
+            .replace("\"site\" : \"default\"", "\"site\" : \"removed\""));
+
+    ItemStore reopened = new ItemStore(root, records, List.of(), clock);
+
+    assertThat(
+            reopened
+                .get(CLIENT_A, placed.item().path("id").asString())
+                .orElseThrow()
+                .path("state")
+                .asString())
+        .isEqualTo("not_placed");
+  }
+
+  @Test
+  void aDamagedKeyOrAKeyThatLeadsNowhereIsFree() throws IOException {
+    Placed first = place("k1", "a.pdf", Samples.PDF);
+    Path keyFile =
+        records
+            .resolve("keys")
+            .resolve(
+                Digests.sha256Hex(
+                    (CLIENT_A + "\0k2").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    Files.writeString(keyFile, "not an id");
+    assertThat(place("k2", "b.pdf", Samples.PDF).created()).isTrue();
+
+    Path otherCompany =
+        records
+            .resolve("keys")
+            .resolve(
+                Digests.sha256Hex(
+                    (CLIENT_B + "\0k3").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    Files.writeString(otherCompany, first.item().path("id").asString());
+    assertThat(place("k3", b, "c.pdf", Samples.PDF).created()).isTrue();
+
+    Path missing =
+        records
+            .resolve("keys")
+            .resolve(
+                Digests.sha256Hex(
+                    (CLIENT_A + "\0k4").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    Files.writeString(missing, "0".repeat(32));
+    assertThat(place("k4", "d.pdf", Samples.PDF).created()).isTrue();
+  }
+
+  @Test
   void entriesOlderThanThePlacementAreIgnored() throws IOException {
     logLines(
         "final20261230.log",
-        ResultLines.refused("2026-12-30 13:59:59", CLIENT_A, "a.pdf"),
-        ResultLines.succeeded("2026-12-30 13:59:59,999", CLIENT_A, "b.pdf"));
+        ResultLines.refused("2026-12-30 13:59:50", CLIENT_A, "a.pdf"),
+        ResultLines.succeeded("2026-12-30 13:59:57,999", CLIENT_A, "b.pdf"));
     Placed a = place("k1", "a.pdf", Samples.PDF);
     Placed b = place("k2", "b.pdf", Samples.PDF);
     Files.delete(root.resolve(FOLDER_A).resolve("b.pdf"));
@@ -437,7 +662,7 @@ class ItemStoreTest {
   void aRootThatIsNoFolderStopsTheStart() throws IOException {
     Path file = Files.writeString(temp.resolve("file"), "x");
 
-    assertThatThrownBy(() -> new ItemStore(file, List.of(), Clock.systemUTC()))
+    assertThatThrownBy(() -> new ItemStore(file, file, List.of(), Clock.systemUTC()))
         .isInstanceOf(UncheckedIOException.class);
   }
 
@@ -493,7 +718,7 @@ class ItemStoreTest {
 
   @Test
   void aKeyThatCannotBeStoredIsAnError() {
-    Path keys = root.resolve(".kanzleibote/keys");
+    Path keys = records.resolve("keys");
     keys.toFile().setWritable(false);
     try {
       assertThatThrownBy(() -> place("k1", "a.pdf", Samples.PDF))
@@ -506,7 +731,7 @@ class ItemStoreTest {
   @Test
   void aRecordThatCannotBeReadOrWrittenIsAnError() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    Path items = root.resolve(".kanzleibote/items");
+    Path items = records.resolve("items");
     Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
     items.toFile().setWritable(false);
     try {
@@ -546,7 +771,7 @@ class ItemStoreTest {
   @Test
   void anItemOfASiteNoLongerConfiguredIsGone() {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    ItemStore withoutSites = new ItemStore(root, List.of(), Clock.fixed(PLACED, ZoneOffset.UTC));
+    ItemStore withoutSites = new ItemStore(root, records, List.of(), clock);
 
     ObjectNode item = withoutSites.get(CLIENT_A, placed.item().path("id").asString()).orElseThrow();
 
