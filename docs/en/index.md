@@ -32,5 +32,7 @@ Kanzleibote is independent of DATEV eG and contains no file of DATEV: no program
 
 ## Pages
 
+- [Hand-over](handover.md): what the files contain, what the formats demand, the decisions taken and what is not verified
+- [Input format](input-format.md): the neutral input of the format package, field by field, and its compatibility rule
 - [Development](development.md): tests, linters, translations and how a change reaches `main`
 - [Disclaimer](disclaimer.md): no warranty, no tax advice, the vendor's terms and responsibility for every hand-over

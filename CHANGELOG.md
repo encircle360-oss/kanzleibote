@@ -9,3 +9,4 @@ All notable changes to Kanzleibote are recorded in this file. The format follows
 ### Added
 
 - The repository with its licence, the READMEs in English and German with what Kanzleibote is and is not, the documentation pages Overview, Development and Disclaimer in both languages, the rules for contributions, the linters and the security checks.
+- The format package kanzleibote-format in `format/`, installable on its own: the booking batch in the DATEV format, the document package with a document id per voucher, the plain document files and the state of the document ids, from the documented input format `kanzleibote-handover/1`, with the command line `check`, `build` and `plain`, the fetch of the vendor's schema into a local cache, and the pages Hand-over and Input format in both languages.

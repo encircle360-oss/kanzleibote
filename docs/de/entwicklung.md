@@ -1,13 +1,14 @@
-<!-- translated from docs/en/development.md sha256 ef86cf83b8000fc49d6c15807071f711d4e2bcabe99e6dc38215a56b91541818 -->
+<!-- translated from docs/en/development.md sha256 d1f40f23817956dca32a91c4e214ef6a26688173e008cb8040256199c79490a9 -->
 # Entwicklung
 
 [English](../en/development.md)
 
 ## Aufbau
 
-Das Repository enthält drei Teile mit einer Version:
+Das Repository enthält vier Teile; das Formatpaket hat eine eigene Version, die anderen drei teilen eine:
 
 - die Frappe-App im Wurzelverzeichnis als Python-Paket `kanzleibote`; ihre Module ohne Frappe-Import werden ohne Bench getestet und zu 100 % ihrer Zeilen und Zweige abgedeckt, die Module, die eine Site lesen und schreiben, werden in der CI auf einer Site mit ERPNext 16 getestet;
+- das Formatpaket kanzleibote-format in `format/`, eine eigene Distribution mit eigener `pyproject.toml`, eigenen Tests und einer Abdeckungsgrenze von 100 %; seine Tests laufen mit `python -m pytest --cov` in `format/`, nach `python scripts/fetch_schemas.py` für die Tests gegen das Schema des Herstellers;
 - der Dienst Kanzleibote Connector, ein Gradle-Projekt in `connector/`; Gradle-Befehle laufen dort;
 - der Desktop in `desktop/`, ein Container-Build mit seinen Skripten.
 

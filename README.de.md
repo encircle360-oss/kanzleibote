@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 cd71237250e6dfc38a5845941e487087562d9b55a0c40ec5769151345511f64e -->
+<!-- translated from README.md sha256 21afe1b5c420779a67bb678106bb1e7f899078e3f9ed86f4411d01a5dacb5c98 -->
 <div align="center">
 
 # Kanzleibote
@@ -20,13 +20,20 @@ Teil von [ERP-Germany](https://github.com/encircle360-oss/erp-germany), dem frei
 
 > **Stand: in Entwicklung, noch nicht einsatzbereit.** Kanzleibote steht vor 1.0 und ist noch nicht im regelmäßigen Einsatz. Was es schon gibt, steht unter [Stand](#stand).
 
+**Welcher Teil wofür:**
+
+- **Ich nutze ERPNext:** die Frappe-App `kanzleibote`, die jede Übergabe aus den eigenen Datensätzen von ERPNext baut.
+- **Ich habe ein anderes System und will Belege über HTTP übergeben:** Kanzleibote Connector mit dem Desktop. Der Connector legt die Dateien in den Ordner, den Ihre eigene Kopie des Upload-Programms des Herstellers überwacht; er ist keine Schnittstelle des oder zum Dienst des Herstellers, und jedes Unternehmen betreibt ihn für sich selbst mit seiner eigenen persönlichen Anmeldung.
+- **Ich brauche nur die Dateien (Paket und Stapel) und lade sie selbst hoch:** das Formatpaket [kanzleibote-format](format/README.md) und seine Kommandozeile, für sich installiert, aus einer neutralen JSON-Eingabe.
+
 Kanzleibote übergibt die Buchhaltung eines Unternehmens an seine Steuerkanzlei. Viele deutsche Kanzleien arbeiten mit den Programmen der DATEV eG; sie übernehmen die Buchungen eines Zeitraums als Buchungsstapel im DATEV-Format, einer Datei, die sie importieren, und lesen die Belegbilder im Belegspeicher des Unternehmens bei DATEV. Kanzleibote baut beides aus den eigenen Datensätzen von ERPNext: je Zeitraum eine Übergabe mit dem Stapel, den Belegbildern und einer Beleg-ID je Beleg, die jede Buchung mit ihrem Bild verknüpft. „Bote“ steht für den Überbringer; der Name folgt der Benennung der Schwesterprojekte.
 
 Eine Übergabe kann die Kanzlei auf mehr als einem Weg erreichen. Der erste Übergabeweg ist das Hochladen der Belegbilder mit dem kostenlosen Windows-Upload-Programm des Herstellers, das jedes Unternehmen selbst betreibt, mit seiner eigenen persönlichen Anmeldung, in einem Container neben seinem ERPNext. Weitere, etwa ein Herunterladen durch eine Person, sollen nach demselben Muster folgen.
 
 ## Woraus Kanzleibote besteht
 
-- **Die Frappe-App `kanzleibote`** im Wurzelverzeichnis des Repositorys: Sie liest die gebuchten Belege eines Unternehmens und ihre Hauptbucheinträge für einen Zeitraum und baut die Übergabe. Ihr reiner Kern, ohne Frappe, schreibt den Buchungsstapel, das Belegpaket mit seinen Beleg-IDs und die einfachen Belegdateien.
+- **Die Frappe-App `kanzleibote`** im Wurzelverzeichnis des Repositorys: Sie liest die gebuchten Belege eines Unternehmens und ihre Hauptbucheinträge für einen Zeitraum und baut die Übergabe. Sie baut die neutrale Eingabe des Formatpakets und überlässt ihm die Dateien.
+- **Das Formatpaket kanzleibote-format** in `format/`: ein eigenes Python-Paket mit Kommandozeile, ohne Frappe, das aus einer neutralen JSON-Eingabe den Buchungsstapel, das Belegpaket mit seinen Beleg-IDs und die einfachen Belegdateien schreibt ([Eingabeformat](docs/de/eingabeformat.md)).
 - **Kanzleibote Connector** in `connector/`: ein kleiner Dienst (Java 25, Spring Boot, GraalVM Native Image), der die Dateien einer Übergabe annimmt, prüft und jede einzeln atomar in den Ordner legt, den das Upload-Programm überwacht. Er meldet für jede Datei, ob sie wartet, hochgeladen oder abgelehnt wurde, mit dem Grund, den das Upload-Programm protokolliert hat.
 - **Der Desktop** in `desktop/`: das Gerüst eines Containers, der das Upload-Programm unter Wine ausführt, mit einer Fernansicht im Browser für die Person, die sich anmeldet. Er enthält keine Datei des Herstellers: Das Programm wird beim ersten Start nur geholt, wenn der Nutzer die Bedingungen des Herstellers annimmt.
 
@@ -44,6 +51,8 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 **Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält das Gerüst: Lizenz, Dokumentation, Regeln zum Mitmachen, Linter und die Sicherheitsprüfungen. Connector, Desktop, der Kern der App und die Frappe-Seite folgen in eigenen Pull Requests.
 
+- **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die einfachen Belegdateien und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Noch von keiner Kanzlei importiert ([Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist)).
+
 ## Voraussetzungen
 
 - Frappe 16 und ERPNext 16. Unterstützt wird nur die aktuelle Hauptversion.
@@ -52,6 +61,8 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 ## Dokumentation
 
 - [Überblick](docs/de/index.md): was eine Übergabe ist und wie die Teile zusammenpassen
+- [Übergabe](docs/de/uebergabe.md): was die Dateien enthalten, was die Formate verlangen, die getroffenen Entscheidungen und was nicht geprüft ist
+- [Eingabeformat](docs/de/eingabeformat.md): die neutrale Eingabe des Formatpakets, Feld für Feld, und ihre Kompatibilitätsregel
 - [Entwicklung](docs/de/entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt
 - [Haftungsausschluss](docs/de/haftungsausschluss.md): keine Gewährleistung, keine Steuerberatung, die Bedingungen des Herstellers und die Verantwortung für jede Übergabe
 - [Mitmachen](CONTRIBUTING.md), [Hinweise für Coding-Agenten](AGENTS.md), [Sicherheit](SECURITY.md)
