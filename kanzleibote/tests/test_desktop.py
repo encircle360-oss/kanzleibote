@@ -5,6 +5,8 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest import TestCase
@@ -502,3 +504,194 @@ class MailConfigurationTest(TestCase):
 		self.assertIn(site["root"], mounted)
 		self.assertIn(site["status"], mounted)
 		self.assertNotIn("proc", site)
+
+
+SIGNATURE_CHECK = DESKTOP / "rootfs/opt/desktop/check-signature.py"
+CONFIGURE = DESKTOP / "rootfs/usr/local/bin/desktop-configure-app"
+SUPERVISORD = (DESKTOP / "rootfs/etc/desktop/supervisord.conf").read_text(encoding="utf-8")
+
+
+def signature(index, subject, verified="ok", digests=("AB12", "AB12")):
+	"""One signature as osslsigncode verify prints it, with invented names."""
+	return (
+		f"Signature Index: {index}\n"
+		f"Current message digest    : {digests[0]}\n"
+		f"Calculated message digest : {digests[1]}\n"
+		"Signer's certificate:\n"
+		f"\tSigner #0:\n\t\tSubject: {subject}\n\t\tIssuer : /C=US/O=Invented CA/CN=Invented Code Signing CA\n"
+		f"Signature verification: {verified}\n"
+	)
+
+
+def check_signature(output, mode, status=0, signer="CN=Example eG"):
+	return subprocess.run(  # noqa: S603 - the repository's own script
+		[sys.executable, "-I", str(SIGNATURE_CHECK), mode, signer, str(status)],
+		input=output,
+		capture_output=True,
+		text=True,
+		check=False,
+	)
+
+
+class SignatureCheckTest(TestCase):
+	"""What desktop-setup accepts from osslsigncode before it runs an installer."""
+
+	def test_a_verified_chain_by_the_expected_signer_passes(self):
+		result = check_signature(signature(0, "/C=DE/O=Example eG/CN=Example eG"), "chain")
+		self.assertEqual(result.returncode, 0, result.stderr)
+
+	def test_a_failed_status_fails_the_chain_check(self):
+		result = check_signature(signature(0, "/C=DE/O=Example eG/CN=Example eG"), "chain", status=1)
+		self.assertNotEqual(result.returncode, 0)
+
+	def test_a_second_signature_that_fails_or_has_another_signer_fails(self):
+		good = signature(0, "/C=DE/O=Example eG/CN=Example eG")
+		for other in (
+			signature(1, "/C=DE/O=Example eG/CN=Example eG", verified="failed"),
+			signature(1, "/C=XX/O=Someone Else/CN=Someone Else"),
+		):
+			with self.subTest(other=other.splitlines()[-1]):
+				self.assertNotEqual(check_signature(good + other, "chain").returncode, 0)
+				self.assertNotEqual(check_signature(other + good, "chain").returncode, 0)
+
+	def test_two_signatures_by_the_expected_signer_pass(self):
+		output = signature(0, "/C=DE/O=Example eG/CN=Example eG") + signature(
+			1, "CN=Example eG,O=Example eG,C=DE"
+		)
+		self.assertEqual(check_signature(output, "chain").returncode, 0)
+
+	def test_a_signer_that_only_contains_the_name_fails(self):
+		output = signature(0, "/C=DE/CN=Example eG Imitation")
+		self.assertNotEqual(check_signature(output, "chain").returncode, 0)
+
+	def test_the_digest_check_needs_every_signed_digest_to_match(self):
+		subject = "/C=US/O=Example Corporation/CN=Example Corporation"
+		matching = signature(0, subject, verified="failed")
+		self.assertEqual(check_signature(matching, "digest", 1, "O=Example Corporation").returncode, 0)
+		differing = matching + signature(1, subject, verified="failed", digests=("AB12", "CD34"))
+		self.assertNotEqual(check_signature(differing, "digest", 1, "O=Example Corporation").returncode, 0)
+
+	def test_no_signature_fails(self):
+		self.assertNotEqual(check_signature("Succeeded\n", "chain").returncode, 0)
+
+
+class ConfigureTest(TestCase):
+	"""desktop-configure-app writes the folder settings, never switches the automatic upload on and leaves the
+	program's news dialog to the person."""
+
+	def test_the_automatic_upload_stays_off_and_the_news_dialog_is_left_alone(self):
+		folder = Path(tempfile.mkdtemp())
+		data = folder / "prefix" / "drive_c" / "settings"
+		environment = {
+			"PATH": os.environ["PATH"],
+			"WINEPREFIX": str(folder / "prefix"),
+			"APP_DATA_DIRECTORY": "settings",
+			"DESKTOP_DOCUMENTS": str(folder / "docs"),
+			"APP_AUTO_UPLOAD": "on",
+		}
+		subprocess.run(  # noqa: S603 - the repository's own script
+			[sys.executable, "-I", str(CONFIGURE)], env=environment, check=True, capture_output=True
+		)
+		props = json.loads((data / "DirListWinProps.json").read_text(encoding="utf-8-sig"))
+		self.assertIs(props["turnOnAutomaticUploadOnLogin"], False)
+		self.assertNotIn("lastConfirmedMessageId", props)
+		self.assertNotIn("APP_AUTO_UPLOAD", CONFIGURE.read_text(encoding="utf-8"))
+
+
+def program(name):
+	match = re.search(rf"^\[program:{name}\]\n(.*?)(?=^\[|\Z)", SUPERVISORD, re.M | re.S)
+	return match[1]
+
+
+class RemoteViewIsolationTest(TestCase):
+	"""Nothing in the pod's network namespace reaches the X server or VNC: the X server listens on no TCP and no
+	abstract socket and wants a cookie; VNC listens on a unix socket in a closed folder only."""
+
+	def test_the_x_server_listens_on_its_file_socket_only_and_wants_a_cookie(self):
+		command = program("xvfb")
+		self.assertIn("-nolisten tcp", command)
+		self.assertIn("-nolisten local", command)
+		self.assertIn("-auth ", command)
+
+	def test_vnc_listens_on_a_unix_socket_only_without_the_clipboard(self):
+		command = program("x11vnc")
+		self.assertIn("-rfbport 0", command)
+		self.assertIn("-unixsock ", command)
+		self.assertIn("-noclipboard", command)
+		self.assertIn("-nosetclipboard", command)
+		self.assertIn("--unix-target=", program("remote-view"))
+		self.assertIn("%(ENV_DESKTOP_VIEW_ADDRESS)s:6080", program("remote-view"))
+
+	def test_the_program_gets_time_to_save_its_sign_in_when_stopped(self):
+		self.assertIn("stopwaitsecs=30", program("app"))
+		run_app = (DESKTOP / "rootfs/usr/local/bin/desktop-run-app").read_text(encoding="utf-8")
+		self.assertIn("wineserver -k", run_app)
+		self.assertIn("wineserver -w", run_app)
+		compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]["desktop"]
+		self.assertEqual(compose["stop_grace_period"], "60s")
+		deployment = next(document for document in kubernetes_documents() if document["kind"] == "Deployment")
+		self.assertEqual(deployment["spec"]["template"]["spec"]["terminationGracePeriodSeconds"], 60)
+
+	def test_the_setup_display_listens_on_no_tcp_and_no_abstract_socket(self):
+		setup = (DESKTOP / "rootfs/usr/local/bin/desktop-setup").read_text(encoding="utf-8")
+		self.assertIn("-nolisten tcp -nolisten local -auth", setup)
+		self.assertNotIn("|| true", setup.split("verify_signer()", 1)[1].split("\n}\n", 1)[0])
+
+
+class ExampleSettingsTest(TestCase):
+	def test_no_example_sets_the_automatic_upload(self):
+		for path in repository_files():
+			with self.subTest(file=path.relative_to(ROOT).as_posix()):
+				self.assertNotIn("APP_AUTO_UPLOAD", path.read_text(encoding="utf-8"))
+
+	def test_kubernetes_binds_the_remote_view_to_the_loopback_and_reads_its_password_from_a_file(self):
+		for folder in (KUBERNETES, TWO_DESKTOPS):
+			for deployment in (d for d in kubernetes_documents(folder) if d["kind"] == "Deployment"):
+				pod = deployment["spec"]["template"]["spec"]
+				desktop = next(c for c in pod["containers"] if c["name"] == "desktop")
+				values = environment(desktop)
+				with self.subTest(deployment=deployment["metadata"]["name"]):
+					self.assertEqual(values["DESKTOP_VIEW_ADDRESS"], "127.0.0.1")
+					self.assertNotIn("DESKTOP_VIEW_PASSWORD", values)
+					mounts = {m["mountPath"]: m["name"] for m in desktop["volumeMounts"]}
+					secrets = {v["name"] for v in pod["volumes"] if "secret" in v}
+					self.assertIn(mounts[str(Path(values["DESKTOP_VIEW_PASSWORD_FILE"]).parent)], secrets)
+
+	def test_the_second_desktop_has_a_network_policy_without_ingress(self):
+		policies = [d for d in kubernetes_documents(TWO_DESKTOPS) if d["kind"] == "NetworkPolicy"]
+		policy = next(
+			p
+			for p in policies
+			if p["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/name"] == "kanzleibote-desktop-2"
+		)
+		self.assertEqual(sorted(policy["spec"]["policyTypes"]), ["Egress", "Ingress"])
+		self.assertFalse(policy["spec"].get("ingress"))
+
+	def test_every_network_policy_lets_out_ipv6_too(self):
+		for folder in (KUBERNETES, TWO_DESKTOPS, MAIL_KUBERNETES):
+			for policy in (d for d in kubernetes_documents(folder) if d["kind"] == "NetworkPolicy"):
+				blocks = [
+					peer["ipBlock"]["cidr"]
+					for rule in policy["spec"]["egress"]
+					for peer in rule.get("to", [])
+					if "ipBlock" in peer
+				]
+				with self.subTest(policy=policy["metadata"]["name"]):
+					self.assertIn("0.0.0.0/0", blocks)
+					self.assertIn("::/0", blocks)
+
+	def test_the_wine_signing_key_is_checked_before_use(self):
+		containerfile = (DESKTOP / "Containerfile").read_text(encoding="utf-8")
+		self.assertIn("WINEHQ_FINGERPRINT", containerfile)
+
+	def test_the_readme_describes_what_exists(self):
+		for readme in ("README.md", "README.de.md"):
+			text = (ROOT / readme).read_text(encoding="utf-8").lower()
+			with self.subTest(readme=readme):
+				for phrase in (
+					"scaffolding",
+					"gerüst",
+					"follow in their own pull requests",
+					"folgen in eigenen pull requests",
+				):
+					self.assertNotIn(phrase, text)
