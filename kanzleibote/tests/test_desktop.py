@@ -116,6 +116,49 @@ class StatusWriterTest(TestCase):
 		self.assertLessEqual({"final20261230.log", "final20261231.log", "state20261231.log"}, names)
 		self.assertFalse([name for name in names if name.startswith("details")])
 
+	def test_a_line_appended_while_copying_is_copied_in_a_later_cycle(self):
+		"""A copy can carry the source's write time but not the line appended while it was made; its size tells."""
+		source, target = self.folder / "LOG", self.folder / "status" / "log"
+		source.mkdir()
+		target.mkdir(parents=True)
+		log, copy = source / "final20261231.log", target / "final20261231.log"
+		log.write_text("first\nsecond\n", encoding="utf-8")
+		copy.write_text("first\n", encoding="utf-8")
+		moment = log.stat().st_mtime_ns
+		os.utime(copy, ns=(moment, moment))
+		self.writer.copy_logs(source, target)
+		self.assertEqual(copy.read_text(encoding="utf-8"), "first\nsecond\n")
+
+	def test_a_half_written_line_never_reaches_the_connector(self):
+		source, target = self.folder / "LOG", self.folder / "status" / "log"
+		source.mkdir()
+		log, copy = source / "final20261231.log", target / "final20261231.log"
+		log.write_text("first\nsec", encoding="utf-8")
+		self.writer.copy_logs(source, target)
+		self.assertEqual(copy.read_text(encoding="utf-8"), "first\n")
+		with open(log, "a", encoding="utf-8") as handle:
+			handle.write("ond\n")
+		self.writer.copy_logs(source, target)
+		self.assertEqual(copy.read_text(encoding="utf-8"), "first\nsecond\n")
+
+	def test_the_copy_takes_the_write_time_of_the_source_as_it_was_read(self):
+		source, target = self.folder / "LOG", self.folder / "status" / "log"
+		self.write_logs(source, ("20261231",), kinds=("final",))
+		self.writer.copy_logs(source, target)
+		read = (source / "final20261231.log").stat().st_mtime_ns
+		self.assertEqual((target / "final20261231.log").stat().st_mtime_ns, read)
+
+	def test_the_copy_is_readable_for_the_group_whatever_the_umask(self):
+		source, target = self.folder / "LOG", self.folder / "status" / "log"
+		self.write_logs(source, ("20261231",), kinds=("final",))
+		(source / "final20261231.log").chmod(0o600)
+		previous = os.umask(0o077)
+		try:
+			self.writer.copy_logs(source, target)
+		finally:
+			os.umask(previous)
+		self.assertEqual((target / "final20261231.log").stat().st_mode & 0o7777, 0o640)
+
 	def test_a_grown_log_is_copied_again(self):
 		source, target = self.folder / "LOG", self.folder / "status" / "log"
 		self.write_logs(source, ("20261231",), kinds=("final",))
