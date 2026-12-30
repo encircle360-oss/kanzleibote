@@ -1,0 +1,10 @@
+# The companies the connector mails for, and the upload address of the vendor's document store for each kind of
+# document. Copy to kanzleibote.yaml and put in the addresses the document store shows for your company; the
+# numbers and addresses below are invented.
+kanzleibote:
+  modes:
+    mail:
+      companies:
+        "29098-55003":
+          invoice-in: invoice-in-29098-55003@upload.example.invalid
+          invoice-out: invoice-out-29098-55003@upload.example.invalid

@@ -1,0 +1,12 @@
+# The connector's records of what it mailed.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kanzleibote-mail-documents
+  labels:
+    app.kubernetes.io/name: kanzleibote-mail
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi

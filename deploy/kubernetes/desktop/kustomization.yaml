@@ -1,4 +1,5 @@
-# An example for one company in one namespace (docs/en/deployment.md): kubectl apply -k deploy/kubernetes
+# The desktop shape, folder mode, for one person's sign-in in one namespace (docs/en/deployment.md):
+#   kubectl apply -k deploy/kubernetes/desktop
 #
 # The Secret "kanzleibote" is created by you, not by this example, for example:
 #   kubectl -n <namespace> create secret generic kanzleibote \

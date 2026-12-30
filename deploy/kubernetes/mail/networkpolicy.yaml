@@ -1,0 +1,45 @@
+# An example, effective only where the cluster's network plugin enforces NetworkPolicies. In: the connector's port
+# from pods that carry the label kanzleibote-client: "true" (label the pods of the system that hands files in).
+# Out: DNS, and SMTP submission (587, 465) to addresses outside the private ranges; widen it if your mail server
+# is inside the cluster or the private network.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kanzleibote-mail
+  labels:
+    app.kubernetes.io/name: kanzleibote-mail
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kanzleibote-mail
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              kanzleibote-client: "true"
+      ports:
+        - protocol: TCP
+          port: 8090
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+      ports:
+        - protocol: TCP
+          port: 587
+        - protocol: TCP
+          port: 465

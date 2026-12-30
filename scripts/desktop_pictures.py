@@ -55,7 +55,9 @@ def desktop_waiting(root: Path) -> str:
 
 
 def compose_ps(root: Path) -> str:
-	compose = yaml.safe_load((root / "deploy" / "compose" / "compose.yaml").read_text(encoding="utf-8"))
+	compose = yaml.safe_load(
+		(root / "deploy" / "compose" / "desktop" / "compose.yaml").read_text(encoding="utf-8")
+	)
 	rows = [("NAME", "SERVICE", "STATUS", "PORTS")]
 	for service in sorted(compose["services"]):
 		ports = ", ".join(
@@ -73,7 +75,7 @@ def compose_ps(root: Path) -> str:
 
 
 def kubernetes_get(root: Path) -> str:
-	folder = root / "deploy" / "kubernetes"
+	folder = root / "deploy" / "kubernetes" / "desktop"
 	documents = [
 		document
 		for path in sorted(folder.glob("*.yaml"))

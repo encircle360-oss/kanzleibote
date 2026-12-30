@@ -1,0 +1,110 @@
+# The connector of Kanzleibote alone, in mail mode (docs/en/deployment.md): it mails each document to the upload
+# address of the vendor's document store for its company and kind. No desktop, no sign-in to keep; the connector is
+# built for amd64 and arm64, so the pod runs on either.
+#
+# EXACTLY ONE REPLICA: two instances would mail the same documents twice. Recreate stops the old pod first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kanzleibote-mail
+  labels:
+    app.kubernetes.io/name: kanzleibote-mail
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kanzleibote-mail
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kanzleibote-mail
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1001
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: connector
+          image: ghcr.io/encircle360-oss/kanzleibote-connector
+          env:
+            - name: KANZLEIBOTE_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kanzleibote-mail
+                  key: api-token
+            - name: SERVER_ADDRESS
+              value: 0.0.0.0
+            - name: KANZLEIBOTE_MODES_FOLDER_ENABLED
+              value: "false"
+            - name: KANZLEIBOTE_MODES_MAIL_ENABLED
+              value: "true"
+            - name: KANZLEIBOTE_MODES_MAIL_SMTP_HOST
+              value: smtp.example.invalid
+            - name: KANZLEIBOTE_MODES_MAIL_SMTP_PORT
+              value: "587"
+            - name: KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME
+              value: kanzleibote@example.invalid
+            - name: KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kanzleibote-mail
+                  key: smtp-password
+            - name: KANZLEIBOTE_MODES_MAIL_FROM
+              value: kanzleibote@example.invalid
+            # The companies, kinds and upload addresses, from the ConfigMap kanzleibote-mail.
+            - name: SPRING_CONFIG_ADDITIONAL_LOCATION
+              value: file:/config/application.yaml
+            - name: TZ
+              value: Europe/Berlin
+          ports:
+            - name: http
+              containerPort: 8090
+          volumeMounts:
+            - name: documents
+              mountPath: /data/docs
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+      volumes:
+        # The connector's records.
+        - name: documents
+          persistentVolumeClaim:
+            claimName: kanzleibote-mail-documents
+        - name: config
+          configMap:
+            name: kanzleibote-mail
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,0 +1,42 @@
+# The connector of Kanzleibote alone, in mail mode (docs/en/deployment.md): it mails each document to the upload
+# address of the vendor's document store for its company and kind. No desktop, no sign-in to keep, any architecture.
+# Copy .env.example to .env and kanzleibote.example.yaml to kanzleibote.yaml next to this file, fill both in,
+# then: docker compose up -d
+name: kanzleibote-mail
+
+services:
+  connector:
+    build:
+      context: ../../../connector
+      dockerfile: Containerfile
+    image: ghcr.io/encircle360-oss/kanzleibote-connector
+    environment:
+      KANZLEIBOTE_API_TOKEN: ${KANZLEIBOTE_API_TOKEN:?set KANZLEIBOTE_API_TOKEN (at least 32 characters)}
+      SERVER_ADDRESS: 0.0.0.0
+      KANZLEIBOTE_MODES_FOLDER_ENABLED: "false"
+      KANZLEIBOTE_MODES_MAIL_ENABLED: "true"
+      KANZLEIBOTE_MODES_MAIL_SMTP_HOST: ${KANZLEIBOTE_MODES_MAIL_SMTP_HOST:?set KANZLEIBOTE_MODES_MAIL_SMTP_HOST}
+      KANZLEIBOTE_MODES_MAIL_SMTP_PORT: ${KANZLEIBOTE_MODES_MAIL_SMTP_PORT:-587}
+      KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME: ${KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME:-}
+      KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD: ${KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD:-}
+      KANZLEIBOTE_MODES_MAIL_FROM: ${KANZLEIBOTE_MODES_MAIL_FROM:?set KANZLEIBOTE_MODES_MAIL_FROM}
+      # The companies, kinds and upload addresses, from kanzleibote.yaml.
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/config/application.yaml
+      TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
+    # The connector's records.
+    volumes:
+      - kanzleibote-mail-documents:/data/docs
+      - ./kanzleibote.yaml:/config/application.yaml:ro
+    ports:
+      - "127.0.0.1:8090:8090"
+    user: "1001:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    restart: unless-stopped
+
+volumes:
+  kanzleibote-mail-documents:
+    name: kanzleibote-mail-documents

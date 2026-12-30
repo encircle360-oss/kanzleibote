@@ -1,0 +1,24 @@
+# The mail shape: the connector alone, in mail mode (docs/en/deployment.md): kubectl apply -k deploy/kubernetes/mail
+#
+# The Secret "kanzleibote-mail" is created by you, not by this example, for example:
+#   kubectl -n <namespace> create secret generic kanzleibote-mail \
+#     --from-literal=api-token='<at least 32 characters>' \
+#     --from-literal=smtp-password='<the password of the mail account>'
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# namespace: <namespace>
+
+resources:
+  - persistentvolumeclaim-documents.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+
+# No image of the connector is published yet: build it and push it to a registry the cluster can pull from, then
+# name it and the version here.
+images:
+  - name: ghcr.io/encircle360-oss/kanzleibote-connector
+    newName: registry.example.com/kanzleibote-connector
+    newTag: "0.1.0"

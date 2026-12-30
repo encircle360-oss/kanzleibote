@@ -1,4 +1,6 @@
-# The desktop and the connector of Kanzleibote in one pod, for one company (docs/en/deployment.md).
+# The desktop and the connector of Kanzleibote in one pod, in folder mode (docs/en/deployment.md). One desktop holds
+# the sign-in of one person and serves every company that person may serve; a second person's sign-in needs a
+# second desktop (../two-desktops, a sketch, not tested end to end).
 #
 # EXACTLY ONE REPLICA. Never scale this Deployment up and never run a second copy of it for the same company:
 # two instances would upload the same files twice and would share, and break, one person's sign-in. Recreate
@@ -99,6 +101,12 @@ spec:
               value: /watch/status/log
             - name: SERVER_ADDRESS
               value: 0.0.0.0
+            # Folder mode: files go to the folders the desktop's program watches. The mail mode may be enabled as
+            # well, with the SMTP settings of ../mail/deployment.yaml.
+            - name: KANZLEIBOTE_MODES_FOLDER_ENABLED
+              value: "true"
+            - name: KANZLEIBOTE_MODES_MAIL_ENABLED
+              value: "false"
             # The companies of the upload program (adviser-client, comma-separated, for example 29098-55003) the
             # connector serves; empty = none.
             - name: KANZLEIBOTE_COMPANIES_ALLOWED
