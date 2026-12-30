@@ -83,6 +83,19 @@ class StatusWriterTest(TestCase):
 		)
 		self.assertEqual((target / "program-6.log").read_text(encoding="utf-8"), "line 6\n")
 
+	def test_the_status_is_readable_for_the_group_only(self):
+		"""The connector runs under its own user id in the desktop's group: it reads the status through the group,
+		and no other user reads it at all."""
+		status, source = self.folder / "status", self.folder / "LOG"
+		status.mkdir()
+		source.mkdir()
+		(source / "program.log").write_text("line\n", encoding="utf-8")
+		self.writer.write(status / "session.json", self.writer.session(self.folder / "missing.reg"))
+		self.writer.copy_logs(source, status / "log")
+		self.assertEqual((status / "session.json").stat().st_mode & 0o7777, 0o640)
+		self.assertEqual((status / "log").stat().st_mode & 0o7777, 0o2750)
+		self.assertEqual((status / "log" / "program.log").stat().st_mode & 0o7777, 0o640)
+
 	def test_a_missing_log_folder_leaves_an_empty_copy(self):
 		target = self.folder / "status" / "log"
 		self.writer.copy_logs(self.folder / "LOG", target)
@@ -128,6 +141,12 @@ class RepositoryRulesTest(TestCase):
 			"${DESKTOP_ACCEPT_VENDOR_TERMS:-no}",
 		)
 
+	def test_the_desktop_shares_the_documents_with_its_group_and_keeps_the_prefix_to_itself(self):
+		entrypoint = (DESKTOP / "rootfs/usr/local/bin/desktop-entrypoint").read_text(encoding="utf-8")
+		self.assertIn('chmod 700 "$WINEPREFIX"', entrypoint)
+		self.assertIn("-exec chmod 2770 {} +", entrypoint)
+		self.assertIn("umask 007\nexec supervisord", entrypoint)
+
 	def test_the_example_environment_holds_no_value(self):
 		for line in (DEPLOY / "compose" / ".env.example").read_text(encoding="utf-8").splitlines():
 			if line and not line.startswith("#"):
@@ -140,10 +159,12 @@ class RepositoryRulesTest(TestCase):
 		self.assertIn("kanzleibote-wine:/data/wine", desktop["volumes"])
 		self.assertFalse([volume for volume in connector["volumes"] if volume.startswith("kanzleibote-wine")])
 		self.assertEqual(connector["pid"], "service:desktop")
-		self.assertEqual(connector["user"], "1000:1000")
+		self.assertEqual(connector["user"], "1001:1000")
 		self.assertIs(connector["read_only"], True)
 		self.assertEqual(connector["cap_drop"], ["ALL"])
 		self.assertEqual(connector["security_opt"], ["no-new-privileges:true"])
+		self.assertEqual(desktop["cap_drop"], ["ALL"])
+		self.assertEqual(desktop["security_opt"], ["no-new-privileges:true"])
 		for service in (connector, desktop):
 			for port in service.get("ports", []):
 				with self.subTest(port=port):
@@ -166,7 +187,12 @@ class RepositoryRulesTest(TestCase):
 		self.assertIs(security["readOnlyRootFilesystem"], True)
 		self.assertIs(security["allowPrivilegeEscalation"], False)
 		self.assertEqual(security["capabilities"], {"drop": ["ALL"]})
-		self.assertEqual(security["runAsUser"], 1000)
+		self.assertEqual(security["runAsUser"], 1001)
+		self.assertEqual(security["runAsGroup"], 1000)
+		self.assertEqual(
+			(pod["securityContext"]["runAsUser"], pod["securityContext"]["fsGroup"]), (1000, 1000)
+		)
+		self.assertNotIn("runAsUser", containers["desktop"].get("securityContext", {}))
 
 	def test_the_kubernetes_example_holds_no_secret_and_exposes_no_remote_view(self):
 		documents = kubernetes_documents()
