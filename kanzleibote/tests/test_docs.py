@@ -17,6 +17,9 @@ GERMAN_NAMES = {
 	"index.md": "index.md",
 	"development.md": "entwicklung.md",
 	"disclaimer.md": "haftungsausschluss.md",
+	"desktop.md": "desktop.md",
+	"sign-in.md": "anmeldung.md",
+	"deployment.md": "bereitstellung.md",
 }
 # The pages outside docs/ that have a German mirror next to them.
 ROOT_PAGES = {ROOT / "README.md": ROOT / "README.de.md", ROOT / "CHANGELOG.md": ROOT / "CHANGELOG.de.md"}
