@@ -112,10 +112,8 @@ def describe_problems(description: Mapping, company: str, kinds: Mapping[str, st
 	"""What stops the app from handing in files of the given kinds (kind -> file name) for the company, by the
 	connector's description; an empty list when nothing does."""
 	if description.get("name") != NAME or description.get("interface") != INTERFACE:
-		return [
-			f"the address answers as {description.get('name')!r} with interface {description.get('interface')!r}; "
-			f"the app speaks interface {INTERFACE} of the {NAME}"
-		]
+		answer = f"the address answers as {description.get('name')!r} with interface {description.get('interface')!r}"
+		return [f"{answer}; the app speaks interface {INTERFACE} of the {NAME}"]
 	allowed = {entry.get("company"): entry for entry in description.get("companies") or []}
 	if company not in allowed:
 		return [f"the connector does not allow company {company}"]
