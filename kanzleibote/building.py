@@ -401,12 +401,13 @@ def submit(name: str, company: str) -> None:
 		live = live_ids(company, doc.purpose, vouchers)
 		records = handed_over_lookup(company, doc.purpose)(vouchers)
 		state = registry.state(client_of(data), doc.purpose, live, records)
+		created_at = now_datetime()
 		built = reading.assemble(
 			data,
 			[],
 			json.loads(doc.file_records or "{}"),
 			state,
-			now_datetime(),
+			created_at,
 			require_schema=schema_required(),
 		)
 		entries = built.handover.document_ids.vouchers
@@ -457,6 +458,7 @@ def submit(name: str, company: str) -> None:
 		entry = entries.get(registry.key(row.voucher_type, row.voucher_no)) or {}
 		row.document_id = entry.get("guid") if row.change_kind != registry.LEFT_OUT else None
 	doc.findings = json.dumps(built.findings, ensure_ascii=False)
+	doc.files_created_at = created_at
 	doc.flags.from_submit_job = True
 	doc.submit()
 	for row in doc.vouchers:
@@ -470,8 +472,9 @@ def submit(name: str, company: str) -> None:
 
 
 def store_files(doc, built: reading.Built, data: dict, routes: dict) -> None:
-	"""The batch and the package parts as private files of the hand-over; a plain document as the voucher's own
-	File, under the name the hand-over gives it."""
+	"""Every file as a private file of the hand-over: the batch, the package parts and a copy of each plain document
+	under the name the hand-over gives it, so that what went out stays with the hand-over whatever happens to the
+	voucher's attachment."""
 	kinds = {}
 	for voucher in data["vouchers"]:
 		for path in (voucher.get("file"), *(voucher.get("attachments") or [])):
@@ -482,23 +485,21 @@ def store_files(doc, built: reading.Built, data: dict, routes: dict) -> None:
 	for file in built.handover.files:
 		content = file.data()
 		kind = handover_rules.file_kind(file.name, batch_name)
-		if file.source is not None:
-			record = built.files[str(file.source)]
-		else:
-			record = (
-				frappe.get_doc(
-					{
-						"doctype": "File",
-						"file_name": file.name,
-						"content": content,
-						"is_private": 1,
-						"attached_to_doctype": HANDOVER,
-						"attached_to_name": doc.name,
-					}
-				)
-				.insert(ignore_permissions=True)
-				.name
+		source = built.files[str(file.source)] if file.source is not None else None
+		record = (
+			frappe.get_doc(
+				{
+					"doctype": "File",
+					"file_name": file.name,
+					"content": content,
+					"is_private": 1,
+					"attached_to_doctype": HANDOVER,
+					"attached_to_name": doc.name,
+				}
 			)
+			.insert(ignore_permissions=True)
+			.name
+		)
 		doc.append(
 			"files",
 			{
@@ -509,5 +510,6 @@ def store_files(doc, built: reading.Built, data: dict, routes: dict) -> None:
 				"size": len(content),
 				"file_hash": hashlib.sha256(content).hexdigest(),
 				"file": record,
+				"source_file": source,
 			},
 		)

@@ -12,6 +12,7 @@
   "size",
   "file_hash",
   "file",
+  "source_file",
   "checked_at"
  ],
  "fields": [
@@ -69,6 +70,13 @@
    "fieldname": "file",
    "fieldtype": "Link",
    "label": "File",
+   "options": "File",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_file",
+   "fieldtype": "Link",
+   "label": "File of the Voucher",
    "options": "File",
    "read_only": 1
   },

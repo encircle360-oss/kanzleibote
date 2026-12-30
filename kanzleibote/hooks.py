@@ -27,6 +27,12 @@ after_migrate = ["kanzleibote.install.after_migrate"]
 before_uninstall = ["kanzleibote.install.before_uninstall"]
 after_uninstall = ["kanzleibote.install.after_uninstall"]
 
+# A voucher that a submitted hand-over names is never deleted (guards.py).
+doc_events = {
+	doctype: {"on_trash": "kanzleibote.guards.voucher_on_trash"}
+	for doctype in ("Sales Invoice", "Purchase Invoice", "Journal Entry", "Payment Entry")
+}
+
 # The document ids of a voucher on the tab Connections of its form, without a field on the voucher (connections.py).
 override_doctype_dashboards = {
 	"Sales Invoice": ["kanzleibote.connections.sales_invoice"],
