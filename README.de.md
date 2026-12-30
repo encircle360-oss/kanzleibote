@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 7a3c5d7571bdfd96fdf0ca12b59e353636640dd0e2b4e9584a93dd25216f5f3e -->
+<!-- translated from README.md sha256 75e88406f7492adeebffa13ddcb1cd9d809b1f78b470c7c768f92bdd18c4c343 -->
 <div align="center">
 
 # Kanzleibote
@@ -56,7 +56,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 ## Voraussetzungen
 
-- Frappe 16 und ERPNext 16, jeweils mindestens 16.52.0 (die App liefert den Eintrag in der Leiste und die Seitenleiste von Frappe 16.52.0); Installation und Migration weisen ältere Versionen ab. Unterstützt wird nur die aktuelle Hauptversion.
+- Frappe 16 und ERPNext 16, jeweils mindestens 16.52.0 (das Entfernen der App nutzt eine Funktion der Leiste, die Frappe ab 16.52.0 hat); Installation und Migration weisen ältere Versionen ab. Unterstützt wird nur die aktuelle Hauptversion.
 - Python 3.14 für die App; Java 25 und GraalVM zum Bauen des Connectors; eine Container-Laufzeit für den Desktop.
 
 ## Dokumentation

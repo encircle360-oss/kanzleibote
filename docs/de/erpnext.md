@@ -1,9 +1,30 @@
-<!-- translated from docs/en/erpnext.md sha256 ba546d57c6898ac2721c54df34655690cdfdf0e0e145fded5d293b9d34a6fd15 -->
+<!-- translated from docs/en/erpnext.md sha256 122fc145818948e15809af87e408bf28a7cc16b2f9d0d86d33334e8692ec930d -->
 # ERPNext
 
 [English](../en/erpnext.md)
 
 Wie die Frappe-App die Eingabe einer Übergabe aus den eigenen Datensätzen von ERPNext baut: was sie liest, die Regel, die Hauptbucheinträge zu Zeilen des Buchungsstapels macht, was sie abweist und wo die Unternehmensnummern, die sie braucht, ihren Platz haben sollen. Die App ist ein Nutzer des Formatpakets ([Eingabeformat](eingabeformat.md)); sie legt keinen DocType und kein Custom Field an. Die Funktionen sind `kanzleibote.reading.read` (die Eingabe und Hinweise) und `kanzleibote.reading.build` (die Übergabe selbst); eine Oberfläche dafür gibt es noch nicht.
+
+## Wie eine Übergabe entsteht
+
+1. Die Leseseite prüft die Einstellungen, findet das Wirtschaftsjahr und liest die Hauptbucheinträge des Zeitraums mit ihren Belegen, Kontonummern, Parteien und Belegbildern ([Was gelesen wird](#was-gelesen-wird)).
+2. Sie macht aus den Einträgen jedes Belegs Zeilen ([Von Hauptbucheinträgen zu Zeilen](#von-hauptbucheinträgen-zu-zeilen)) und setzt die neutrale Eingabe `kanzleibote-handover/1` zusammen; jedes Problem jedes Belegs wird gesammelt, und jedes Problem weist die ganze Übergabe ab ([Was abgewiesen wird](#was-abgewiesen-wird)).
+3. Das Formatpaket liest diese Eingabe, prüft sie noch einmal und baut die Dateien: das Belegpaket mit einer Beleg-ID je Beleg und den Buchungsstapel, oder für einen Bestand auf der neuen Version des Belegspeichers die einfachen Belegdateien ([Das Formatpaket](formatpaket.md)).
+4. Der Aufrufer liefert die Dateien aus und bewahrt danach den neuen Stand der Beleg-IDs auf.
+
+Solange es keine Oberfläche gibt, lässt sich eine Übergabe in `bench --site <site> console` bauen, hier mit erfundenen Nummern:
+
+```python
+from kanzleibote import reading
+
+settings = {"adviser_number": 1001, "client_number": 1, "account_length": 4, "chart": "SKR03",
+            "automatic_accounts": ["8400"], "tax_accounts": ["1571", "1576", "1771", "1776"]}
+result = reading.read("Muster GmbH", "2026-11-01", "2026-11-30", settings)  # the input and the notes
+handover = reading.build("Muster GmbH", "2026-11-01", "2026-11-30", settings, document_ids=None)
+handover.names(), handover.warnings, handover.document_ids.to_state()
+```
+
+`kanzleibote_format.handover.write(handover, folder)` schreibt die Dateien in einen Ordner; bewahren Sie `handover.document_ids.to_state()` auf und übergeben Sie es als `document_ids` an die nächste Übergabe desselben Bestands.
 
 ## Was gelesen wird
 

@@ -4,6 +4,27 @@
 
 How the Frappe app builds the input of a hand-over from ERPNext's own records: what it reads, the rule that turns general ledger entries into rows of the booking batch, what it refuses, and where the company numbers it needs are proposed to live. The app is one client of the format package ([Input format](input-format.md)); it makes no DocType and no custom field. The functions are `kanzleibote.reading.read` (the input and notes) and `kanzleibote.reading.build` (the hand-over itself); there is no screen for them yet.
 
+## How a hand-over is built
+
+1. The read side checks the settings, finds the fiscal year and reads the general ledger entries of the period with their vouchers, account numbers, parties and document images ([What is read](#what-is-read)).
+2. It turns the entries of each voucher into rows ([From ledger entries to rows](#from-ledger-entries-to-rows)) and assembles the neutral input `kanzleibote-handover/1`; every problem of every voucher is collected, and any problem refuses the whole hand-over ([What is refused](#what-is-refused)).
+3. The format package reads that input, checks it again and builds the files: the document package with a document id per voucher and the booking batch, or for a data set on the new store version the plain document files ([The format package](format-package.md)).
+4. The caller delivers the files and keeps the new state of the document ids afterwards.
+
+Until there is a screen, a hand-over can be built in `bench --site <site> console`, with invented numbers here:
+
+```python
+from kanzleibote import reading
+
+settings = {"adviser_number": 1001, "client_number": 1, "account_length": 4, "chart": "SKR03",
+            "automatic_accounts": ["8400"], "tax_accounts": ["1571", "1576", "1771", "1776"]}
+result = reading.read("Muster GmbH", "2026-11-01", "2026-11-30", settings)  # the input and the notes
+handover = reading.build("Muster GmbH", "2026-11-01", "2026-11-30", settings, document_ids=None)
+handover.names(), handover.warnings, handover.document_ids.to_state()
+```
+
+`kanzleibote_format.handover.write(handover, folder)` writes the files into a folder; keep `handover.document_ids.to_state()` and pass it as `document_ids` to the next hand-over of the same data set.
+
 ## What is read
 
 For a company and a period (by default a calendar month):

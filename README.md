@@ -55,7 +55,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 
 ## Requirements
 
-- Frappe 16 and ERPNext 16, at least 16.52.0 of each (the app ships the rail entry and sidebar of Frappe 16.52.0); install and migrate refuse older versions. Only the current major version is supported.
+- Frappe 16 and ERPNext 16, at least 16.52.0 of each (removing the app uses a function of the rail that Frappe has from 16.52.0); install and migrate refuse older versions. Only the current major version is supported.
 - Python 3.14 for the app; Java 25 and GraalVM for building the connector; a container runtime for the desktop.
 
 ## Documentation

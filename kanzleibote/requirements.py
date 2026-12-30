@@ -1,7 +1,8 @@
-"""The Frappe and ERPNext versions Kanzleibote needs, without Frappe. 16.52.0 is the first Frappe release that keeps
-the Dock and the Sidebar records the app ships (dock/, kanzleibote/sidebar/); what the read side uses of ERPNext (GL
-Entry with is_cancelled, the four voucher DocTypes, Fiscal Year, the attach field of File) is older than ERPNext 16, so
-the minimum of ERPNext is the release of the same number, which itself requires Frappe 16.50.0 or later."""
+"""The Frappe and ERPNext versions Kanzleibote needs, without Frappe. 16.52.0 is the first Frappe release with
+`remove_sidebar_rows` of the Dock, which removing the app calls to take its entry off the rail (install.py); what the
+read side uses of ERPNext (GL Entry with is_cancelled, the four voucher DocTypes, Fiscal Year, File) is older than
+ERPNext 16, so the minimum of ERPNext is the release of the same number, which itself requires Frappe 16.50.0 or
+later."""
 
 import re
 
