@@ -194,6 +194,7 @@ def handover_input(
 			"source": where,
 			"kind": KINDS[facts.doctype],
 			"number": facts.name,
+			"document_number": document_number(facts),
 			"date": facts.posting_date.isoformat(),
 			"partner_name": facts.party_name,
 			"gross_amount": f"{gross:.2f}",

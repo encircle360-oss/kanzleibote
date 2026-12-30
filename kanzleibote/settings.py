@@ -37,6 +37,7 @@ class Settings:
 	pairing_fallback: str = REFUSE
 	cost_centers: Mapping[str, str] = field(default_factory=dict)
 	intra_community_accounts: frozenset[str] = frozenset()
+	reverse_charge_pairs: Mapping[str, str] = field(default_factory=dict)
 
 	@property
 	def personal_length(self) -> int:
@@ -95,6 +96,22 @@ def _cost_centers(raw: Mapping, problems: list[str]) -> dict[str, str]:
 	return dict(value)
 
 
+def _reverse_charge_pairs(raw: Mapping, problems: list[str]) -> dict[str, str]:
+	value = raw.get("reverse_charge_pairs", {})
+	if not isinstance(value, Mapping) or not all(
+		isinstance(paid, str)
+		and isinstance(owed, str)
+		and re.fullmatch(r"\d{1,9}", paid)
+		and re.fullmatch(r"\d{1,9}", owed)
+		for paid, owed in value.items()
+	):
+		problems.append(
+			"settings: 'reverse_charge_pairs' must map input tax accounts to output tax accounts, as strings of digits"
+		)
+		return {}
+	return dict(value)
+
+
 def read(raw: Mapping) -> Settings:
 	"""The settings of a company, refused with every problem when a value is missing or wrong."""
 	if not isinstance(raw, Mapping):
@@ -123,6 +140,7 @@ def read(raw: Mapping) -> Settings:
 		pairing_fallback=_choice(raw, "pairing_fallback", PAIRING_FALLBACKS, REFUSE, problems),
 		cost_centers=_cost_centers(raw, problems),
 		intra_community_accounts=_accounts(raw, "intra_community_accounts", problems, required=False),
+		reverse_charge_pairs=_reverse_charge_pairs(raw, problems),
 	)
 	if problems:
 		raise HandoverRefused(problems)

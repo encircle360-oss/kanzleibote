@@ -197,8 +197,16 @@ def _images(
 
 
 def _state_entry(state: Mapping, doctype: str, name: str) -> Mapping | None:
+	"""The voucher's entry in the state; the key `<kind>|<name>` of states without sources only where no other voucher
+	type of the same kind has a voucher of that name, since a Journal Entry and a Payment Entry may share one."""
 	vouchers = state.get("vouchers", state.get("documents", {})) if state else {}
-	return vouchers.get(f"{SOURCE_PREFIX}{doctype} {name}") or vouchers.get(f"{KINDS[doctype]}|{name}")
+	entry = vouchers.get(f"{SOURCE_PREFIX}{doctype} {name}")
+	if entry is not None:
+		return entry
+	same_kind = [other for other, kind in KINDS.items() if kind == KINDS[doctype] and other != doctype]
+	if any(frappe.db.exists(other, name) for other in same_kind):
+		return None
+	return vouchers.get(f"{KINDS[doctype]}|{name}")
 
 
 def facts(
@@ -264,7 +272,12 @@ def _unsupported(doctype: str) -> str:
 
 
 def _cancelled(
-	ref: str, handed_over: Mapping | None, entries: list, settled: set[str], notes: list[str]
+	ref: str,
+	handed_over: Mapping | None,
+	entries: list,
+	settled: set[str],
+	notes: list[str],
+	original_in_period: bool = False,
 ) -> str | None:
 	"""The problem with a cancelled voucher whose entries are in the period, or None when it is left out."""
 	if ref in settled:
@@ -276,9 +289,13 @@ def _cancelled(
 		notes.append(f"{ref}: cancelled within the period; it and its reversal are left out")
 		return None
 	if handed_over:
+		where = (
+			"this period holds its original entries, which the tax office already has"
+			if original_in_period
+			else "its reversal is in this period"
+		)
 		return (
-			f"{ref}: was handed over in period {handed_over.get('period')} and is cancelled since; its reversal is in "
-			"this period. A cancellation after a hand-over goes out as a correction, which is not built yet. Book the "
+			f"{ref}: was handed over in period {handed_over.get('period')} and is cancelled since; {where}. A cancellation after a hand-over goes out as a correction, which is not built yet. Book the "
 			"reversal at the tax office by hand and pass the voucher in settled_cancellations to leave its entries out"
 		)
 	return (
@@ -345,7 +362,8 @@ def read(
 		ref = f"{doctype} {name}"
 		handed_over = _state_entry(document_ids, doctype, name)
 		if row.docstatus != 1:
-			problem = _cancelled(ref, handed_over, rows, settled, notes)
+			original = date_from <= getdate(row.posting_date) <= date_to
+			problem = _cancelled(ref, handed_over, rows, settled, notes, original)
 			if problem:
 				problems.append(problem)
 			continue

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 650ec8140022e10a7807949133d2c224b3a5d2236765cff87e8df9855c0c685f -->
+<!-- translated from docs/en/erpnext.md sha256 29ed1ba9a269c3243392c22fce2ea60ab7ba3ae6e834723c017bd226f7a8161b -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -82,10 +82,11 @@ Die Regel, in `kanzleibote/ledger_rows.py`, schreibt die Zeilen so, wie eine Kan
 
 1. **Kontonummer.** Ein Eintrag mit einem Customer oder Supplier auf einem Forderungskonto unter den Aktiva oder einem Verbindlichkeitskonto unter den Passiva trägt den Namen der Partei, der in dieser App-Familie ihre Debitoren- oder Kreditorennummer ist: Ziffern, Sachkontenlänge + 1 davon, Debitoren von 10000 bis 69999 und Kreditoren von 70000 bis 99999 bei Sachkontenlänge 4 (in beiden Kontenrahmen). Ein Supplier mit einer Debitorennummer oder ein Customer mit einer Kreditorennummer wird abgewiesen. Jeder andere Eintrag trägt die Nummer seines Kontos, auch ein Eintrag mit einer Partei auf einem anderen Konto: eine erhaltene Anzahlung auf einem eigenen Personenkonto (ein Forderungskonto unter den Passiva) bleibt auf diesem Konto, und der Debitor wird nicht berührt.
 2. **Saldieren.** Der Betrag jedes Eintrags ist Soll minus Haben; Einträge werden je Kontonummer (und Kostenstelle) saldiert, so dass keine Zeile ein Konto gegen sich selbst bewegt. Eine Partei behält ihre Beträge je Rechnung, auf die sie sich bezieht (`against_voucher`).
-3. **Das Zentrum.** Eine Kontonummer ist das Zentrum, und jede andere bekommt eine Zeile dagegen: die eine Partei des Belegs; ohne Partei sein eines Bank- oder Kassenkonto; ohne das eine Kontonummer, die allein eine Seite bildet; ohne das das `clearing_account` der Einstellungen (auch wenn ein Beleg zwei Parteien hat). Ein Beleg ohne Zentrum wird abgewiesen, außer die Einstellungen sagen `pairing_fallback: greedy`: dann werden beide Seiten der Reihe nach gepaart, mit Warnung.
-4. **Steuerschuld des Leistungsempfängers.** Steuereinträge, die sich genau aufheben, Vorsteuer gegen Umsatzsteuer eines Einkaufs mit Steuerschuld des Leistungsempfängers oder eines innergemeinschaftlichen Erwerbs, bilden eine eigene Zeile statt zweier Zeilen gegen das Zentrum.
-5. **Mehrere Rechnungen.** Bezieht sich die Partei auf mehrere Rechnungen (eine Zahlung mehrerer Rechnungen oder einer Rechnung und einer Gutschrift), werden ihre Zeilen je Rechnung geteilt, so dass jede Zeile die Rechnung trägt, die sie ausgleicht: Der größte andere Eintrag (die Bank) nimmt den Betrag jeder Rechnung, und weitere Einträge wie ein Skonto gehen an die erste Rechnung.
-6. **Automatikkonten.** Ein Eintrag auf einem Konto, das die Einstellungen als Automatikkonto nennen, wird abgewiesen; mit `automatic_accounts_mode: key_40` tragen die Zeilen, die es berühren, den Steuerschlüssel 40.
+3. **Das Zentrum.** Eine Kontonummer ist das Zentrum, und jede andere bekommt eine Zeile dagegen: die eine Partei des Belegs; ohne Partei eine Kontonummer, die allein eine Seite bildet, ein Bank- oder Kassenkonto zuerst; ohne das das `clearing_account` der Einstellungen (auch wenn ein Beleg zwei Parteien hat). Ein Bankkonto, das seine Seite mit anderen Einträgen teilt, ist kein Zentrum: Ein Lohnbuchungssatz (Löhne und Sozialkosten im Soll; Bank, Lohnsteuer und Sozialversicherung im Haben) würde sonst die Lohnsteuer gegen die Bank buchen. Ein Beleg ohne Zentrum wird abgewiesen, außer die Einstellungen sagen `pairing_fallback: greedy`: dann werden beide Seiten der Reihe nach gepaart, mit Warnung.
+4. **Parteien, die nicht das Zentrum sind.** Ist das Zentrum ein Bankkonto oder das Verrechnungskonto, bekommt jede Partei eine Zeile je Rechnung, die sie ausgleicht, jede mit der Referenz dieser Rechnung: Ein Buchungssatz, der Rechnungen zweier Kunden bezahlt oder einen Debitor gegen einen Kreditor aufrechnet, behält jede Referenz.
+5. **Steuerschuld des Leistungsempfängers.** Vorsteuer und Umsatzsteuer desselben Betrags auf zwei Konten, die die Einstellungen in `reverse_charge_pairs` nennen (Vorsteuerkonto auf Umsatzsteuerkonto, etwa `{"1577": "1787"}`), bilden eine eigene Zeile statt zweier Zeilen gegen das Zentrum. Andere Steuereinträge, die sich aufheben, werden nicht gepaart: Sie gehen gegen das Zentrum, mit einem Hinweis, der die Einstellung nennt, so dass gewöhnliche Vorsteuer desselben Betrags nie mit Steuer der Steuerschuld des Leistungsempfängers gepaart wird.
+6. **Mehrere Rechnungen.** Bezieht sich die Partei auf mehrere Rechnungen (eine Zahlung mehrerer Rechnungen oder einer Rechnung und einer Gutschrift), werden ihre Zeilen je Rechnung geteilt, so dass jede Zeile die Rechnung trägt, die sie ausgleicht: Der größte andere Eintrag (die Bank) nimmt den Betrag jeder Rechnung, und jeder weitere Eintrag, etwa ein Skonto, geht **ganz an die erste Rechnung**, nicht anteilig an jede.
+7. **Automatikkonten.** Ein Eintrag auf einem Konto, das die Einstellungen als Automatikkonto nennen, wird abgewiesen; mit `automatic_accounts_mode: key_40` tragen die Zeilen, die es berühren, den Steuerschlüssel 40.
 
 Jede Zeile trägt die Beleg-ID ihres Belegs; jeder Beleg ist ausgeglichen, und bei einer Rechnung ist die Nettobewegung auf dem Personenkonto gleich ihrem Bruttobetrag (null bei einer Rechnung, die in ihrem eigenen Beleg bezahlt ist), was das Formatpaket noch einmal prüft.
 
@@ -97,16 +98,23 @@ Beispiele mit den Nummern der Tests (SKR03, Sachkontenlänge 4):
 | Ausgangsrechnung mit Skontokonto | 10001 +1130,50, 8730 +50,00, 8401 −1000,00, 1776 −180,50 | 1000,00 H 8401 10001; 50,00 S 8730 10001; 180,50 H 1776 10001 |
 | Gutschrift an einen Kunden | 10001 −119,00, 8401 +100,00, 1776 +19,00 | 100,00 S 8401 10001; 19,00 S 1776 10001, Belegfeld 1 die Rechnung |
 | Eingangsrechnung | 4930 +100,00, 1576 +19,00, 70001 −119,00 | 100,00 S 4930 70001; 19,00 S 1576 70001 |
-| Einkauf mit Steuerschuld des Leistungsempfängers | 4930 +100,00, 1577 +19,00, 70001 −100,00, 1787 −19,00 | 100,00 S 4930 70001; 19,00 S 1577 1787 |
+| Einkauf mit Steuerschuld des Leistungsempfängers (mit `reverse_charge_pairs` 1577 → 1787) | 4930 +100,00, 1577 +19,00, 70001 −100,00, 1787 −19,00 | 100,00 S 4930 70001; 19,00 S 1577 1787 |
 | Eingangsrechnung, sofort bar bezahlt | 4930 +100,00, 1576 +19,00, 70001 −119,00 und +119,00, 1000 −119,00 | 100,00 S 4930 1000; 19,00 S 1576 1000 |
 | Zahlung mit Skonto | 1200 +116,62, 8730 +2,00, 1776 +0,38, 10001 −119,00 | 116,62 S 1200 10001; 2,00 S 8730 10001; 0,38 S 1776 10001 |
 | Zahlung zweier Rechnungen | 1200 +357,00, 10001 −119,00 (Rechnung 1), −238,00 (Rechnung 2) | 119,00 S 1200 10001 (Rechnung 1); 238,00 S 1200 10001 (Rechnung 2) |
 | Zahlung einer Rechnung und einer Gutschrift | 1200 +119,00, 10001 −238,00 (Rechnung), +119,00 (Gutschrift) | 238,00 S 1200 10001 (Rechnung); 119,00 H 1200 10001 (Gutschrift) |
 | Erhaltene Anzahlung auf einem eigenen Personenkonto | 1200 +119,00, 1710 −119,00 (mit dem Kunden) | 119,00 H 1710 1200 |
 | Buchungssatz, je eine Zeile | 4970 +12,50, 1200 −12,50 | 12,50 S 4970 1200 |
+| Lohnbuchungssatz | 4120 +2000, 4130 +400, 1200 −1500, 1741 −500, 1742 −400 | abgewiesen; mit Verrechnungskonto 1360: je Eintrag eine Zeile gegen 1360 |
 | Buchungssatz, Bank und Kasse | 4930 +50, 4970 +70, 1200 −100, 1000 −20 | abgewiesen; mit Verrechnungskonto 1360: 20 H 1000 1360; 100 H 1200 1360; 50 S 4930 1360; 70 S 4970 1360 |
 
 Ein Einkauf mit Steuerschuld des Leistungsempfängers ist in ERPNext 16 eine Purchase Invoice, deren Steuern auf die Nettosumme Vorsteuer hinzufügen und Umsatzsteuer abziehen (`add_deduct_tax: Deduct`), so dass der Gesamtbetrag der Nettobetrag ist. Das Skonto sind die Abzüge der Payment Entry: das Skonto auf seinem Konto und, wo die Steuer berichtigt wird, der Anteil der Umsatzsteuer auf dem Steuerkonto.
+
+Eine nicht zugeordnete Zahlung, die ERPNext später mit einer Rechnung auf demselben Forderungskonto abstimmt, ergibt einen Beleg, dessen Einträge auf dem Debitor sich zu null saldieren: Er hat keine Zeile, eine Warnung sagt das, und die Zuordnung wird nie in der Kanzlei vorgenommen, wo die Zahlung ein offener Posten gegen den der Rechnung bleibt.
+
+## Steuerschlüssel: entworfen, nicht gebaut
+
+**Nicht verfügbar.** Ein Modus, der den Bruttobetrag mit einem Steuerschlüssel (BU-Schlüssel) statt ausdrücklicher Steuerzeilen schreibt, ist entworfen, nicht gebaut. Ein Beleg würde ihn nur nutzen, wenn er sauber abbildbar ist: Jeder Steuereintrag bildet über eine Schlüsseltabelle je Kontenrahmen und je Gültigkeitsjahr auf genau einen Schlüssel ab (zum Beispiel Umsatzsteuer 19 % auf 1776, Vorsteuer 19 % auf 1576 im SKR03); jeder Nettobetrag gehört nach dem Satz seiner Steuerzeile zu einem Erlös- oder Aufwandskonto; und die Steuer, die der Import aus dem Bruttobetrag errechnet, gleicht der Steuer von ERPNext auf den Cent. Ein Beleg, der nicht sauber abbildbar ist, behielte seine ausdrücklichen Steuerzeilen mit einer Warnung; ein Beleg würde nie beides mischen. Offene Fragen: die aktuelle Nummerierung der Schlüssel und die Schlüssel der Steuerschuld des Leistungsempfängers sowie innergemeinschaftlicher Lieferungen und Erwerbe; die Rundung des Imports je Zeile; Rechnungen mit mehreren Sätzen, Rabatte und Skonti mit Steuerberichtigung; ob Feld 40 und die Zusammenfassende Meldung die Schlüssel brauchen; ob die Kanzlei solche Stapel überhaupt will. Es müsste durch einen echten Import bestätigt werden, bevor es gebaut wird.
 
 ## Was abgewiesen wird
 
@@ -164,6 +172,7 @@ Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu eine
 | `pairing_fallback` | `refuse` (Vorgabe) oder `greedy`: einen Beleg ohne Zentrum der Reihe nach paaren, mit Warnung |
 | `cost_centers` | ERPNext-Kostenstelle → KOST1-Code (1 bis 8 Buchstaben und Ziffern); leer: keine Kostenstellen |
 | `intra_community_accounts` | die Konten innergemeinschaftlicher Lieferungen, deren Zeilen die USt-IdNr. des Kunden tragen |
+| `reverse_charge_pairs` | Vorsteuerkonto → Umsatzsteuerkonto der Steuerschuld des Leistungsempfängers, deren Einträge desselben Betrags eine Zeile bilden |
 | `store_version` | `previous` (Vorgabe) oder `new`; mit `new` liefert `build` den Stapel ohne Belegverknüpfungen und die nach der Rechnungsnummer benannten einfachen Dateien, ohne Beleg-IDs |
 | `batch_lock`, `document_state`, `purpose` | Header-Feld 21, wie ein Dokument abgelegt wird, `real` oder `test` |
 
@@ -174,3 +183,4 @@ Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu eine
 - Die Zeilen wurden auf einer Site in der CI gegen die Belege oben geprüft. Ein Stapel des Formatpakets mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege ([Übergabe](uebergabe.md#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)); ein aus dem Hauptbuch von ERPNext gebauter Stapel wurde noch nicht importiert, Steuerschlüssel ebenso wenig.
 - Wie das Programm der Kanzlei die ausdrücklichen Steuerzeilen in seiner Umsatzsteuerabstimmung und -voranmeldung behandelt ([Steuer und Umsatzsteuer-Voranmeldung](#steuer-und-umsatzsteuer-voranmeldung)).
 - Ob Feld 40 ohne Steuerschlüssel eine Wirkung hat und was es für einen innergemeinschaftlichen Erwerb enthalten soll.
+- Die Form der Einträge von ERPNext, wenn eine nicht zugeordnete Zahlung später mit einer Rechnung abgestimmt wird, unter dem unveränderlichen Hauptbuch.
