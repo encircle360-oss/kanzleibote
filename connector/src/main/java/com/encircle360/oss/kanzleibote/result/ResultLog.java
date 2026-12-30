@@ -26,23 +26,24 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Reads the upload program's result log: the files {@code *.log} that the desktop copies into the
- * status volume. The full format of a line is not documented by the program's vendor; what is known
- * are fragments of observed lines:
+ * Reads the upload program's result log: the files {@code final<yyyymmdd>.log} that the desktop
+ * copies into the status volume. The program writes three logs a day, {@code final}, {@code state}
+ * and {@code details}; only the final log carries results, the other two are not read. The vendor
+ * does not document the format; observed lines look like this, in the desktop's local time:
  *
  * <pre>
- * mandant=&lt;adviser&gt;-&lt;client&gt; … file=&lt;name&gt; state=JobCreationFailed details=&lt;reason&gt; @@#&lt;code&gt;
- * mandant=&lt;adviser&gt;-&lt;client&gt; … file=&lt;name&gt; state=FileDeletedOrMoved
- * mandant=&lt;adviser&gt;-&lt;client&gt; … file=&lt;name&gt; state=JobProtocolEntriesSuccess
+ * 30.12.26 13:02:12.525 INF mandant=1001-1 category=other_documents documentName=Sonstige file=a.pdf state=FileDeletedOrMoved
+ * … mandant=&lt;adviser&gt;-&lt;client&gt; … file=&lt;name&gt; state=JobCreationFailed details=&lt;reason&gt; @@#&lt;code&gt;
+ * … mandant=&lt;adviser&gt;-&lt;client&gt; … file=&lt;name&gt; state=JobProtocolEntriesSuccess
  * </pre>
  *
- * <p>The parser is therefore tolerant. A line counts when it starts with a timestamp it can read
- * and carries {@code mandant=}, {@code file=} and one of the three states; every other line is
- * skipped. Tokens are {@code key=value} pairs in any order, each value running to the next {@code
- * key=}; {@code details=} runs to {@code @@#} (or to the end of the line), and the code is the word
- * after {@code @@#}. A file name may carry a Windows or Unix folder, of which only the last part
- * counts. The files are read as UTF-16 when they start with its byte order mark, as UTF-8 when they
- * are valid UTF-8, and as Windows-1252 otherwise.
+ * <p>The parser is tolerant. A line counts when it starts with a timestamp it can read and carries
+ * {@code mandant=}, {@code file=} and one of the three states; every other line is skipped. Tokens
+ * are {@code key=value} pairs in any order, each value running to the next {@code key=}; {@code
+ * details=} runs to {@code @@#} (or to the end of the line), and the code is the word after
+ * {@code @@#}. A file name may carry a Windows or Unix folder, of which only the last part counts.
+ * The files are read as UTF-16 when they start with its byte order mark, as UTF-8 when they are
+ * valid UTF-8, and as Windows-1252 otherwise.
  */
 public final class ResultLog {
 
@@ -52,7 +53,7 @@ public final class ResultLog {
               + "(Z|[+-]\\d{2}:?\\d{2})?");
   private static final Pattern GERMAN =
       Pattern.compile(
-          "^\\[?(\\d{2})\\.(\\d{2})\\.(\\d{4}) (\\d{2}):(\\d{2}):(\\d{2})(?:[.,](\\d{1,9}))?");
+          "^\\[?(\\d{2})\\.(\\d{2})\\.(\\d{4}|\\d{2}) (\\d{2}):(\\d{2}):(\\d{2})(?:[.,](\\d{1,9}))?");
   private static final Pattern KEY = Pattern.compile("(?<!\\S)([A-Za-z][A-Za-z0-9_]*)=");
   private static final String DETAILS = "details=";
   private static final String CODE_MARK = "@@#";
@@ -89,7 +90,7 @@ public final class ResultLog {
     if (directory == null || !Files.isDirectory(directory)) {
       return files;
     }
-    try (DirectoryStream<Path> logs = Files.newDirectoryStream(directory, "*.log")) {
+    try (DirectoryStream<Path> logs = Files.newDirectoryStream(directory, "final*.log")) {
       logs.forEach(files::add);
     } catch (IOException e) {
       return files;
@@ -225,7 +226,7 @@ public final class ResultLog {
       Matcher german = GERMAN.matcher(line);
       if (german.find()) {
         return Optional.of(
-            local(german.group(3), german.group(2), german.group(1), german, 4)
+            local(fullYear(german.group(3)), german.group(2), german.group(1), german, 4)
                 .atZone(zone)
                 .toInstant());
       }
@@ -233,6 +234,11 @@ public final class ResultLog {
       return Optional.empty();
     }
     return Optional.empty();
+  }
+
+  /** A two-digit year as the program writes it, in this century. */
+  private static String fullYear(String year) {
+    return year.length() == 2 ? "20" + year : year;
   }
 
   private static LocalDateTime local(

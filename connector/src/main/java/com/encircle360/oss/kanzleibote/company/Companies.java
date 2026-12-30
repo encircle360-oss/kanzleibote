@@ -62,7 +62,10 @@ public class Companies {
         Kind.ofFolderName(subName)
             .ifPresentOrElse(kind -> kinds.put(kind, sub), () -> unknown.add(subName));
       }
-      kinds.put(Kind.PACKAGE, folder);
+      Path noType = kinds.get(Kind.NO_TYPE);
+      if (noType != null) {
+        kinds.put(Kind.PACKAGE, noType);
+      }
       companies.put(key, new Company(key, folder, kinds, unknown));
     }
     return new Discovery(companies, ignored);
