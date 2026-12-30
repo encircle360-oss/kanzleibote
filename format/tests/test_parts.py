@@ -170,3 +170,8 @@ def test_the_amount_field():
 	assert batch.format_amount(model.Decimal("1234567890.12")) == "1234567890,12"
 	with pytest.raises(ValueError, match="at most 10"):
 		batch.format_amount(model.Decimal("-1.00"))
+
+
+def test_a_voucher_without_document_image_has_no_plain_file(write_input):
+	period = model.load_file(write_input(lambda d: d["vouchers"][3].pop("file")))
+	assert "BK-2026-0011.pdf" not in [name for name, _ in plain_files.collect(period)]

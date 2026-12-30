@@ -25,6 +25,7 @@ def test_the_pictures_of_the_guide_are_current(tmp_path):
 	assert [path.name for path in made] == [
 		"format-check.svg",
 		"format-build.svg",
+		"format-build-new-store.svg",
 		"format-plain.svg",
 		"format-refused.svg",
 	]
