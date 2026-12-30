@@ -62,6 +62,8 @@ kanzleibote-format plain period-2026-11/input-new-store.json --out plain
 
 ![plain: the document files alone](../bilder/format-plain.svg)
 
+The package builds files and sends nothing. Bookings link to their documents only with a document package carried to a data set on the previous store version; plain files, however they reach the document store (the connector's watched folder or its mail mode, or a download by a person who uploads them), are found there by the invoice number in Belegfeld 1.
+
 Further options of `check` and `build`: `--max-package-mb` (split size, default 100, at most 465), `--extended-file-types` (also BMP, CSV, DOC(X), ODT, ODS, PKCS7, RTF, TXT, XLS(X), for the previous store version only) and `--reissue-changed` ([The state of the document ids](#the-state-of-the-document-ids)). `kanzleibote-format --help` lists them.
 
 ## Refusals
