@@ -11,6 +11,9 @@ COPY gradle/ gradle/
 RUN ./gradlew --no-daemon --quiet dependencies > /dev/null
 COPY src/main/ src/main/
 RUN ./gradlew --no-daemon nativeCompile
+# The folders a fresh volume takes its owner and mode from: records for the connector alone,
+# documents for the group of the desktop user.
+RUN mkdir -p /out/data/records /out/data/docs && chmod 0700 /out/data/records && chmod 2770 /out/data/docs
 
 FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b
 
@@ -25,6 +28,7 @@ LABEL org.opencontainers.image.title="Kanzleibote Connector" \
       org.opencontainers.image.revision="${REVISION}"
 
 COPY --from=build /src/build/native/nativeCompile/kanzleibote-connector /kanzleibote-connector
+COPY --from=build --chown=1001:1000 /out/data /data
 # The embedded Tomcat writes its working files below /tmp, which a read-only root file system has
 # to provide as a tmpfs.
 WORKDIR /

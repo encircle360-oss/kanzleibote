@@ -68,7 +68,7 @@ connector:
   ports: ["127.0.0.1:8090:8090"]
 ```
 
-Build the image with `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote publishes no image yet.
+Build the image with `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote publishes no image yet. The image contains `/data/records` (owner 1001:1000, mode 0700) and `/data/docs` (1001:1000, 2770), so that a fresh named volume mounted there takes this owner and mode and the connector can write it.
 
 ## Configuration
 
