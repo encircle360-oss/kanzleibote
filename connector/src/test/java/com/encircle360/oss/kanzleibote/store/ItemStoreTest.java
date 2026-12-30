@@ -357,7 +357,7 @@ class ItemStoreTest {
             "",
             "ohne Belegtyp",
             "package-y.zip",
-            "FileDeletedOrMoved",
+            "JobDeletedOrMoved",
             null),
         ResultLines.observed(
             "30.12.26 14:00:08.900",
@@ -365,7 +365,7 @@ class ItemStoreTest {
             "",
             "ohne Belegtyp",
             "package-z.zip",
-            "FileDeletedOrMoved",
+            "JobDeletedOrMoved",
             null),
         ResultLines.observed(
             "30.12.26 14:00:10.740",
@@ -385,6 +385,10 @@ class ItemStoreTest {
             "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
 
     assertThat(state(accepted)).isEqualTo("uploaded");
+    assertThat(state(waiting)).isEqualTo("waiting");
+    clock.advance(java.time.Duration.ofSeconds(68));
+    assertThat(state(waiting)).isEqualTo("waiting");
+    clock.advance(java.time.Duration.ofSeconds(1));
     assertThat(state(waiting)).isEqualTo("gone");
     ObjectNode item = read(refused);
     assertThat(item.path("state").asString()).isEqualTo("failed");
@@ -566,10 +570,85 @@ class ItemStoreTest {
             "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
 
     ObjectNode item = read(second);
-    assertThat(item.path("state").asString()).isEqualTo("failed");
+    assertThat(item.path("state").asString()).isEqualTo("waiting");
     assertThat(item.path("files").get(0).has("removed_from_folder")).isFalse();
     assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).exists();
     assertThat(read(first).path("state").asString()).isNotEqualTo("failed");
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:01.000",
+            CLIENT_A,
+            "invoices_received",
+            "Rechnungseingang",
+            "a.pdf",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"),
+        ResultLines.observed(
+            "30.12.26 14:00:20.000",
+            CLIENT_A,
+            "invoices_received",
+            "Rechnungseingang",
+            "a.pdf",
+            "FileDeletedOrMoved",
+            null));
+    assertThat(read(second).path("state").asString()).isEqualTo("uploaded");
+  }
+
+  @Test
+  void aStopWhileLinkingLeavesWhatWasStagedForTheNextStart() throws IOException {
+    store.linker =
+        (target, source) -> {
+          if (target.getFileName().toString().equals("c.pdf")) {
+            throw new StopForTest();
+          }
+          Files.createLink(target, source);
+        };
+    assertThatThrownBy(() ->
+            store.place(
+                "k1",
+                a,
+                Kind.INVOICE_IN,
+                List.of(new Document("b.pdf", Samples.PDF), new Document("c.pdf", Samples.PDF)),
+                "k1"))
+        .isInstanceOf(StopForTest.class);
+    store.linker =
+        (target, source) -> {
+          throw new StopForTest();
+        };
+    assertThatThrownBy(() -> place("k2", "d.pdf", Samples.PDF)).isInstanceOf(StopForTest.class);
+    Files.delete(root.resolve(FOLDER_A).resolve("b.pdf"));
+
+    ItemStore reopened = new ItemStore(root, records, new ResultLog(log, BERLIN), clock);
+
+    assertThat(root.resolve(".kanzleibote/staging")).isEmptyDirectory();
+    Placed retried =
+        reopened.place(
+            "k1",
+            a,
+            Kind.INVOICE_IN,
+            List.of(new Document("b.pdf", Samples.PDF), new Document("c.pdf", Samples.PDF)),
+            "k1");
+    assertThat(retried.created()).isFalse();
+    assertThat(retried.item().path("state").asString()).isEqualTo("gone");
+    assertThat(retried.item().path("files").get(1).path("state").asString())
+        .isEqualTo("not_placed");
+    assertThat(
+            reopened
+                .place(
+                    "k2",
+                    a,
+                    Kind.INVOICE_IN,
+                    List.of(new Document("d.pdf", Samples.PDF)),
+                    "k2d.pdf")
+                .created())
+        .isTrue();
+  }
+
+  /** Stands for the connector stopping in the middle of a step. */
+  private static final class StopForTest extends Error {
+    private static final long serialVersionUID = 1L;
   }
 
   @Test
