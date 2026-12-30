@@ -2,8 +2,9 @@
 # shellcheck disable=SC2016 # the commands shown in the pictures carry $TOKEN literally
 # Makes the pictures of the connector's guide (docs/bilder/connector-*.svg) from a real run with
 # invented data: it starts the executable jar against a temporary documents folder with two invented
-# companies, makes the calls the guide shows and renders their answers with render_terminal.py.
-# Nothing leaves the machine; no window of another program is shown.
+# companies, in folder mode and, for one kind of the second company, in mail mode against a small
+# SMTP server of its own on loopback, makes the calls the guide shows and renders their answers with
+# render_terminal.py. Nothing leaves the machine; no window of another program is shown.
 #
 #   scripts/make_connector_pictures.sh [connector.jar]
 #
@@ -21,11 +22,14 @@ port=18091
 token=picture-token-invented-0123456789abcdef
 work=$(mktemp -d)
 pid=""
+smtp_pid=""
 cleanup() {
-  if [[ -n $pid ]]; then
-    kill "$pid" 2> /dev/null || true
-    wait "$pid" 2> /dev/null || true
-  fi
+  for process in "$pid" "$smtp_pid"; do
+    if [[ -n $process ]]; then
+      kill "$process" 2> /dev/null || true
+      wait "$process" 2> /dev/null || true
+    fi
+  done
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -42,8 +46,48 @@ printf '{"credentialEntries": 2, "credentialWrittenAt": "2026-12-28T08:15:00Z", 
   > "$work/status/session.json"
 printf '%%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%%%EOF\n' > "$work/ER-2026-0041.pdf"
 
+# A mail server that accepts every mail and keeps none.
+cat > "$work/smtp.py" << 'PYTHON'
+import socketserver, sys
+
+class Session(socketserver.StreamRequestHandler):
+    def handle(self):
+        self.wfile.write(b"220 pictures.invalid ESMTP\r\n")
+        while line := self.rfile.readline():
+            command = line[:4].upper()
+            if command == b"DATA":
+                self.wfile.write(b"354 go ahead\r\n")
+                while self.rfile.readline() not in (b".\r\n", b""):
+                    pass
+                self.wfile.write(b"250 2.0.0 queued\r\n")
+            elif command == b"QUIT":
+                self.wfile.write(b"221 bye\r\n")
+                return
+            else:
+                self.wfile.write(b"250 ok\r\n")
+
+socketserver.TCPServer.allow_reuse_address = True
+socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), Session).serve_forever()
+PYTHON
+python3 "$work/smtp.py" 18026 &
+smtp_pid=$!
+mkdir -p "$work/config"
+cat > "$work/config/application.yaml" << 'YAML'
+kanzleibote:
+  modes:
+    mail:
+      companies:
+        "[29098-55003]":
+          kinds:
+            invoice-in: invoices-29098-55003@upload.invalid
+YAML
+
 KANZLEIBOTE_API_TOKEN=$token SERVER_PORT=$port KANZLEIBOTE_ROOT=$docs \
   KANZLEIBOTE_COMPANIES_ALLOWED=1001-1,29098-55003 \
+  KANZLEIBOTE_MODES_MAIL_ENABLED=true KANZLEIBOTE_MODES_MAIL_SMTP_HOST=127.0.0.1 \
+  KANZLEIBOTE_MODES_MAIL_SMTP_PORT=18026 KANZLEIBOTE_MODES_MAIL_SMTP_TLS=none \
+  KANZLEIBOTE_MODES_MAIL_SMTP_ALLOW_PLAIN=true KANZLEIBOTE_MODES_MAIL_SMTP_FROM=connector@example.invalid \
+  KANZLEIBOTE_MODES_MAIL_POLL_INTERVAL=1s SPRING_CONFIG_ADDITIONAL_LOCATION="file:$work/config/" \
   KANZLEIBOTE_WATCHER_STATUS=$work/status KANZLEIBOTE_WATCHER_LOG_DIRECTORY=$work/status/log \
   KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC KANZLEIBOTE_WATCHER_PROC=$work/proc \
   KANZLEIBOTE_WATCHER_PROCESS_NAME=upload.exe \
@@ -104,5 +148,19 @@ call "curl -H \"Authorization: Bearer \$TOKEN\" http://127.0.0.1:8090/v1/compani
 
 call 'curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8090/actuator/health' \
   "http://127.0.0.1:$port/actuator/health" | render "GET /actuator/health" connector-health.svg
+
+mailed=$(curl --silent -H "Authorization: Bearer $token" -H 'Idempotency-Key: ER-2026-0042' \
+  --data-binary @"$work/ER-2026-0041.pdf" \
+  "http://127.0.0.1:$port/v1/companies/29098-55003/items/invoice-in?filename=ER-2026-0042.pdf")
+mail_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' <<< "$mailed")
+for _ in $(seq 1 20); do
+  if curl --silent -H "Authorization: Bearer $token" \
+    "http://127.0.0.1:$port/v1/companies/29098-55003/items/$mail_id" | grep -q '"state":"accepted"'; then
+    break
+  fi
+  sleep 1
+done
+call "curl -H \"Authorization: Bearer \$TOKEN\" http://127.0.0.1:8090/v1/companies/29098-55003/items/$mail_id" \
+  "http://127.0.0.1:$port/v1/companies/29098-55003/items/$mail_id" | render "GET /v1/companies/{company}/items/{id}" connector-mail-item.svg
 
 echo "pictures written to docs/bilder/connector-*.svg"
