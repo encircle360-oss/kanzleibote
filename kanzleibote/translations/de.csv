@@ -320,7 +320,6 @@ Company at the Connector,Unternehmen beim Connector
 Connector,Connector
 Connector Address,Adresse des Connectors
 Connector Token,Token des Connectors
-"Correct the cause the connector or the vendor's program names, then deliver again.","Beheben Sie die Ursache, die der Connector oder das Programm des Herstellers nennt, und liefern Sie dann erneut."
 Deliver to the Connector,An den Connector liefern
 Failed,Fehlgeschlagen
 Gone,Verschwunden
@@ -336,10 +335,8 @@ Placing,Wird abgelegt
 Reason,Grund
 Sending,Wird gesendet
 The address and token of the Kanzleibote Connector of the site.,Adresse und Token des Kanzleibote Connectors der Site.
-"The address of the Kanzleibote Connector, such as http://127.0.0.1:8090; one connector serves every company of the site.","Die Adresse des Kanzleibote Connectors, etwa http://127.0.0.1:8090; ein Connector bedient jedes Unternehmen der Site."
 The bearer token of the connector; it is stored encrypted and shown nowhere.,Das Bearer-Token des Connectors; es wird verschlüsselt gespeichert und nirgends angezeigt.
 The company's document store takes no package: set its document store version to New and build a new hand-over.,Die Belegablage des Unternehmens nimmt kein Belegpaket an: Stellen Sie ihre Version auf Neu und erstellen Sie eine neue Übergabe.
-The connector cannot be reached: check its address and token in Kanzleibote Settings; the next check tries again.,Der Connector ist nicht erreichbar: Prüfen Sie Adresse und Token in den Kanzleibote-Einstellungen; die nächste Prüfung versucht es erneut.
 "The connector does not serve this company or kind: set it up there, or choose another route in the Tax Adviser Settings.",Der Connector bedient dieses Unternehmen oder diese Art nicht: Richten Sie es dort ein oder wählen Sie in den Einstellungen Steuerkanzlei einen anderen Weg.
 "The connector does not serve this company: allow it in the connector's configuration, then deliver again.",Der Connector bedient dieses Unternehmen nicht: Erlauben Sie es in der Konfiguration des Connectors und liefern Sie dann erneut.
 "The connector offers no folder or address for this kind: set it up there, or choose another route in the Tax Adviser Settings.",Der Connector bietet für diese Art keinen Ordner und keine Adresse: Richten Sie es dort ein oder wählen Sie in den Einstellungen Steuerkanzlei einen anderen Weg.
@@ -397,3 +394,27 @@ Files Created At,Dateien erstellt am,Handover
 Kanzleibote: the mail about hand-over {0} could not be sent,Kanzleibote: Die E-Mail zur Übergabe {0} konnte nicht gesendet werden
 Lock on import set by {0} through the tax office page.,Festschreiben beim Import eingestellt von {0} über die Seite der Kanzlei.
 Reversal,Umkehrung
+A file of the same name lies in the watched folder; the sweep tries again once the upload program has taken it.,"Eine Datei desselben Namens liegt im überwachten Ordner; der Lauf versucht es erneut, sobald das Upload-Programm sie genommen hat."
+Attempt,Versuch
+Attempts,Versuche
+Check at the tax office whether the document arrived; the connector names no result.,"Fragen Sie bei der Kanzlei nach, ob der Beleg angekommen ist; der Connector nennt kein Ergebnis."
+"Correct the cause named here; Deliver to the Connector then hands the file in again with a new key, and the earlier item stays in its history.","Beheben Sie die hier genannte Ursache; An den Connector liefern reicht die Datei dann mit einem neuen Schlüssel erneut ein, und der frühere Vorgang bleibt in ihrem Verlauf."
+"Correct the cause the connector names, then Deliver to the Connector hands the file in again.","Beheben Sie die Ursache, die der Connector nennt; dann reicht An den Connector liefern die Datei erneut ein."
+Counts the hand-ins a person asked for after a refusal; each has a key of its own.,"Zählt die Einreichungen, die eine Person nach einer Ablehnung verlangt hat; jede hat einen eigenen Schlüssel."
+"Each earlier item at the connector with its outcome, one per line.","Jeder frühere Vorgang beim Connector mit seinem Ergebnis, einer je Zeile."
+Earlier Items,Frühere Vorgänge
+Handed In At,Eingereicht am
+Retried Since,Erneut versucht seit
+Retries,Erneute Versuche
+"The address of the Kanzleibote Connector, such as http://127.0.0.1:8090; one connector serves every company of the site. Plain http belongs on the same machine or a private network only. A new address clears the token, so that it never goes to an address it was not given for.","Die Adresse des Kanzleibote Connectors, etwa http://127.0.0.1:8090; ein Connector bedient jedes Unternehmen der Site. Einfaches http gehört nur auf denselben Rechner oder in ein privates Netz. Eine neue Adresse löscht das Token, damit es nie an eine Adresse geht, für die es nicht gegeben wurde."
+The connector cannot be reached: check its address and token in Kanzleibote Settings; the sweep tries again.,Der Connector ist nicht erreichbar: Prüfen Sie Adresse und Token in den Kanzleibote-Einstellungen; der Lauf versucht es erneut.
+"The connector cannot link a file into the folder of this kind (another device or no write access); the sweep tries again, or fix the folder at the connector.","Der Connector kann keine Datei in den Ordner dieser Art legen (anderes Gerät oder kein Schreibrecht); der Lauf versucht es erneut, oder beheben Sie es am Ordner des Connectors."
+The connector could not place the file; the sweep hands it in again with the same key.,Der Connector konnte die Datei nicht ablegen; der Lauf reicht sie mit demselben Schlüssel erneut ein.
+The connector does not take the token: set the token of the connector in Kanzleibote Settings again; the sweep tries again.,Der Connector nimmt das Token nicht an: Setzen Sie das Token des Connectors in den Kanzleibote-Einstellungen neu; der Lauf versucht es erneut.
+"The sweep stopped after two days; remove the cause, then Deliver to the Connector tries again.","Der Lauf hat nach zwei Tagen aufgehört; beheben Sie die Ursache, dann versucht es An den Connector liefern erneut."
+Attempt,Versuch,Handover File
+Attempts,Versuche,Handover File
+Earlier Items,Frühere Vorgänge,Handover File
+Handed In At,Eingereicht am,Handover File
+Retried Since,Erneut versucht seit,Handover File
+Retries,Erneute Versuche,Handover File

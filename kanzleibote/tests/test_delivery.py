@@ -7,6 +7,7 @@ import secrets
 from unittest import mock
 
 import frappe
+from frappe.utils import add_to_date, now_datetime
 
 from kanzleibote import api, building, connector, delivery, handover_rules
 from kanzleibote.tests import site_data
@@ -48,6 +49,16 @@ class DeliveryTestCase(HandoverTestCase):
 		doc = self.submit(self.build(self.handover(day[:8] + "01", day)))
 		self.assertEqual(doc.docstatus, 1, self.findings(doc))
 		return doc
+
+	def age(self, row: str, minutes: int = 0, days: int = 0) -> None:
+		"""Let the last check and the first trouble of a file lie in the past."""
+		when = add_to_date(now_datetime(), minutes=-minutes, days=-days)
+		values = {"checked_at": when}
+		if frappe.db.get_value("Handover File", row, "retry_since"):
+			values["retry_since"] = when
+		if frappe.db.get_value("Handover File", row, "handed_in_at"):
+			values["handed_in_at"] = when
+		frappe.db.set_value("Handover File", row, values)
 
 	def package(self, name: str):
 		doc = frappe.get_doc("Handover", name)
@@ -132,6 +143,9 @@ class DeliverTest(DeliveryTestCase):
 		self.assertNotIn(self.token, row.reason)
 		frappe.db.set_single_value("Kanzleibote Settings", "connector_url", self.fake.url)
 		delivery.sweep()
+		self.assertEqual(self.package(doc.name).state, "Ready", "the sweep waits before it tries again")
+		self.age(row.name, minutes=30)
+		delivery.sweep()
 		self.assertEqual(self.package(doc.name).state, "Waiting")
 
 	def test_plain_documents_of_the_new_store_version_go_by_their_kind(self):
@@ -197,3 +211,121 @@ class SubmitTest(DeliveryTestCase):
 		(job,) = [job for job in self.enqueued if job.get("job_id") == f"kanzleibote-delivery-{doc.name}"]
 		self.assertEqual((job["name"], job["enqueue_after_commit"]), (doc.name, True))
 		self.assertIs(building.schema_required(), False)
+
+
+class RetryTest(DeliveryTestCase):
+	def test_a_file_never_placed_goes_in_again_with_the_same_key_by_the_sweep(self):
+		doc = self.submitted("2026-10-12")
+		delivery.deliver(doc.name)
+		first = self.package(doc.name)
+		self.fake.settle(first.connector_item_id, "not_placed")
+		delivery.check(doc.name)
+		self.assertEqual(self.package(doc.name).state, "Not Placed")
+		delivery.sweep()
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.idempotency_key), ("Waiting", first.idempotency_key))
+		self.assertNotEqual(row.connector_item_id, first.connector_item_id)
+		self.assertIn(first.connector_item_id, row.history)
+		self.assertEqual(len(self.fake.items), 2)
+
+	def test_a_refused_file_goes_in_again_with_a_new_key_only_when_a_person_asks(self):
+		doc = self.submitted("2026-10-13")
+		delivery.deliver(doc.name)
+		first = self.package(doc.name)
+		self.fake.settle(
+			first.connector_item_id, "failed", reason="refused", code="DCO01301", removed_from_folder=True
+		)
+		delivery.check(doc.name)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.code), ("Failed", "DCO01301"))
+		self.assertIn("taken out of the watched folder", row.reason)
+		delivery.sweep()
+		self.assertEqual(self.package(doc.name).connector_item_id, first.connector_item_id)
+		delivery.deliver(doc.name, retry_refused=True)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.attempt), ("Waiting", 1))
+		self.assertNotEqual(row.idempotency_key, first.idempotency_key)
+		self.assertNotEqual(row.connector_item_id, first.connector_item_id)
+		self.assertIn(first.connector_item_id, row.history)
+		self.assertIn("DCO01301", row.history)
+
+	def test_a_temporary_refusal_stays_ready_and_is_tried_again_after_a_pause(self):
+		doc = self.submitted("2026-10-14")
+		self.fake.refuse_next = (503, "folder_not_usable", "the folder is on another device")
+		delivery.deliver(doc.name)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.code, row.retry_count), ("Ready", "folder_not_usable", 1))
+		delivery.sweep()
+		self.assertEqual(self.package(doc.name).retry_count, 1)
+		self.age(row.name, minutes=30)
+		delivery.sweep()
+		self.assertEqual(self.package(doc.name).state, "Waiting")
+
+	def test_temporary_refusals_stop_after_two_days_and_say_so(self):
+		doc = self.submitted("2026-10-15")
+		self.fake.refuse_next = (503, "internal_error", "write failed")
+		delivery.deliver(doc.name)
+		row = self.package(doc.name)
+		self.age(row.name, days=3)
+		self.fake.refuse_next = (503, "internal_error", "write failed")
+		delivery.sweep()
+		row = self.package(doc.name)
+		self.assertEqual(row.state, "Refused")
+		self.assertIn("two days", row.reason)
+
+	def test_no_result_after_seven_days_stops_the_checks_and_says_so(self):
+		doc = self.submitted("2026-10-16")
+		delivery.deliver(doc.name)
+		row = self.package(doc.name)
+		self.fake.settle(row.connector_item_id, "gone")
+		delivery.check(doc.name)
+		self.assertEqual(self.package(doc.name).state, "Gone")
+		self.age(row.name, days=8)
+		delivery.check(doc.name)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.code), ("Gone", delivery.NO_RESULT))
+		self.assertIn("seven days", row.reason)
+		requests = len(self.fake.requests)
+		delivery.sweep()
+		self.assertEqual(len(self.fake.requests), requests)
+
+	def test_a_redirecting_address_gets_nothing(self):
+		doc = self.submitted("2026-10-17")
+		self.fake.redirect_to = "http://127.0.0.1:9"
+		delivery.deliver(doc.name)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.code), ("Ready", delivery.UNREACHABLE))
+		self.assertIn("redirect", row.reason)
+
+
+class SettingsTest(DeliveryTestCase):
+	def test_a_new_address_clears_the_token(self):
+		settings = frappe.get_doc("Kanzleibote Settings")
+		settings.connector_url = "https://connector.example.com"
+		settings.save(ignore_permissions=True)
+		self.assertFalse(
+			frappe.get_doc("Kanzleibote Settings").get_password("connector_token", raise_exception=False)
+		)
+		settings = frappe.get_doc("Kanzleibote Settings")
+		settings.update({"connector_url": self.fake.url, "connector_token": self.token})
+		settings.save(ignore_permissions=True)
+		self.assertEqual(frappe.get_doc("Kanzleibote Settings").get_password("connector_token"), self.token)
+
+	def test_a_build_passes_with_a_warning_when_the_connector_cannot_be_reached(self):
+		frappe.db.set_single_value("Kanzleibote Settings", "connector_url", "http://127.0.0.1:9")
+		purchase = site_data.purchase_invoice("2026-11-12", [site_data._tax("1576", rate=19)])
+		site_data.attach(purchase, "rechnung.pdf")
+		doc = self.build(self.handover("2026-11-01", "2026-11-30"))
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		self.assertIn("connector", [row["code"] for row in self.findings(doc) if row["level"] == "warning"])
+
+	def test_a_build_is_refused_only_for_the_kinds_whose_folder_is_unusable(self):
+		self.fake.unusable = {COMPANY_KEY: {"package": "another device"}}
+		purchase = site_data.purchase_invoice("2026-12-12", [site_data._tax("1576", rate=19)])
+		site_data.attach(purchase, "rechnung.pdf")
+		doc = self.build(self.handover("2026-12-01", "2026-12-14"))
+		self.assertEqual(doc.build_status, "Refused")
+		self.assertIn("folder of kind 'package'", self.findings(doc)[0]["text"])
+		self.fake.unusable = {COMPANY_KEY: {"invoice-in": "another device"}}
+		doc = self.build(doc)
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))

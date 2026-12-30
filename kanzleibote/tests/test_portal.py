@@ -229,6 +229,29 @@ class PortalTest(HandoverTestCase):
 		with site_data.as_user("Guest"), self.assertRaises(frappe.Redirect):
 			index.get_context(frappe._dict())
 
+	def test_the_role_of_the_tax_office_follows_the_enabled_rows(self):
+		self.assertIn(portal.ROLE, frappe.get_roles(OFFICE_A))
+		self.assertEqual(frappe.db.get_value("User", OFFICE_A, "user_type"), "Website User")
+		self.assertEqual(frappe.db.get_value("Role", portal.ROLE, "desk_access"), 0)
+		second = access(OFFICE_A, site_data.SECOND_COMPANY)
+		self.row.reload()
+		self.row.enabled = 0
+		self.row.save(ignore_permissions=True)
+		self.assertIn(portal.ROLE, frappe.get_roles(OFFICE_A))
+		frappe.delete_doc("Tax Adviser Access", second.name, ignore_permissions=True)
+		self.assertNotIn(portal.ROLE, frappe.get_roles(OFFICE_A))
+		self.assertEqual(self.page(OFFICE_A).companies, [])
+		self.row.reload()
+		self.row.enabled = 1
+		self.row.save(ignore_permissions=True)
+		self.assertIn(portal.ROLE, frappe.get_roles(OFFICE_A))
+
+	def test_a_website_user_without_the_role_sees_nothing(self):
+		frappe.get_doc("User", OFFICE_A).remove_roles(portal.ROLE)
+		self.assertEqual(self.page(OFFICE_A).companies, [])
+		with site_data.as_user(OFFICE_A), self.assertRaises(frappe.PermissionError):
+			portal.download(self.own.name, self.own.files[0].name)
+
 	def test_submit_queues_the_mail_after_its_commit(self):
 		self.enqueued.clear()
 		purchase = site_data.purchase_invoice("2026-12-04", [site_data._tax("1576", rate=19)])

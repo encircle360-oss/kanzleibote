@@ -327,8 +327,10 @@ def build(name: str, company: str) -> None:
 		built = reading.assemble(
 			data, result.notes, result.files, state, now_datetime(), require_schema=schema_required()
 		)
-		if problems := delivery.guard_for_build(settings_doc, built):
+		problems, warnings = delivery.guard_for_build(settings_doc, built)
+		if problems:
 			raise HandoverRefused(problems)
+		built.findings.extend(findings.table(warnings=warnings))
 	except HandoverRefused as refused:
 		refuse(doc, findings.table(refused.problems))
 		return

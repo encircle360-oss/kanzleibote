@@ -13,7 +13,7 @@
    "fieldname": "connector_url",
    "fieldtype": "Data",
    "label": "Connector Address",
-   "description": "The address of the Kanzleibote Connector, such as http://127.0.0.1:8090; one connector serves every company of the site."
+   "description": "The address of the Kanzleibote Connector, such as http://127.0.0.1:8090; one connector serves every company of the site. Plain http belongs on the same machine or a private network only. A new address clears the token, so that it never goes to an address it was not given for."
   },
   {
    "fieldname": "connector_token",
@@ -30,12 +30,6 @@
  "name": "Kanzleibote Settings",
  "owner": "Administrator",
  "permissions": [
-  {
-   "permlevel": 0,
-   "role": "Kanzleibote Manager",
-   "read": 1,
-   "write": 1
-  },
   {
    "permlevel": 0,
    "role": "System Manager",

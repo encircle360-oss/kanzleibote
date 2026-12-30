@@ -24,8 +24,9 @@ ROW_FIELDS = ["name", "company", "may_set_batch_lock", "may_set_notification", "
 # The purposes of the hand-overs the tax office sees.
 SHOWN = ("Regular", "Correction")
 REFUSED_METHOD = "Download refused"
-# The role a website user of the tax office is to carry; empty while there is none.
-ROLE = ""
+# The role a website user of the tax office carries while an access row of theirs is enabled; it opens no desk, and
+# two-factor sign-in is enforced on it.
+ROLE = "Kanzleibote Portal User"
 
 
 def refuse() -> None:
@@ -35,15 +36,13 @@ def refuse() -> None:
 def is_website_user(user: str) -> bool:
 	if user == "Guest" or frappe.db.get_value("User", user, ["user_type", "enabled"]) != (WEBSITE_USER, 1):
 		return False
-	return not ROLE or ROLE in frappe.get_roles(user)
+	return ROLE in frappe.get_roles(user)
 
 
 def sync_role(user: str) -> None:
-	"""The role of the tax office for a user with an access row, taken away with the last row."""
-	if not ROLE:
-		return
+	"""The role of the tax office for a user with an enabled access row, taken away with the last one."""
 	person = frappe.get_doc("User", user)
-	has_rows = frappe.db.exists(ACCESS, {"user": user})
+	has_rows = frappe.db.exists(ACCESS, {"user": user, "enabled": 1})
 	if has_rows and ROLE not in frappe.get_roles(user):
 		person.add_roles(ROLE)
 	elif not has_rows:

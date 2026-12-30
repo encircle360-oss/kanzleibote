@@ -1,7 +1,9 @@
 """A fake Kanzleibote Connector for the tests, built from its interface 1 (connector/openapi.yaml): `GET /v1`,
 `POST /v1/companies/{company}/items/{kind}` with the idempotency key, and `GET /v1/companies/{company}/items/{id}`,
 with the bearer token, the refusals and their codes as the description names them. It listens on loopback in a thread
-of the test and keeps its items in memory; a test sets the state of an item as the connector would derive it.
+of the test and keeps its items in memory; a test sets the state of an item as the connector would derive it, marks
+a folder of a company as unusable, or lets every answer redirect to another address, which the real connector never
+does.
 
 	with FakeConnector(token, companies={"1001-1": {"package": "folder", "invoice-in": "mail"}}) as fake:
 		Connector(fake.url, token).describe()
@@ -48,6 +50,8 @@ class FakeConnector:
 		self.keys: dict[tuple[str, str], tuple[str, str]] = {}
 		self.requests: list[dict] = []
 		self.refuse_next: tuple[int, str, str] | None = None
+		self.redirect_to: str = ""
+		self.unusable: dict[str, dict[str, str]] = {}
 		self.lock = threading.Lock()
 		fake = self
 
@@ -70,6 +74,12 @@ class FakeConnector:
 				fake.requests.append(
 					{"method": self.command, "path": self.path, "headers": dict(self.headers)}
 				)
+				if fake.redirect_to:
+					self.send_response(302)
+					self.send_header("Location", fake.redirect_to + self.path)
+					self.send_header("Content-Length", "0")
+					self.end_headers()
+					return False
 				if self.headers.get("Authorization") != f"Bearer {fake.token}":
 					self.refuse(401, "unauthorized", "the bearer token is missing or wrong")
 					return False
@@ -81,6 +91,10 @@ class FakeConnector:
 				parts = urlsplit(self.path).path.strip("/").split("/")
 				if parts == ["v1"]:
 					return self.answer(200, fake.description())
+				if len(parts) == 3 and parts[:2] == ["v1", "companies"]:
+					if parts[2] not in fake.companies:
+						return self.refuse(404, "unknown_company", "no such company")
+					return self.answer(200, fake.company(parts[2]))
 				if len(parts) == 5 and parts[:2] == ["v1", "companies"] and parts[3] == "items":
 					item = fake.items.get(parts[4])
 					if item is None or item["company"] != parts[2]:
@@ -124,6 +138,9 @@ class FakeConnector:
 				sha256 = hashlib.sha256(body).hexdigest()
 				request = (kind, filename, sha256)
 				known = fake.keys.get((company, key))
+				if known and fake.items[known[0]]["state"] == "not_placed":
+					# A key whose item was never placed is free again: the same call makes a new item.
+					known = None
 				if known:
 					if known[1] != json.dumps(request):
 						return self.refuse(409, "idempotency_conflict", "the key came with another request")
@@ -165,14 +182,25 @@ class FakeConnector:
 			"companies": [
 				{
 					"company": company,
-					"folders_usable": True,
+					"folders_usable": not self.unusable.get(company),
 					"kinds": [{"kind": kind, "mode": mode} for kind, mode in sorted(modes.items())],
 				}
 				for company, modes in sorted(self.companies.items())
 			],
 		}
 
-	def settle(self, item_id: str, state: str, reason: str = "", code: str = "") -> None:
+	def company(self, company: str) -> dict:
+		modes = self.companies[company]
+		return {
+			"company": company,
+			"allowed": True,
+			"site": "main",
+			"kinds": [{"kind": kind, "mode": mode, "folder": kind} for kind, mode in sorted(modes.items())],
+			"unusable_folders": self.unusable.get(company, {}),
+			"unknown_folders": [],
+		}
+
+	def settle(self, item_id: str, state: str, reason: str = "", code: str = "", **extra) -> None:
 		"""The state the connector derives for the item, as a test wants it."""
 		item = self.items[item_id]
 		item["state"] = state
@@ -182,6 +210,7 @@ class FakeConnector:
 				file["reason"] = reason
 			if code:
 				file["code"] = code
+			file.update(extra)
 
 	def __enter__(self) -> FakeConnector:
 		self.thread.start()
