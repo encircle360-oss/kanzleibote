@@ -177,7 +177,7 @@ package=$(place_file smoke-package "$work/package-y.zip" package package-y.zip |
 rm "$docs/belege/1001-1/ohne Belegtyp/package-y.zip"
 printf '%s INF mandant=1001-1 category= documentName=ohne Belegtyp file=package-y.zip state=JobDeletedOrMoved\r\n' \
   "$(stamp 10)" >> "$final"
-[[ $(state_of "$package") == gone ]] || fail "the package counts before its protocol entries: $(state_of "$package")"
+[[ $(state_of "$package") == waiting ]] || fail "the package counts before its protocol entries: $(state_of "$package")"
 printf '%s INF mandant=1001-1 category= documentName=ohne Belegtyp file=package-y.zip state=JobProtocolEntriesSuccess\r\n' \
   "$(stamp 12)" >> "$final"
 [[ $(state_of "$package") == uploaded ]] || fail "the accepted package is not uploaded: $(state_of "$package")"
