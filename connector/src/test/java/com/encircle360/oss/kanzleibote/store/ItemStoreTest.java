@@ -499,6 +499,27 @@ class ItemStoreTest {
   }
 
   @Test
+  void listsTheNewestItemsOfACompanyFromItsIndex() throws IOException {
+    Placed first = place("k1", "a.pdf", Samples.PDF);
+    clock.advance(java.time.Duration.ofSeconds(5));
+    Placed second = place("k2", "b.pdf", Samples.PDF);
+    place("k3", b, "c.pdf", Samples.PDF);
+
+    assertThat(store.list(CLIENT_A, 10))
+        .extracting(item -> item.path("id"))
+        .containsExactly(second.item().path("id"), first.item().path("id"));
+    assertThat(store.list(CLIENT_A, 1)).hasSize(1);
+    assertThat(store.list("4242-42", 10)).isEmpty();
+    Path index = records.resolve("companies").resolve(CLIENT_A);
+    index.toFile().setReadable(false);
+    try {
+      assertThatThrownBy(() -> store.list(CLIENT_A, 10)).isInstanceOf(UncheckedIOException.class);
+    } finally {
+      index.toFile().setReadable(true);
+    }
+  }
+
+  @Test
   void aDamagedKeyOrAKeyThatLeadsNowhereIsFree() throws IOException {
     Placed first = place("k1", "a.pdf", Samples.PDF);
     Path keyFile =
