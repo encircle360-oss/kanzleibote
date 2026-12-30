@@ -1,8 +1,6 @@
 package com.encircle360.oss.kanzleibote.watcher;
 
-import com.encircle360.oss.kanzleibote.company.Companies;
-import com.encircle360.oss.kanzleibote.company.Company;
-import com.encircle360.oss.kanzleibote.config.KanzleiboteProperties;
+import com.encircle360.oss.kanzleibote.folder.Site;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
@@ -20,49 +19,50 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The health component {@code watcher}: whether the program runs, whether a sign-in is stored and
- * an estimate of when it ends, the desktop's setup state, the allowed companies that have a folder
- * with their kinds and folder names, and the allowed companies without a folder. Up while the
- * program runs; liveness and readiness do not depend on it.
+ * The health component {@code watcher}, with folder mode only: per folder site whether its upload
+ * program runs (when the connector shares the desktop's PID namespace), whether a sign-in is stored
+ * and an estimate of when it ends, and the desktop's setup state. Down while a site's program does
+ * not run; a site without a process check shows only its status files. Liveness and readiness do
+ * not depend on it.
  */
 @Component("watcher")
+@ConditionalOnProperty(
+    name = "kanzleibote.modes.folder.enabled",
+    havingValue = "true",
+    matchIfMissing = true)
 public class WatcherHealthIndicator implements HealthIndicator {
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
-  private final KanzleiboteProperties.Watcher watcher;
-  private final Companies companies;
+  private final List<Site> sites;
 
-  public WatcherHealthIndicator(KanzleiboteProperties properties, Companies companies) {
-    this.watcher = properties.watcher();
-    this.companies = companies;
+  public WatcherHealthIndicator(List<Site> sites) {
+    this.sites = sites;
   }
 
   @Override
   public Health health() {
-    List<Long> pids = ProcessScan.pids(watcher.proc(), watcher.processName());
-    Health.Builder health = pids.isEmpty() ? Health.down() : Health.up();
-    health.withDetail("running", !pids.isEmpty());
-    health.withDetail("pids", pids);
-    health.withDetail("session", session());
-    health.withDetail("setup", setup());
-    Map<String, Map<String, String>> allowed = new TreeMap<>();
-    for (Company company : companies.discover().companies().values()) {
-      if (companies.allowedKeys().contains(company.key())) {
-        Map<String, String> kinds = new LinkedHashMap<>();
-        company
-            .kinds()
-            .forEach((kind, folder) -> kinds.put(kind.key(), folder.getFileName().toString()));
-        allowed.put(company.key(), kinds);
+    boolean up = true;
+    Map<String, Object> details = new TreeMap<>();
+    for (Site site : sites) {
+      Map<String, Object> detail = new LinkedHashMap<>();
+      if (site.proc() != null) {
+        List<Long> pids = ProcessScan.pids(site.proc(), site.processName());
+        up &= !pids.isEmpty();
+        detail.put("running", !pids.isEmpty());
+        detail.put("pids", pids);
+      } else {
+        detail.put("running", null);
       }
+      detail.put("session", session(site));
+      detail.put("setup", setup(site));
+      details.put(site.name(), detail);
     }
-    health.withDetail("companies", allowed);
-    health.withDetail("missingCompanies", companies.missing());
-    return health.build();
+    return (up ? Health.up() : Health.down()).withDetail("sites", details).build();
   }
 
-  private Map<String, Object> session() {
-    JsonNode status = read("session.json");
+  private static Map<String, Object> session(Site site) {
+    JsonNode status = read(site, "session.json");
     Map<String, Object> session = new LinkedHashMap<>();
     if (status == null) {
       session.put("signedIn", null);
@@ -79,7 +79,7 @@ public class WatcherHealthIndicator implements HealthIndicator {
         written == null
             ? null
             : Instant.parse(written)
-                .plus(Duration.ofDays(watcher.sessionDays()))
+                .plus(Duration.ofDays(site.sessionDays()))
                 .truncatedTo(ChronoUnit.SECONDS)
                 .toString());
     session.put("statusUpdatedAt", status.path("updatedAt").asString(null));
@@ -90,8 +90,8 @@ public class WatcherHealthIndicator implements HealthIndicator {
     return session;
   }
 
-  private Map<String, Object> setup() {
-    JsonNode status = read("setup.json");
+  private static Map<String, Object> setup(Site site) {
+    JsonNode status = read(site, "setup.json");
     Map<String, Object> setup = new LinkedHashMap<>();
     setup.put("state", status == null ? "unknown" : status.path("state").asString("unknown"));
     if (status != null) {
@@ -100,11 +100,11 @@ public class WatcherHealthIndicator implements HealthIndicator {
     return setup;
   }
 
-  private JsonNode read(String name) {
-    if (watcher.status() == null) {
+  private static JsonNode read(Site site, String name) {
+    if (site.status() == null) {
       return null;
     }
-    Path file = watcher.status().resolve(name);
+    Path file = site.status().resolve(name);
     try {
       return Files.isRegularFile(file) ? JSON.readTree(Files.readString(file)) : null;
     } catch (IOException | RuntimeException e) {

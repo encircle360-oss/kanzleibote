@@ -2,8 +2,11 @@ package com.encircle360.oss.kanzleibote.store;
 
 import com.encircle360.oss.kanzleibote.check.Document;
 import com.encircle360.oss.kanzleibote.check.Refusal;
-import com.encircle360.oss.kanzleibote.company.Company;
 import com.encircle360.oss.kanzleibote.company.Kind;
+import com.encircle360.oss.kanzleibote.delivery.Mode;
+import com.encircle360.oss.kanzleibote.delivery.Route;
+import com.encircle360.oss.kanzleibote.folder.Site;
+import com.encircle360.oss.kanzleibote.mail.MailOutcome;
 import com.encircle360.oss.kanzleibote.result.Outcome;
 import com.encircle360.oss.kanzleibote.result.ResultEntry;
 import com.encircle360.oss.kanzleibote.result.ResultLog;
@@ -20,12 +23,15 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -38,25 +44,28 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Item records and the atomic placement of files into watched folders. Layout below the documents
- * root, one file system shared with the upload program:
+ * Item records, the atomic placement of files into watched folders and the outbox of mail mode.
+ * Records live below the root; each folder site has its own staging folder below its own root, on
+ * the file system of its watched folders:
  *
  * <pre>
- * root/belege/&lt;adviser&gt;-&lt;client&gt;/...  company folders with document-type subfolders, watched by the program
- * root/.kanzleibote/staging/       files being written, never watched
- * root/.kanzleibote/items/         one JSON record per item
+ * root/.kanzleibote/items/         one JSON record per item, of either mode
  * root/.kanzleibote/keys/          digest of company and idempotency key -> item id
+ * root/.kanzleibote/outbox/        the documents of mails not yet accepted or given up, owner only
+ * site/.kanzleibote/staging/       files being written, never watched
  * </pre>
  *
- * <p>A file is written and synced in the staging folder, then hard-linked into the watched folder:
- * the program never sees a partly written file, and an existing file of the same name is never
- * replaced. Which company and kind a call may use is decided before, by {@code Companies}.
+ * <p>Folder mode: a file is written and synced in the staging folder, then hard-linked into the
+ * watched folder: the program never sees a partly written file, and an existing file of the same
+ * name is never replaced. Its state comes from the site's result log, for the item's company and
+ * the file's name, from the second of the placement on. A result once read is kept, so that it
+ * survives the rotation of the log; only a newer refusal or success replaces it. Without a result
+ * the file is {@code waiting} while it is in its folder and {@code gone} after.
  *
- * <p>The state of a file comes from the program's result log, for the item's company and the file's
- * name, from the second of the placement on. A result once read is kept, so that it survives the
- * rotation of the log; only a newer refusal or success replaces it. Without a result the file is
- * {@code waiting} while it is in its folder and {@code gone} after. Content found elsewhere, such
- * as in the archive, decides nothing: the same document may belong to another company.
+ * <p>Mail mode: the item and a copy of each document are stored before the call returns; the outbox
+ * sends one mail per document. An attempt is marked before the mail goes out, so that a restart
+ * during an attempt never sends the mail a second time. Which company, kind and mode a call uses is
+ * decided before, by {@code Routing}.
  */
 public class ItemStore {
 
@@ -67,34 +76,92 @@ public class ItemStore {
   private static final int SHARED_DIRECTORY = 02770;
   private static final Set<PosixFilePermission> SHARED_FILE =
       PosixFilePermissions.fromString("rw-rw----");
+  private static final Set<PosixFilePermission> PRIVATE_FILE =
+      PosixFilePermissions.fromString("rw-------");
+  private static final Set<PosixFilePermission> PRIVATE_DIRECTORY =
+      PosixFilePermissions.fromString("rwx------");
+  private static final ResultLog NO_LOG = new ResultLog(null, java.time.ZoneOffset.UTC);
+  private static final String MODE = "mode";
+  private static final String ATTEMPT_STARTED = "attempt_started_at";
+  private static final String NEXT_ATTEMPT = "next_attempt_at";
 
-  private final Path root;
-  private final ResultLog results;
+  private final Map<String, Site> sites;
   private final Clock clock;
   private final Path meta;
-  private final Path staging;
   private final Path items;
   private final Path keys;
+  private final Path outbox;
   private final ReentrantLock lock = new ReentrantLock();
 
-  public ItemStore(Path root, ResultLog results, Clock clock) {
-    this.root = root.toAbsolutePath().normalize();
-    this.results = results;
+  /**
+   * @param root the folder below which the records live
+   * @param sites the folder sites by name; empty when folder mode is off
+   * @param clock the clock of placements and attempts
+   */
+  public ItemStore(Path root, List<Site> sites, Clock clock) {
+    this.sites = new HashMap<>();
+    sites.forEach(site -> this.sites.put(site.name(), site));
     this.clock = clock;
-    this.meta = this.root.resolve(".kanzleibote");
-    this.staging = meta.resolve("staging");
+    this.meta = root.toAbsolutePath().normalize().resolve(".kanzleibote");
     this.items = meta.resolve("items");
     this.keys = meta.resolve("keys");
+    this.outbox = meta.resolve("outbox");
     try {
-      for (Path directory : List.of(meta, staging, items, keys)) {
-        if (!Files.isDirectory(directory)) {
-          Files.createDirectories(directory);
-          shareDirectory(directory);
-        }
+      for (Path directory : List.of(meta, items, keys)) {
+        createShared(directory);
+      }
+      if (!Files.isDirectory(outbox)) {
+        Files.createDirectories(outbox);
+        Files.setPosixFilePermissions(outbox, PRIVATE_DIRECTORY);
       }
     } catch (IOException e) {
       throw new UncheckedIOException("cannot create " + meta, e);
     }
+  }
+
+  private static void createShared(Path directory) throws IOException {
+    if (!Files.isDirectory(directory)) {
+      Files.createDirectories(directory);
+      shareDirectory(directory);
+    }
+  }
+
+  private Path keyFile(String company, String idempotencyKey) {
+    return keys.resolve(
+        Digests.sha256Hex((company + "\0" + idempotencyKey).getBytes(StandardCharsets.UTF_8)));
+  }
+
+  /** The item the company created before with the key, when it was for the same request. */
+  private Optional<Placed> existing(Path keyFile, String requestDigest) throws IOException {
+    if (!Files.exists(keyFile)) {
+      return Optional.empty();
+    }
+    ObjectNode item = load(Files.readString(keyFile).strip());
+    if (!requestDigest.equals(item.path("request_digest").asString())) {
+      throw new Refusal(
+          409, "idempotency_conflict", "idempotency key was used for a different request");
+    }
+    return Optional.of(new Placed(refresh(item, new HashMap<>()), false));
+  }
+
+  private ObjectNode newItem(
+      String company, Kind kind, Mode mode, List<Document> documents, String requestDigest) {
+    ObjectNode item = JSON.createObjectNode();
+    item.put("id", UUID.randomUUID().toString().replace("-", ""));
+    item.put("company", company);
+    item.put("kind", kind.key());
+    item.put(MODE, mode.json());
+    item.put("created_at", clock.instant().truncatedTo(ChronoUnit.MILLIS).toString());
+    item.put("request_digest", requestDigest);
+    ArrayNode files = item.putArray("files");
+    for (Document document : documents) {
+      files
+          .addObject()
+          .put("name", document.name())
+          .put("size", document.data().length)
+          .put("sha256", Digests.sha256Hex(document.data()));
+    }
+    return item;
   }
 
   /**
@@ -102,52 +169,30 @@ public class ItemStore {
    * the company used the key before for the same request.
    */
   public Placed place(
-      String idempotencyKey,
-      Company company,
-      Kind kind,
-      List<Document> documents,
-      String requestDigest) {
-    Path keyFile =
-        keys.resolve(
-            Digests.sha256Hex(
-                (company.key() + "\0" + idempotencyKey).getBytes(StandardCharsets.UTF_8)));
+      String idempotencyKey, Route.Folder route, List<Document> documents, String requestDigest) {
+    Path keyFile = keyFile(route.company(), idempotencyKey);
+    Kind kind = route.kind();
+    Site site = route.target().site();
     lock.lock();
     try {
-      if (Files.exists(keyFile)) {
-        ObjectNode item = load(Files.readString(keyFile).strip());
-        if (!requestDigest.equals(item.path("request_digest").asString())) {
-          throw new Refusal(
-              409, "idempotency_conflict", "idempotency key was used for a different request");
-        }
-        return new Placed(refresh(item, results.read()), false);
+      Optional<Placed> before = existing(keyFile, requestDigest);
+      if (before.isPresent()) {
+        return before.get();
       }
-      Path folder = company.kinds().get(kind);
+      Path folder = route.folder();
       for (Document document : documents) {
         if (Files.exists(folder.resolve(document.name()))) {
           throw new Refusal(
               409, "name_in_use", document.name() + " is still waiting in " + kind.key());
         }
       }
-      String id = UUID.randomUUID().toString().replace("-", "");
-      ObjectNode item = JSON.createObjectNode();
-      item.put("id", id);
-      item.put("company", company.key());
-      item.put("kind", kind.key());
-      item.put("folder", root.relativize(folder).toString());
-      item.put("created_at", clock.instant().truncatedTo(ChronoUnit.MILLIS).toString());
-      item.put("request_digest", requestDigest);
-      ArrayNode files = item.putArray("files");
-      for (Document document : documents) {
-        files
-            .addObject()
-            .put("name", document.name())
-            .put("size", document.data().length)
-            .put("sha256", Digests.sha256Hex(document.data()));
-      }
-      write(id, folder, documents, item);
+      ObjectNode item = newItem(route.company(), kind, Mode.FOLDER, documents, requestDigest);
+      item.put("site", site.name());
+      item.put("folder", site.root().relativize(folder).toString());
+      write(item.path("id").asString(), site, folder, documents, item);
       setAll(item, FileState.WAITING);
       save(item);
-      Files.writeString(keyFile, id);
+      Files.writeString(keyFile, item.path("id").asString());
       shareFile(keyFile);
       return new Placed(item, true);
     } catch (IOException e) {
@@ -157,9 +202,11 @@ public class ItemStore {
     }
   }
 
-  private void write(String id, Path folder, List<Document> documents, ObjectNode item)
+  private void write(String id, Site site, Path folder, List<Document> documents, ObjectNode item)
       throws IOException {
-    Path stage = staging.resolve(id);
+    createShared(site.staging().getParent());
+    createShared(site.staging());
+    Path stage = site.staging().resolve(id);
     Files.createDirectory(stage);
     shareDirectory(stage);
     List<Path> placed = new ArrayList<>();
@@ -208,7 +255,7 @@ public class ItemStore {
     try {
       ObjectNode item = load(id);
       return company.equals(item.path("company").asString())
-          ? Optional.of(refresh(item, results.read()))
+          ? Optional.of(refresh(item, new HashMap<>()))
           : Optional.empty();
     } finally {
       lock.unlock();
@@ -228,7 +275,7 @@ public class ItemStore {
               .filter(item -> company.equals(item.path("company").asString()))
               .limit(limit)
               .toList();
-      Results read = results.read();
+      Map<String, Results> read = new HashMap<>();
       List<ObjectNode> result = new ArrayList<>();
       for (ObjectNode item : recent) {
         result.add(refresh(item, read));
@@ -241,27 +288,38 @@ public class ItemStore {
     }
   }
 
-  /** Derives each file's state from the result log and the watched folder. */
-  ObjectNode refresh(ObjectNode item, Results read) {
-    if (FileState.NOT_PLACED.json().equals(item.path(STATE).asString())) {
+  /**
+   * Derives each file's state of a folder item from its site's result log and its watched folder;
+   * the logs read are kept in {@code read} for the other items of the same call. A mailed item is
+   * returned as the outbox left it.
+   */
+  ObjectNode refresh(ObjectNode item, Map<String, Results> read) {
+    if (Mode.MAIL.json().equals(item.path(MODE).asString())
+        || FileState.NOT_PLACED.json().equals(item.path(STATE).asString())) {
       return item;
     }
+    Site site = sites.get(item.path("site").asString());
+    Results results =
+        read.computeIfAbsent(
+            item.path("site").asString(), name -> (site == null ? NO_LOG : site.log()).read());
     Instant since =
         Instant.parse(item.path("created_at").asString()).truncatedTo(ChronoUnit.SECONDS);
     String client = item.path("company").asString();
-    Path folder = root.resolve(item.path("folder").asString());
+    Path folder = site == null ? null : site.root().resolve(item.path("folder").asString());
     boolean changed = false;
     List<FileState> states = new ArrayList<>();
     for (JsonNode node : item.withArray("files")) {
       ObjectNode file = (ObjectNode) node;
       String name = file.path("name").asString();
       Optional<ResultEntry> entry =
-          read.latest(client, name, since).filter(e -> replacesStoredResult(file, e));
+          results.latest(client, name, since).filter(e -> replacesStoredResult(file, e));
       entry.ifPresent(e -> record(file, e));
       FileState state =
           file.has(RESULT_AT)
               ? FileState.ofJson(file.path(STATE).asString())
-              : matches(folder.resolve(name), file) ? FileState.WAITING : FileState.GONE;
+              : folder != null && matches(folder.resolve(name), file)
+                  ? FileState.WAITING
+                  : FileState.GONE;
       if (entry.isPresent() || !state.json().equals(file.path(STATE).asString())) {
         file.put(STATE, state.json());
         file.put("observed_at", now());
@@ -296,6 +354,197 @@ public class ItemStore {
     }
     if (entry.code() != null) {
       file.put("code", entry.code());
+    }
+  }
+
+  /**
+   * Stores the item and a copy of each document for the outbox, one mail per document; returns the
+   * existing item when the company used the key before for the same request, so that a repeated
+   * call never sends a second mail.
+   */
+  public Placed queueMail(
+      String idempotencyKey, Route.Mail route, List<Document> documents, String requestDigest) {
+    Path keyFile = keyFile(route.company(), idempotencyKey);
+    lock.lock();
+    try {
+      Optional<Placed> before = existing(keyFile, requestDigest);
+      if (before.isPresent()) {
+        return before.get();
+      }
+      ObjectNode item = newItem(route.company(), route.kind(), Mode.MAIL, documents, requestDigest);
+      String id = item.path("id").asString();
+      Path copies = outbox.resolve(id);
+      Files.createDirectory(copies);
+      Files.setPosixFilePermissions(copies, PRIVATE_DIRECTORY);
+      for (Document document : documents) {
+        Path copy = copies.resolve(document.name());
+        Files.write(copy, document.data(), StandardOpenOption.CREATE_NEW);
+        Files.setPosixFilePermissions(copy, PRIVATE_FILE);
+      }
+      String now = clock.instant().toString();
+      for (JsonNode file : item.withArray("files")) {
+        ((ObjectNode) file).put("attempts", 0).put(NEXT_ATTEMPT, now);
+      }
+      setAll(item, FileState.SENDING);
+      save(item);
+      Files.writeString(keyFile, id);
+      shareFile(keyFile);
+      return new Placed(item, true);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /** The files of mailed items that wait for an attempt and whose time has come. */
+  public List<MailTask> dueMail() {
+    Instant now = clock.instant();
+    List<MailTask> due = new ArrayList<>();
+    lock.lock();
+    try {
+      for (ObjectNode item : mailItems()) {
+        String id = item.path("id").asString();
+        for (JsonNode file : item.withArray("files")) {
+          boolean sending = FileState.SENDING.json().equals(file.path(STATE).asString());
+          if (sending
+              && !file.has(ATTEMPT_STARTED)
+              && !Instant.parse(file.path(NEXT_ATTEMPT).asString()).isAfter(now)) {
+            String name = file.path("name").asString();
+            due.add(
+                new MailTask(
+                    id,
+                    item.path("company").asString(),
+                    item.path("kind").asString(),
+                    name,
+                    file.path("attempts").asInt(),
+                    outbox.resolve(id).resolve(name)));
+          }
+        }
+      }
+      return due;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /** Marks the attempt as begun before the mail goes out. */
+  public void startAttempt(MailTask task) {
+    updateMailFile(task, file -> file.put(ATTEMPT_STARTED, clock.instant().toString()));
+  }
+
+  /**
+   * Records what the server said. An accepted mail is done; a 5xx refusal is final; a 4xx refusal
+   * or no reply is tried again after the backoff, doubled after each attempt, until the attempts
+   * are used up.
+   */
+  public void finishAttempt(MailTask task, MailOutcome outcome, int maxAttempts, Duration backoff) {
+    Instant now = clock.instant();
+    int attempts = task.attempts() + 1;
+    updateMailFile(
+        task,
+        file -> {
+          file.remove(List.of(ATTEMPT_STARTED, NEXT_ATTEMPT, "reply_code", "reply", "reason"));
+          file.put("attempts", attempts);
+          FileState state;
+          switch (outcome) {
+            case MailOutcome.Accepted accepted -> {
+              state = FileState.ACCEPTED;
+              file.put("accepted_at", now.truncatedTo(ChronoUnit.SECONDS).toString());
+            }
+            case MailOutcome.Refused refused -> {
+              file.put("reply_code", refused.code());
+              file.put("reply", refused.text());
+              state =
+                  refused.transientFailure() && attempts < maxAttempts
+                      ? FileState.SENDING
+                      : FileState.FAILED;
+            }
+            case MailOutcome.NotReached notReached -> {
+              file.put("reason", notReached.reason());
+              state = attempts < maxAttempts ? FileState.SENDING : FileState.NOT_SENT;
+            }
+          }
+          if (state == FileState.SENDING) {
+            file.put(NEXT_ATTEMPT, now.plus(backoff.multipliedBy(1L << (attempts - 1))).toString());
+          }
+          file.put(STATE, state.json());
+        });
+  }
+
+  /**
+   * Marks every attempt that a stop interrupted: whether its mail was accepted is not known, so it
+   * is never sent again.
+   */
+  public void interruptOpenAttempts() {
+    lock.lock();
+    try {
+      for (ObjectNode item : mailItems()) {
+        boolean changed = false;
+        for (JsonNode node : item.withArray("files")) {
+          ObjectNode file = (ObjectNode) node;
+          if (file.has(ATTEMPT_STARTED)) {
+            file.remove(List.of(ATTEMPT_STARTED, NEXT_ATTEMPT));
+            file.put(STATE, FileState.INTERRUPTED.json());
+            file.put(
+                "reason",
+                "the connector stopped during the attempt; whether the server accepted the mail is"
+                    + " not known");
+            changed = true;
+          }
+        }
+        if (changed) {
+          finishMailItem(item);
+        }
+      }
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private void updateMailFile(MailTask task, java.util.function.Consumer<ObjectNode> change) {
+    lock.lock();
+    try {
+      ObjectNode item = load(task.item());
+      for (JsonNode file : item.withArray("files")) {
+        if (task.file().equals(file.path("name").asString())) {
+          change.accept((ObjectNode) file);
+        }
+      }
+      finishMailItem(item);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /** Sets the item's state, drops the copies of files that are done, and saves it. */
+  private void finishMailItem(ObjectNode item) {
+    List<FileState> states = new ArrayList<>();
+    Path copies = outbox.resolve(item.path("id").asString());
+    for (JsonNode file : item.withArray("files")) {
+      FileState state = FileState.ofJson(file.path(STATE).asString());
+      states.add(state);
+      if (state != FileState.SENDING) {
+        copies.resolve(file.path("name").asString()).toFile().delete();
+      }
+    }
+    if (!states.contains(FileState.SENDING)) {
+      copies.toFile().delete();
+    }
+    item.put(STATE, aggregate(states).json());
+    save(item);
+  }
+
+  private List<ObjectNode> mailItems() {
+    try (Stream<Path> files = Files.list(items)) {
+      return files
+          .filter(p -> p.getFileName().toString().endsWith(".json"))
+          .map(p -> p.getFileName().toString())
+          .map(name -> load(name.substring(0, name.length() - 5)))
+          .filter(item -> Mode.MAIL.json().equals(item.path(MODE).asString()))
+          .toList();
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
     }
   }
 

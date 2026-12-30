@@ -4,9 +4,12 @@ import com.encircle360.oss.kanzleibote.check.Document;
 import com.encircle360.oss.kanzleibote.check.DocumentCheck;
 import com.encircle360.oss.kanzleibote.check.Limits;
 import com.encircle360.oss.kanzleibote.check.Refusal;
-import com.encircle360.oss.kanzleibote.company.Companies;
-import com.encircle360.oss.kanzleibote.company.Company;
 import com.encircle360.oss.kanzleibote.company.Kind;
+import com.encircle360.oss.kanzleibote.config.KanzleiboteProperties;
+import com.encircle360.oss.kanzleibote.delivery.CompanyView;
+import com.encircle360.oss.kanzleibote.delivery.Offer;
+import com.encircle360.oss.kanzleibote.delivery.Route;
+import com.encircle360.oss.kanzleibote.delivery.Routing;
 import com.encircle360.oss.kanzleibote.result.ClientNumber;
 import com.encircle360.oss.kanzleibote.store.Digests;
 import com.encircle360.oss.kanzleibote.store.FileState;
@@ -33,13 +36,14 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The interface, version 1. Every call names the company as {@code adviser-client}; files go raw in
- * the body, one file or ZIP per request:
+ * The interface, version 1, the same for every mode. Every call names the company as {@code
+ * adviser-client}; configuration alone decides the mode. Files go raw in the body, one file or ZIP
+ * per request:
  *
  * <pre>
  * GET  /v1                                              what the connector is and offers
- * GET  /v1/companies                                    the company folders found, allowed or not
- * GET  /v1/companies/{company}                          one company with its kinds
+ * GET  /v1/companies                                    the companies known, allowed or not
+ * GET  /v1/companies/{company}                          one company with its kinds and modes
  * POST /v1/companies/{company}/items/{kind}?filename=N  Idempotency-Key: KEY   body: the file
  * GET  /v1/companies/{company}/items/{id}               state of one item
  * GET  /v1/companies/{company}/items                    the 100 most recent items of the company
@@ -54,19 +58,22 @@ public class ItemController {
   static final int INTERFACE = 1;
 
   private final ItemStore store;
-  private final Companies companies;
+  private final Routing routing;
+  private final KanzleiboteProperties.Mail mail;
   private final BuildProperties build;
 
-  public ItemController(ItemStore store, Companies companies, BuildProperties build) {
+  public ItemController(
+      ItemStore store, Routing routing, KanzleiboteProperties properties, BuildProperties build) {
     this.store = store;
-    this.companies = companies;
+    this.routing = routing;
+    this.mail = properties.modes().mail();
     this.build = build;
   }
 
   /**
-   * What the connector is, the number of its interface, the states of an item, its limits, every
-   * kind with what it takes, and the allowed companies that have a folder with their kinds. It
-   * names no folder.
+   * What the connector is, the number of its interface, the states of an item, its limits, the
+   * enabled modes, every kind with what it takes per mode, and the allowed companies with their
+   * kinds and modes. It names no folder and no address.
    */
   @GetMapping("/v1")
   public ObjectNode describe() {
@@ -74,13 +81,21 @@ public class ItemController {
     result.put("name", "Kanzleibote Connector");
     result.put("version", build.getVersion());
     result.put("interface", INTERFACE);
+    var modes = result.putArray("modes");
+    routing.modes().forEach(mode -> modes.add(mode.json()));
     var states = result.putArray("states");
     Arrays.stream(FileState.values()).forEach(state -> states.add(state.json()));
-    result
-        .putObject("limits")
-        .put("max_file_bytes", Limits.MAX_FILE_BYTES)
-        .put("max_zip_entries", Limits.MAX_ZIP_ENTRIES)
-        .put("max_filename_length", Limits.MAX_FILENAME_LENGTH);
+    ObjectNode limits =
+        result
+            .putObject("limits")
+            .put("max_file_bytes", Limits.MAX_FILE_BYTES)
+            .put("max_zip_entries", Limits.MAX_ZIP_ENTRIES)
+            .put("max_filename_length", Limits.MAX_FILENAME_LENGTH);
+    if (mail.enabled()) {
+      limits
+          .put("max_mail_bytes", mail.limits().maxBytes().toBytes())
+          .put("max_mail_attachments", mail.limits().maxAttachments());
+    }
     var kinds = result.putArray("kinds");
     for (Kind kind : Kind.values()) {
       ObjectNode entry = kinds.addObject();
@@ -88,14 +103,24 @@ public class ItemController {
       var accepts = entry.putArray("accepts");
       kind.accepts().forEach(accepts::add);
       entry.put("zip", kind.zip());
+      if (kind != Kind.PACKAGE) {
+        var mailAccepts = entry.putArray("mail_accepts");
+        MailCheck.ACCEPTED.forEach(mailAccepts::add);
+      }
     }
     var allowed = result.putArray("companies");
-    for (Company company : companies.discover().companies().values()) {
-      if (companies.allowedKeys().contains(company.key())) {
+    for (CompanyView company : routing.companies().values()) {
+      if (company.allowed()) {
         ObjectNode entry = allowed.addObject();
-        entry.put("company", company.key());
+        entry.put("company", company.company());
         var offered = entry.putArray("kinds");
-        company.kinds().keySet().forEach(kind -> offered.add(kind.key()));
+        company
+            .offers()
+            .forEach(offer ->
+                offered
+                    .addObject()
+                    .put("kind", offer.kind().key())
+                    .put("mode", offer.mode().json()));
       }
     }
     return result;
@@ -105,34 +130,33 @@ public class ItemController {
   public ObjectNode companies() {
     ObjectNode result = JsonNodeFactory.instance.objectNode();
     var list = result.putArray("companies");
-    companies.discover().companies().values().forEach(company -> list.add(company(company)));
+    routing.companies().values().forEach(company -> list.add(company(company)));
     return result;
   }
 
   @GetMapping("/v1/companies/{company}")
   public ObjectNode company(@PathVariable String company) {
-    Company found =
-        ClientNumber.normalise(company)
-            .map(key -> companies.discover().companies().get(key))
-            .orElse(null);
+    CompanyView found =
+        ClientNumber.normalise(company).map(key -> routing.companies().get(key)).orElse(null);
     if (found == null) {
-      throw new Refusal(404, "unknown_company", "no company folder " + company);
+      throw new Refusal(404, "unknown_company", "no company " + company);
     }
     return company(found);
   }
 
-  private ObjectNode company(Company company) {
+  private static ObjectNode company(CompanyView company) {
     ObjectNode entry = JsonNodeFactory.instance.objectNode();
-    entry.put("company", company.key());
-    entry.put("allowed", companies.allowedKeys().contains(company.key()));
+    entry.put("company", company.company());
+    entry.put("allowed", company.allowed());
+    entry.put("site", company.site());
     var kinds = entry.putArray("kinds");
-    company
-        .kinds()
-        .forEach((kind, folder) ->
-            kinds
-                .addObject()
-                .put("kind", kind.key())
-                .put("folder", folder.getFileName().toString()));
+    for (Offer offer : company.offers()) {
+      ObjectNode kind =
+          kinds.addObject().put("kind", offer.kind().key()).put("mode", offer.mode().json());
+      if (offer.folder() != null) {
+        kind.put("folder", offer.folder());
+      }
+    }
     var unknown = entry.putArray("unknownFolders");
     company.unknownFolders().forEach(unknown::add);
     return entry;
@@ -145,9 +169,7 @@ public class ItemController {
       @RequestHeader(name = "Idempotency-Key", defaultValue = "") String key,
       HttpServletRequest request)
       throws IOException {
-    Company allowed = companies.allowed(company);
-    companies.folder(allowed, kind);
-    Kind resolved = Kind.ofKey(kind).orElseThrow();
+    Route route = routing.route(company, kind);
     if (!IDEMPOTENCY_KEY.matcher(key).matches()) {
       throw new Refusal(
           400,
@@ -156,23 +178,30 @@ public class ItemController {
     }
     String filename = filename(request.getQueryString());
     byte[] body = body(request);
-    List<Document> documents = DocumentCheck.documents(resolved, filename, body);
+    List<Document> documents = DocumentCheck.documents(route.kind(), filename, body);
+    String digest = digest(route.company(), route.kind().key(), filename, body);
     Placed placed =
-        store.place(key, allowed, resolved, documents, digest(allowed.key(), kind, filename, body));
+        switch (route) {
+          case Route.Folder folder -> store.place(key, folder, documents, digest);
+          case Route.Mail mailRoute -> {
+            MailCheck.check(documents, mail.limits().maxBytes().toBytes());
+            yield store.queueMail(key, mailRoute, documents, digest);
+          }
+        };
     return ResponseEntity.status(placed.created() ? 201 : 200).body(visible(placed.item()));
   }
 
   @GetMapping("/v1/companies/{company}/items/{id}")
   public ObjectNode item(@PathVariable String company, @PathVariable String id) {
     return store
-        .get(companies.allowed(company).key(), id)
+        .get(routing.allowedCompany(company), id)
         .map(ItemController::visible)
         .orElseThrow(() -> new Refusal(404, "not_found", "no such item"));
   }
 
   @GetMapping("/v1/companies/{company}/items")
   public ObjectNode items(@PathVariable String company) {
-    String key = companies.allowed(company).key();
+    String key = routing.allowedCompany(company);
     ObjectNode result = JsonNodeFactory.instance.objectNode();
     var items = result.putArray("items");
     store.list(key, 100).forEach(item -> items.add(visible(item)));
@@ -224,6 +253,9 @@ public class ItemController {
   private static ObjectNode visible(ObjectNode item) {
     ObjectNode copy = item.deepCopy();
     copy.remove("request_digest");
+    for (var file : copy.withArray("files")) {
+      ((ObjectNode) file).remove(java.util.List.of("attempt_started_at"));
+    }
     return copy;
   }
 

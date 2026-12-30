@@ -1,10 +1,7 @@
 package com.encircle360.oss.kanzleibote.config;
 
 import com.encircle360.oss.kanzleibote.store.Digests;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 
 /**
@@ -39,32 +36,7 @@ public final class ApiToken {
    * its end is dropped, as editors add one.
    */
   public static ApiToken configured(String value, String file) {
-    boolean hasValue = value != null && !value.isEmpty();
-    boolean hasFile = file != null && !file.isEmpty();
-    if (hasValue && hasFile) {
-      throw new InvalidConfigurationException(
-          "set either " + VARIABLE + " or " + FILE_VARIABLE + ", not both");
-    }
-    return new ApiToken(hasFile ? read(Path.of(file)) : value);
-  }
-
-  private static String read(Path file) {
-    String content;
-    try {
-      content = Files.readString(file, StandardCharsets.UTF_8);
-    } catch (IOException e) {
-      throw new InvalidConfigurationException(
-          FILE_VARIABLE + " names " + file + ", which cannot be read");
-    }
-    String token =
-        content.endsWith("\r\n")
-            ? content.substring(0, content.length() - 2)
-            : content.endsWith("\n") ? content.substring(0, content.length() - 1) : content;
-    if (token.indexOf('\n') >= 0 || token.indexOf('\r') >= 0) {
-      throw new InvalidConfigurationException(
-          FILE_VARIABLE + " names " + file + ", which holds more than one line");
-    }
-    return token;
+    return new ApiToken(Secrets.optional(value, file, VARIABLE));
   }
 
   /** Whether the value of an Authorization header carries this token. */

@@ -34,6 +34,10 @@ dependencies {
     implementation(platform(SpringBootPlugin.BOM_COORDINATES))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // Mail mode sends through Jakarta Mail (Angus), with the reachability metadata of the native image.
+    implementation("org.springframework.boot:spring-boot-starter-mail")
+    // The reply codes of the SMTP exceptions; the BOM pins the version.
+    implementation("org.eclipse.angus:angus-mail")
 
     testImplementation(platform(SpringBootPlugin.BOM_COORDINATES))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
