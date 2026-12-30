@@ -1,4 +1,4 @@
-<!-- translated from docs/en/format-package.md sha256 d11fa0d7aabb4fabb59be45974508d32401248d1d7d12773bba2bc11c11517ad -->
+<!-- translated from docs/en/format-package.md sha256 a169d968749a6613a061f48c89ccac9ea57970a17588d60d636da84756c8bfa6 -->
 # Das Formatpaket
 
 [English](../en/format-package.md)
@@ -62,6 +62,8 @@ kanzleibote-format plain period-2026-11/input-new-store.json --out plain
 ```
 
 ![plain: nur die Belegdateien](../bilder/format-plain.svg)
+
+Das Paket baut Dateien und versendet nichts. Buchungen sind nur mit einem Belegpaket, das einen Bestand auf der bisherigen Version des Belegspeichers erreicht, mit ihren Belegen verknüpft; einfache Dateien, gleich wie sie in den Belegspeicher kommen (über den überwachten Ordner des Connectors oder seinen Mail-Modus oder durch eine Person, die sie herunterlädt und hochlädt), findet man dort über die Rechnungsnummer in Belegfeld 1.
 
 Weitere Optionen von `check` und `build`: `--max-package-mb` (Teilungsgröße, Vorgabe 100, höchstens 465), `--extended-file-types` (auch BMP, CSV, DOC(X), ODT, ODS, PKCS7, RTF, TXT, XLS(X), nur für die bisherige Version des Belegspeichers) und `--reissue-changed` ([Der Stand der Beleg-IDs](#der-stand-der-beleg-ids)). `kanzleibote-format --help` listet sie auf.
 

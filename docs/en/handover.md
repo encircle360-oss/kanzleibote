@@ -12,7 +12,7 @@ A package hand-over consists of:
 2. **`EXTF_Buchungsstapel_<period>.csv`**: the booking batch in the *DATEV-Format* (EXTF, header version 700, format category 21 "Buchungsstapel", format version 13). Each row carries its voucher's document id in field 20 "Beleglink" as `BEDI "<GUID>"`, so that after the tax office imports the batch each booking opens its document image.
 3. **The state of the document ids**, which the caller keeps: which id was issued for which voucher, with the SHA-256 of its files.
 
-A plain hand-over consists of the document images alone, under their own names, without `document.xml`, without batch and without document ids. It is meant for a data set on the new version of the vendor's document store ([Observed with the vendor's document store](#observed-with-the-vendors-document-store-december-2026)).
+A plain hand-over consists of the document images alone, under their own names, without `document.xml`, without batch and without document ids. It is meant for a data set on the new version of the vendor's document store ([Observed with the vendor's document store](#observed-with-the-vendors-document-store-december-2026)). Bookings link to their documents only with a document package carried to a data set on the previous store version; plain files, however they reach the document store (the connector's watched folder or its mail mode, or a download by a person who uploads them), are found there by the invoice number in Belegfeld 1.
 
 Recommended order at the tax office: the documents first, then the batch import ([Order of upload and import](#order-of-upload-and-import)).
 

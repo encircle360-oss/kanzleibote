@@ -1,4 +1,4 @@
-<!-- translated from docs/en/handover.md sha256 0f89cd008815841bf4b5714df8a24c7bcd139e0d72d2d5d5f8aee6d882ea5282 -->
+<!-- translated from docs/en/handover.md sha256 8df76d97843476093a901fc49212c62e9127161e8a666c6b6ee24bcfc168a378 -->
 # Übergabe
 
 [English](../en/handover.md)
@@ -13,7 +13,7 @@ Eine Übergabe mit Paket besteht aus:
 2. **`EXTF_Buchungsstapel_<Zeitraum>.csv`**: dem Buchungsstapel im *DATEV-Format* (EXTF, Header-Version 700, Formatkategorie 21 „Buchungsstapel", Formatversion 13). Jede Zeile trägt die Beleg-ID ihres Belegs in Feld 20 „Beleglink" als `BEDI "<GUID>"`, so dass nach dem Import durch die Kanzlei jede Buchung ihr Belegbild öffnet.
 3. **Dem Stand der Beleg-IDs**, den der Aufrufer aufbewahrt: welche ID für welchen Beleg vergeben wurde, mit dem SHA-256 seiner Dateien.
 
-Eine Übergabe einfacher Dateien besteht nur aus den Belegbildern unter ihren eigenen Namen, ohne `document.xml`, ohne Stapel und ohne Beleg-IDs. Sie ist für einen Bestand auf der neuen Version des Belegspeichers des Herstellers gedacht ([Beobachtet mit dem Belegspeicher des Herstellers](#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)).
+Eine Übergabe einfacher Dateien besteht nur aus den Belegbildern unter ihren eigenen Namen, ohne `document.xml`, ohne Stapel und ohne Beleg-IDs. Sie ist für einen Bestand auf der neuen Version des Belegspeichers des Herstellers gedacht ([Beobachtet mit dem Belegspeicher des Herstellers](#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)). Buchungen sind nur mit einem Belegpaket, das einen Bestand auf der bisherigen Version des Belegspeichers erreicht, mit ihren Belegen verknüpft; einfache Dateien, gleich wie sie in den Belegspeicher kommen (über den überwachten Ordner des Connectors oder seinen Mail-Modus oder durch eine Person, die sie herunterlädt und hochlädt), findet man dort über die Rechnungsnummer in Belegfeld 1.
 
 Empfohlene Reihenfolge in der Kanzlei: zuerst die Belege, dann der Import des Stapels ([Reihenfolge von Hochladen und Import](#reihenfolge-von-hochladen-und-import)).
 
