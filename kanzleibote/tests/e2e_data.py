@@ -31,6 +31,15 @@ def handover(date_from: str, date_to: str) -> str:
 	)
 
 
+def release(name: str, voucher_no: str) -> None:
+	"""The release of an invoice without image, as a person enters it after the refused build."""
+	doc = frappe.get_doc("Handover", name)
+	for row in doc.vouchers:
+		if row.voucher_no == voucher_no:
+			row.release_reason = "Rechnung nur auf Papier"
+	doc.save()
+
+
 def german_user() -> str:
 	from frappe.utils.password import update_password
 
@@ -48,6 +57,7 @@ def make(path: str) -> None:
 		"Installed Application", {"app_name": ("in", ["frappe", "erpnext"])}, "is_setup_complete", 1
 	)
 	frappe.db.set_single_value("System Settings", "setup_complete", 1)
+	frappe.db.set_single_value("System Settings", "time_zone", "Europe/Berlin")
 	frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", 1)
 	password = german_user()
 	with mock.patch.object(building, "schema_required", return_value=False):
@@ -67,7 +77,6 @@ def make(path: str) -> None:
 		building.build(built, site_data.COMPANY)
 
 		invoice = site_data.simple_sales_invoice("2026-10-05")
-		site_data.attach(invoice, f"{invoice.name}.pdf")
 		purchase = site_data.purchase_invoice(
 			"2026-10-07", [site_data._tax("1576", rate=19)], bill_no="RE-2026-1007"
 		)
@@ -78,6 +87,8 @@ def make(path: str) -> None:
 			user_remark="Kontoführung Oktober",
 		)
 		submitted = handover("2026-10-01", "2026-10-31")
+		building.build(submitted, site_data.COMPANY)
+		release(submitted, invoice.name)
 		building.build(submitted, site_data.COMPANY)
 		building.submit(submitted, site_data.COMPANY)
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the browser reads in requests of its own

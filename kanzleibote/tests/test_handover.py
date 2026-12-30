@@ -136,6 +136,9 @@ class FlowTest(HandoverTestCase):
 		)
 		api.download(doc.name)
 		self.assertEqual(frappe.local.response.filename, f"{doc.name}.zip")
+		self.assertEqual(doc.currency, "EUR")
+		with self.assertRaises(frappe.ValidationError):
+			frappe.delete_doc("File", files[handover_rules.BATCH].file)
 
 		with self.assertRaises(frappe.ValidationError):
 			self.handover("2026-01-15", "2026-02-15")
@@ -242,6 +245,8 @@ class FlowTest(HandoverTestCase):
 		settings.route_incoming_invoices = handover_rules.ELSEWHERE
 		with self.assertRaises(frappe.ValidationError):
 			settings.save()
+		settings.reload()
+		settings.route_incoming_invoices = handover_rules.ELSEWHERE
 		settings.incoming_invoices_elsewhere_confirmed = 1
 		settings.save()
 		doc = self.submit(self.build(self.handover("2026-08-01", "2026-08-31")))

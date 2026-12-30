@@ -103,6 +103,45 @@ class ParseTest(TestCase):
 		self.assertEqual(findings.parse(messages.CORRECTION_NOT_BUILT, findings.REFUSAL).code, "correction")
 
 
+class VoucherIndexTest(TestCase):
+	def test_a_warning_about_a_voucher_by_its_index_names_the_voucher(self):
+		rows = findings.table(
+			warnings=[
+				"vouchers[1]: has no document image; its booking rows carry no document link",
+				"vouchers[7]: x",
+			],
+			vouchers=["Sales Invoice A-1", "Journal Entry B-1"],
+		)
+		self.assertEqual([row["voucher"] for row in rows], ["Journal Entry B-1", ""])
+		self.assertEqual(rows[0]["text"], "has no document image; its booking rows carry no document link")
+
+
+class ShortTextTest(TestCase):
+	def test_a_sentence_with_a_way_out_on_the_desk_says_only_what_happened(self):
+		row = findings.parse(
+			"Sales Invoice A-1: has no document image; attach it, or release the invoice with a reason under "
+			"releases['Sales Invoice A-1']",
+			findings.REFUSAL,
+		)
+		self.assertEqual(row.text, "has no document image")
+		self.assertIn("releases[", row.detail)
+		row = findings.parse(
+			"Sales Invoice A-2: is cancelled and only part of it, the original or its reversal, falls into this "
+			"period. Pass it in settled_cancellations to leave out both",
+			findings.REFUSAL,
+		)
+		self.assertEqual(
+			row.text, "is cancelled and only part of it, the original or its reversal, falls into this period"
+		)
+
+	def test_a_sentence_without_a_way_out_on_the_desk_stays_whole(self):
+		row = findings.parse(
+			"Journal Entry B-1: its ledger entries net to zero; nothing to hand over", findings.WARNING
+		)
+		self.assertEqual(row.text, row.detail)
+		self.assertEqual(row.text, "its ledger entries net to zero; nothing to hand over")
+
+
 class TableTest(TestCase):
 	def test_refusals_come_first_each_in_its_order(self):
 		rows = findings.table(
@@ -112,7 +151,7 @@ class TableTest(TestCase):
 			[(row["voucher"], row["level"]) for row in rows],
 			[("Sales Invoice A-1", "refusal"), ("Journal Entry B-1", "warning")],
 		)
-		self.assertEqual(set(rows[0]), {"voucher", "level", "code", "text", "way_out"})
+		self.assertEqual(set(rows[0]), {"voucher", "level", "code", "text", "detail", "way_out"})
 		self.assertEqual(findings.table(), [])
 
 	def test_the_vouchers_a_person_can_release_once_each(self):

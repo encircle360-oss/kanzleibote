@@ -35,6 +35,13 @@ def open_form(page, doctype: str, name: str) -> None:
 def picture(page, output, language: str, name: str) -> None:
 	folder = output / "pictures" / language
 	folder.mkdir(parents=True, exist_ok=True)
+	# The desk scrolls inside its own frame, so the picture takes a window tall enough for the whole form.
+	height = page.evaluate(
+		"""() => Math.max(900, ...[...document.querySelectorAll('body, html, .main-section, .page-container, .layout-main-section')]
+			.map((element) => element.scrollHeight + element.getBoundingClientRect().top + 80))"""
+	)
+	page.set_viewport_size({"width": 1440, "height": min(height, 2400)})
+	page.wait_for_timeout(500)
 	page.screenshot(path=folder / f"{name}.png", full_page=True)
 
 
@@ -46,7 +53,10 @@ def test_the_built_states_the_pictures_need(documents, language):
 
 def test_the_settings_of_the_company(page, documents, output, language):
 	open_form(page, "Tax Adviser Settings", documents["company"])
-	page.locator(".frappe-control[data-fieldname='tax_accounts']").wait_for()
+	adviser = page.locator(".frappe-control[data-fieldname='adviser_number'] input")
+	adviser.wait_for()
+	assert adviser.input_value() == "1001"
+	page.locator(".frappe-control[data-fieldname='tax_accounts'] .tb-selected-value").first.wait_for()
 	picture(page, output, language, "settings")
 
 
@@ -63,7 +73,9 @@ def test_a_refused_build_shows_its_findings_and_the_row_to_release(page, documen
 
 def test_a_built_draft_offers_submit(page, documents, output, language):
 	open_form(page, "Handover", documents["built"])
-	page.locator(".page-actions .primary-action").get_by_text(TEXTS[language]["submit"]).wait_for()
+	page.locator(".page-actions .primary-action").get_by_text(
+		TEXTS[language]["submit"], exact=True
+	).first.wait_for()
 	picture(page, output, language, "handover-built")
 
 
