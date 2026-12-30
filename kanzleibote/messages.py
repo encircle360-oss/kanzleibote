@@ -58,6 +58,7 @@ PORTAL_MAIL_SUBJECT = "New hand-over of {0} for {1}"
 PORTAL_MAIL_TEXT = (
 	'<p>{0} has submitted its hand-over for {1}.</p><p><a href="{2}">Open the hand-overs</a></p>'
 )
+PORTAL_MAIL_FAILED = "Kanzleibote: the mail about hand-over {0} could not be sent"
 PORTAL_TEXTS = {
 	"nothing": "No company has given you access to its hand-overs yet.",
 	"no_handover": "No submitted hand-over yet.",
@@ -154,6 +155,7 @@ TEXTS = (
 	PORTAL_TITLE,
 	PORTAL_MAIL_SUBJECT,
 	PORTAL_MAIL_TEXT,
+	PORTAL_MAIL_FAILED,
 	*PORTAL_TEXTS.values(),
 	DELIVERY_FAILED,
 	DELIVERY_QUEUED,

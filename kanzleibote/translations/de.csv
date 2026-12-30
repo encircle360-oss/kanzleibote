@@ -395,3 +395,4 @@ Files Created At,Dateien erstellt am
 "The creation time written into the batch and the document.xml, so that the same files can be built again from the input.","Die Erstellungszeit, die in den Stapel und die document.xml geschrieben wurde, damit sich dieselben Dateien aus der Eingabe wieder bauen lassen."
 File of the Voucher,Datei des Belegs,Handover File
 Files Created At,Dateien erstellt am,Handover
+Kanzleibote: the mail about hand-over {0} could not be sent,Kanzleibote: Die E-Mail zur Übergabe {0} konnte nicht gesendet werden

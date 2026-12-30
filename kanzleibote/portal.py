@@ -135,7 +135,9 @@ def notify(name: str) -> None:
 		ACCESS, filters={"company": handover.company, "enabled": 1, "notify_on_new_handover": 1}, pluck="user"
 	)
 	recipients = [user for user in users if is_website_user(user)]
-	if recipients:
+	if not recipients:
+		return
+	try:
 		frappe.sendmail(
 			recipients=recipients,
 			subject=_(messages.PORTAL_MAIL_SUBJECT).format(handover.company, handover.period),
@@ -143,3 +145,5 @@ def notify(name: str) -> None:
 			reference_doctype=HANDOVER,
 			reference_name=name,
 		)
+	except frappe.OutgoingEmailError:
+		frappe.log_error(title=_(messages.PORTAL_MAIL_FAILED).format(name))
