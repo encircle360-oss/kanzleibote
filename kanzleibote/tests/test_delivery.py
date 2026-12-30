@@ -7,6 +7,7 @@ import secrets
 from unittest import mock
 
 import frappe
+import frappe.client
 from frappe.utils import add_to_date, now_datetime
 
 from kanzleibote import api, building, connector, delivery, handover_rules
@@ -204,6 +205,22 @@ class PermissionTest(DeliveryTestCase):
 		self.assertTrue(self.enqueued[-1]["retry_refused"])
 
 
+class SubmittedFieldsTest(DeliveryTestCase):
+	def test_an_api_update_of_a_delivery_field_on_a_submitted_hand_over_is_refused(self):
+		doc = self.submitted("2026-09-13")
+		manager = site_data.make_user(
+			"kanzleibote-delivery-manager@example.com", ["Kanzleibote Manager"], [site_data.COMPANY]
+		)
+		for field, value in (("attempt", 5), ("state", "Accepted"), ("connector_item_id", "b" * 32)):
+			with self.subTest(field=field):
+				data = frappe.get_doc("Handover", doc.name).as_dict()
+				row = next(row for row in data["files"] if row["kind"] == handover_rules.PACKAGE)
+				row[field] = value
+				with site_data.as_user(manager), self.assertRaises(frappe.UpdateAfterSubmitError):
+					frappe.client.save(data)
+				self.assertNotEqual(frappe.db.get_value("Handover File", row["name"], field), value)
+
+
 class SubmitTest(DeliveryTestCase):
 	def test_submit_queues_the_delivery_after_its_commit(self):
 		self.enqueued.clear()
@@ -220,7 +237,11 @@ class RetryTest(DeliveryTestCase):
 		first = self.package(doc.name)
 		self.fake.settle(first.connector_item_id, "not_placed")
 		delivery.check(doc.name)
-		self.assertEqual(self.package(doc.name).state, "Not Placed")
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.retry_count), ("Not Placed", 1))
+		delivery.sweep()
+		self.assertEqual(len(self.fake.items), 1, "the sweep waits before it hands the file in again")
+		self.age(row.name, minutes=30)
 		delivery.sweep()
 		row = self.package(doc.name)
 		self.assertEqual((row.state, row.idempotency_key), ("Waiting", first.idempotency_key))
@@ -248,6 +269,65 @@ class RetryTest(DeliveryTestCase):
 		self.assertNotEqual(row.connector_item_id, first.connector_item_id)
 		self.assertIn(first.connector_item_id, row.history)
 		self.assertIn("DCO01301", row.history)
+
+	def test_a_file_never_placed_for_two_days_stops_and_says_so(self):
+		doc = self.submitted("2026-10-18")
+		delivery.deliver(doc.name)
+		row = self.package(doc.name)
+		self.fake.settle(row.connector_item_id, "not_placed")
+		delivery.check(doc.name)
+		self.age(row.name, days=3)
+		delivery.sweep()
+		row = self.package(doc.name)
+		self.assertEqual(row.state, "Refused")
+		self.assertIn("two days", row.reason)
+		self.assertEqual(len(self.fake.items), 1)
+		delivery.deliver(doc.name, retry_refused=True)
+		self.assertEqual(self.package(doc.name).state, "Waiting")
+
+	def test_the_history_keeps_the_last_twenty_lines_and_counts_the_dropped_ones(self):
+		row = frappe._dict(connector_item_id="a" * 32, state="Not Placed", code="", reason="", history="")
+		for _ in range(25):
+			delivery.remember(row)
+		lines = row.history.splitlines()
+		self.assertEqual(len(lines), 21)
+		self.assertEqual(lines[0], "5 earlier lines dropped")
+		delivery.remember(row)
+		self.assertEqual(row.history.splitlines()[0], "6 earlier lines dropped")
+		self.assertEqual(len(row.history.splitlines()), 21)
+
+	def test_a_failed_file_asked_again_and_refused_by_the_description_gets_a_new_item_next_time(self):
+		doc = self.submitted("2026-10-19")
+		delivery.deliver(doc.name)
+		first = self.package(doc.name)
+		self.fake.settle(first.connector_item_id, "failed", reason="refused", code="DCO01301")
+		delivery.check(doc.name)
+		frappe.db.set_value("Tax Adviser Settings", site_data.COMPANY, "client_number", 7)
+		delivery.deliver(doc.name, retry_refused=True)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.code, row.attempt), ("Refused", delivery.DESCRIBE, 1))
+		self.assertFalse(row.connector_item_id)
+		self.assertIn(first.connector_item_id, row.history)
+		frappe.db.set_value("Tax Adviser Settings", site_data.COMPANY, "client_number", 1)
+		delivery.deliver(doc.name, retry_refused=True)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.attempt), ("Waiting", 1))
+		self.assertNotEqual(row.connector_item_id, first.connector_item_id)
+		self.assertNotEqual(row.idempotency_key, first.idempotency_key)
+
+	def test_a_person_asking_again_after_the_sweep_gave_up_starts_a_new_two_days(self):
+		doc = self.submitted("2026-10-20")
+		self.fake.refuse_next = (503, "internal_error", "write failed")
+		delivery.deliver(doc.name)
+		row = self.package(doc.name)
+		self.age(row.name, days=3)
+		delivery.sweep()
+		self.assertEqual(self.package(doc.name).state, "Refused")
+		self.fake.refuse_next = (503, "internal_error", "write failed")
+		delivery.deliver(doc.name, retry_refused=True)
+		row = self.package(doc.name)
+		self.assertEqual((row.state, row.retry_count), ("Ready", 1))
+		self.assertNotIn("two days", row.reason)
 
 	def test_a_temporary_refusal_stays_ready_and_is_tried_again_after_a_pause(self):
 		doc = self.submitted("2026-10-14")
@@ -310,6 +390,12 @@ class SettingsTest(DeliveryTestCase):
 		settings.update({"connector_url": self.fake.url, "connector_token": self.token})
 		settings.save(ignore_permissions=True)
 		self.assertEqual(frappe.get_doc("Kanzleibote Settings").get_password("connector_token"), self.token)
+
+	def test_an_address_with_a_user_or_password_is_refused(self):
+		settings = frappe.get_doc("Kanzleibote Settings")
+		settings.connector_url = "https://someone:secret@connector.example.com"
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
 
 	def test_a_build_passes_with_a_warning_when_the_connector_cannot_be_reached(self):
 		frappe.db.set_single_value("Kanzleibote Settings", "connector_url", "http://127.0.0.1:9")
