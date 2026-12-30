@@ -121,6 +121,7 @@ class InvoicesTest(SiteTestCase):
 			[site_data._tax("1776", rate=19)],
 			is_return=1,
 			return_against=invoice.name,
+			update_outstanding_for_self=0,
 		)
 		data = reading.read(
 			site_data.COMPANY, first, last, SETTINGS, releases=released(invoice, credit_note)
@@ -147,7 +148,7 @@ class InvoicesTest(SiteTestCase):
 			rows_of(result.data), [("100.00", "S", "4930", "70001", ""), ("19.00", "S", "1576", "70001", "")]
 		)
 		(voucher,) = result.data["vouchers"]
-		self.assertEqual(voucher["file"], attached.get_full_path())
+		self.assertEqual(voucher["file"], os.path.abspath(attached.get_full_path()))
 		self.assertEqual(voucher["attachments"], [])
 		self.assertEqual(voucher["document_date"], "2026-04-03")
 		self.assertTrue(
@@ -172,7 +173,7 @@ class InvoicesTest(SiteTestCase):
 		again = reading.read(
 			site_data.COMPANY, first, last, SETTINGS, built.document_ids.confirmed().to_state()
 		)
-		self.assertEqual(again.data["vouchers"][0]["file"], attached.get_full_path())
+		self.assertEqual(again.data["vouchers"][0]["file"], os.path.abspath(attached.get_full_path()))
 		self.assertTrue(any("attached after its first hand-over are left out" in n for n in again.notes))
 
 		unlinked = reading.build(
@@ -245,7 +246,8 @@ class InvoicesTest(SiteTestCase):
 		)
 		notes: list[str] = []
 		self.assertEqual(
-			reading.facts("Sales Invoice", row, (), files, [], notes, False).files, (stored.get_full_path(),)
+			reading.facts("Sales Invoice", row, (), files, [], notes, False).files,
+			(os.path.abspath(stored.get_full_path()),),
 		)
 		row.invoice_pdf = "/private/files/somewhere-else.pdf"
 		self.assertEqual(reading.facts("Sales Invoice", row, (), files, [], notes, False).files, ())
