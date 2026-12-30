@@ -25,12 +25,12 @@ repos:
         args: ['--branch', 'main']
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1-1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
 
   - repo: https://github.com/AleksaC/hadolint-py
-    rev: v2.15.1
+    rev: v2.17.0
     hooks:
       - id: hadolint
         files: '^(connector|desktop)/Containerfile$'
@@ -38,7 +38,7 @@ repos:
 
   # The Frappe app, with the settings of pyproject.toml: tabs, 110 characters, double quotes.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: ['--fix']
