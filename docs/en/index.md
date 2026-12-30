@@ -35,5 +35,5 @@ Kanzleibote is independent of DATEV eG and contains no file of DATEV: no program
 - [Development](development.md): tests, linters, translations and how a change reaches `main`
 - [Desktop](desktop.md): the container for the upload program, its acceptance switch and the security of its Wine volume
 - [Sign-in](sign-in.md): the sign-in to the upload program, step by step
-- [Deployment](deployment.md): the compose file for one machine and the Kubernetes example
+- [Deployment](deployment.md): the desktop shape and the mail shape, with compose and with Kubernetes
 - [Disclaimer](disclaimer.md): no warranty, no tax advice, the vendor's terms and responsibility for every hand-over

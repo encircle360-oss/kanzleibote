@@ -1,16 +1,18 @@
-<!-- translated from docs/en/sign-in.md sha256 b9e12bdd7d602f854b8169c8d5733d51afb09561bd8f63ef5ef95af0c138e963 -->
+<!-- translated from docs/en/sign-in.md sha256 108249120b69512201ea93405775359a2142419e7bc0d1fde4e01af52abf079b -->
 # Anmeldung am Upload-Programm, Schritt für Schritt
 
 [English](../en/sign-in.md)
 
-Einmal nach der Einrichtung, danach etwa alle 30 Tage oder wenn der Connector meldet, dass keine Anmeldung gespeichert ist. Die Anmeldung geschieht immer von Hand, durch eine Person des Unternehmens mit ihrer eigenen persönlichen Anmeldung an den Diensten des Herstellers (SmartLogin oder SmartCard, mit dem Recht „Belege | Standardrechte" für den Bestand des Unternehmens). Nichts in Kanzleibote gibt diese Anmeldung ein, speichert sie in eigenem Namen oder gibt sie weiter. Hintergrund zum Desktop steht auf der Seite [Desktop](desktop.md).
+Einmal nach der Einrichtung, danach etwa alle 30 Tage oder wenn der Connector meldet, dass keine Anmeldung gespeichert ist. Die Anmeldung geschieht immer von Hand, durch eine Person des Unternehmens mit ihrer eigenen persönlichen Anmeldung an den Diensten des Herstellers (SmartLogin oder SmartCard, mit dem Recht „Belege | Standardrechte" für den Bestand des Unternehmens). Nichts in Kanzleibote gibt diese Anmeldung ein, speichert sie in eigenem Namen oder gibt sie weiter. Hintergrund zum Desktop steht auf der Seite [Desktop](desktop.md). Diese Seite gilt für die Desktop-Form; die Mail-Form hat keinen Desktop und keine Anmeldung ([Bereitstellung](bereitstellung.md#welche-form-passt)).
+
+Ein Desktop hält die Anmeldung einer Person. Nach der Anmeldung listet das Upload-Programm die Unternehmen, die diese Person betreuen darf; ein Desktop bedient sie alle, jedes im Connector erlaubt. Unternehmen, die die Anmeldung einer anderen Person brauchen, brauchen einen zweiten Desktop mit eigener Anmeldung ([Bereitstellung](bereitstellung.md#mehrere-unternehmen)).
 
 Die Schritte verwenden die Compose-Datei aus [Bereitstellung](bereitstellung.md); für das Kubernetes-Beispiel weichen die Befehle ab, wie dort beschrieben. Die Bilder der Schritte im Upload-Programm sind gezeichnete Schemata: Die Zahlen in den Bildern sind die Nummern der Schritte, und die Beschriftungen sind die des Programms.
 
 ## Vorbereitung (nur beim ersten Mal)
 
-1. In der Datei `.env` neben `deploy/compose/compose.yaml` den Wert `DESKTOP_ACCEPT_VENDOR_TERMS=yes` setzen. Damit darf der erste Start das Upload-Programm von DATEV und die Microsoft-.NET-Laufzeiten von Microsoft herunterladen und installieren. **Damit nehmen Sie die Nutzungsbedingungen der DATEV ([go.datev.de/agb](https://go.datev.de/agb)) und die Lizenz von Microsoft für die .NET-Laufzeiten ([license-information.md](https://github.com/dotnet/core/blob/main/license-information.md)) an**, siehe [Desktop](desktop.md#erster-start-und-der-annahmeschalter).
-2. Im Ordner `deploy/compose/` ausführen: `docker compose up -d`
+1. In der Datei `.env` neben `deploy/compose/desktop/compose.yaml` den Wert `DESKTOP_ACCEPT_VENDOR_TERMS=yes` setzen. Damit darf der erste Start das Upload-Programm von DATEV und die Microsoft-.NET-Laufzeiten von Microsoft herunterladen und installieren. **Damit nehmen Sie die Nutzungsbedingungen der DATEV ([go.datev.de/agb](https://go.datev.de/agb)) und die Lizenz von Microsoft für die .NET-Laufzeiten ([license-information.md](https://github.com/dotnet/core/blob/main/license-information.md)) an**, siehe [Desktop](desktop.md#erster-start-und-der-annahmeschalter).
+2. Im Ordner `deploy/compose/desktop/` ausführen: `docker compose up -d`
 3. Etwa zwei Minuten warten. `docker compose logs desktop` muss `desktop-setup: done` zeigen. Ohne den Schalter zeigt es stattdessen, was fehlt, und wartet:
 
    ![Die Meldung des Desktops ohne den Annahmeschalter](../bilder/desktop-waiting.svg)

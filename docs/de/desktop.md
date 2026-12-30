@@ -1,4 +1,4 @@
-<!-- translated from docs/en/desktop.md sha256 61e662b112a248f2c2b0287b6efd4e50a95a5956c37394b7c8d187fcd33936e4 -->
+<!-- translated from docs/en/desktop.md sha256 27c03fe6ca6ee9903585691e206864e40caea822860513dd6e23e6e0fe76397b -->
 # Desktop
 
 [English](../en/desktop.md)
@@ -7,7 +7,8 @@ Der Desktop in `desktop/` ist der Container, in dem ein Unternehmen das kostenlo
 
 ## Was das ist und was nicht
 
-- **Es ist** ein Container-Aufbau, in dem ein Unternehmen seine eigene Installation des Upload-Programms betreibt, mit seinem eigenen Vertrag und der persönlichen Anmeldung einer seiner Personen. Desktop und Connector stehen für sich: Jedes System liefert Dateien über die schlichte HTTP-Schnittstelle des Connectors ein ([Connector](connector.md)), und der Connector bedient nur die Unternehmen (Berater- und Mandantennummer) des Upload-Programms, die seine Konfiguration erlaubt.
+- **Es ist** ein Container-Aufbau, in dem ein Unternehmen seine eigene Installation des Upload-Programms betreibt, mit seinem eigenen Vertrag und der persönlichen Anmeldung einer seiner Personen. Desktop und Connector stehen für sich: Jedes System liefert Dateien über die schlichte HTTP-Schnittstelle des Connectors ein ([Connector](connector.md)), und der Connector bedient nur die Unternehmen (Berater- und Mandantennummer) des Upload-Programms, die seine Konfiguration erlaubt. Den Desktop braucht nur der Ordner-Modus des Connectors; sein Mail-Modus braucht keinen Desktop ([Bereitstellung](bereitstellung.md#welche-form-passt)).
+- **Ein Desktop, die Anmeldung einer Person, mehrere Unternehmen.** Das Upload-Programm listet die Unternehmen, die die angemeldete Person betreuen darf, und ein Desktop bedient sie alle. Unternehmen, die die Anmeldung einer anderen Person brauchen, brauchen einen zweiten Desktop mit eigenen Volumes ([Bereitstellung](bereitstellung.md#mehrere-unternehmen)).
 - **Es ist keine** Schnittstelle der Online-Dienste des Herstellers oder zu ihnen, kein Produkt des Herstellers und kein Dienst für andere: Jeder Nutzer betreibt es für sein eigenes Unternehmen. Nichts darin gibt die Anmeldung ein, speichert sie in eigenem Namen oder gibt sie weiter, und nichts klickt oder tippt im Fenster des Programms.
 - **Es enthält keine Datei des Herstellers.** Das Programm und die Laufzeiten von Microsoft werden beim ersten Start heruntergeladen, und nur nach dem ausdrücklichen Annahmeschalter.
 - Das Upload-Programm wird von seinem Hersteller unter Wine oder Linux nicht unterstützt, und der Hersteller kann es jederzeit so ändern, dass der Desktop nicht mehr funktioniert. Prüfen Sie bei der Kanzlei, dass jede Übergabe angekommen ist, bevor Sie sich darauf verlassen.
@@ -194,4 +195,4 @@ Beobachtet mit Version 5.51 des Programms und Wine 11.0 (Dezember 2026):
 
 ## Bilder
 
-Die Bilder der Seiten Desktop, Anmeldung und Bereitstellung macht `scripts/desktop_pictures.py` (`python3 scripts/desktop_pictures.py` in der Wurzel des Repositorys), mit `scripts/render_terminal.py` für die Terminal-Bilder. Die Meldung des Desktops stammt aus seinem Entrypoint; die Ausgaben von Compose und kubectl sind Beispiele, gemacht aus den Dateien in `deploy/`. Jeder Schritt im Programm des Herstellers ist als gezeichnetes Schema mit nummerierten Markierungen und den Beschriftungen des Programms dargestellt, nie als Aufnahme des Programms oder der Seiten des Herstellers.
+Die Bilder der Seiten Desktop, Anmeldung und Bereitstellung macht `scripts/desktop_pictures.py` (`python3 scripts/desktop_pictures.py` in der Wurzel des Repositorys), mit `scripts/render_terminal.py` für die Terminal-Bilder. Die Meldung des Desktops stammt aus seinem Entrypoint; die Ausgaben von Compose und kubectl sind Beispiele, gemacht aus den Dateien in `deploy/compose/desktop/` und `deploy/kubernetes/desktop/`. Jeder Schritt im Programm des Herstellers ist als gezeichnetes Schema mit nummerierten Markierungen und den Beschriftungen des Programms dargestellt, nie als Aufnahme des Programms oder der Seiten des Herstellers.

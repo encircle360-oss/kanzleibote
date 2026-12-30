@@ -2,14 +2,16 @@
 
 [Deutsch](../de/anmeldung.md)
 
-Once after the setup, then about every 30 days, or when the connector reports that no sign-in is stored. The sign-in is always done by hand, by a person of the company with their own personal sign-in to the vendor's services (SmartLogin or SmartCard, with the right "Belege | Standardrechte" for the company's data set). Nothing in Kanzleibote enters, stores on its own behalf or forwards that sign-in. Background on the desktop is on the page [Desktop](desktop.md).
+Once after the setup, then about every 30 days, or when the connector reports that no sign-in is stored. The sign-in is always done by hand, by a person of the company with their own personal sign-in to the vendor's services (SmartLogin or SmartCard, with the right "Belege | Standardrechte" for the company's data set). Nothing in Kanzleibote enters, stores on its own behalf or forwards that sign-in. Background on the desktop is on the page [Desktop](desktop.md). This page is for the desktop shape; the mail shape has no desktop and no sign-in ([Deployment](deployment.md#which-shape-to-take)).
+
+One desktop holds the sign-in of one person. After the sign-in, the upload program lists the companies that person may serve; one desktop serves all of them, each allowed in the connector. Companies that need another person's sign-in need a second desktop with its own sign-in ([Deployment](deployment.md#several-companies)).
 
 The steps use the compose file of [Deployment](deployment.md); for the Kubernetes example, the commands differ as noted there. The pictures of the steps inside the upload program are drawn diagrams: the numbers in the pictures are the numbers of the steps, and the labels are those the program shows, in German, with their meaning in brackets.
 
 ## Preparation (first time only)
 
-1. In the file `.env` next to `deploy/compose/compose.yaml`, set `DESKTOP_ACCEPT_VENDOR_TERMS=yes`. This lets the first start download the upload program from DATEV and the Microsoft .NET runtimes from Microsoft and install them. **By setting it you accept DATEV's terms of use ([go.datev.de/agb](https://go.datev.de/agb)) and Microsoft's licence for the .NET runtimes ([license-information.md](https://github.com/dotnet/core/blob/main/license-information.md))**, see [Desktop](desktop.md#first-start-and-the-acceptance-switch).
-2. In the folder `deploy/compose/`, run: `docker compose up -d`
+1. In the file `.env` next to `deploy/compose/desktop/compose.yaml`, set `DESKTOP_ACCEPT_VENDOR_TERMS=yes`. This lets the first start download the upload program from DATEV and the Microsoft .NET runtimes from Microsoft and install them. **By setting it you accept DATEV's terms of use ([go.datev.de/agb](https://go.datev.de/agb)) and Microsoft's licence for the .NET runtimes ([license-information.md](https://github.com/dotnet/core/blob/main/license-information.md))**, see [Desktop](desktop.md#first-start-and-the-acceptance-switch).
+2. In the folder `deploy/compose/desktop/`, run: `docker compose up -d`
 3. Wait about two minutes. `docker compose logs desktop` must show `desktop-setup: done`. Without the switch it shows instead what is missing and waits:
 
    ![The desktop's message without the acceptance switch](../bilder/desktop-waiting.svg)

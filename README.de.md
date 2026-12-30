@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 b1f9ccb28d64fb96282f5bee13adf9d1d992b4efcd337ff00b19c6c06e53e4f1 -->
+<!-- translated from README.md sha256 b7bf3fd5996bd3ce3a36de49f5695235563b839818a020ef29a3b7087a93d930 -->
 <div align="center">
 
 # Kanzleibote
@@ -44,7 +44,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 **Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält das Gerüst: Lizenz, Dokumentation, Regeln zum Mitmachen, Linter und die Sicherheitsprüfungen. Connector, Desktop, der Kern der App und die Frappe-Seite folgen in eigenen Pull Requests.
 
-- **Desktop und Beispiele zur Bereitstellung:** der Desktop-Container für das Upload-Programm (keine Dateien des Herstellers; Download erst nach dem Annahmeschalter), eine Compose-Datei für eine Maschine und ein Kubernetes-Beispiel mit einem Pod ([Desktop](docs/de/desktop.md), [Bereitstellung](docs/de/bereitstellung.md)). In der CI ohne das Programm des Herstellers gebaut und geprüft; das Kubernetes-Beispiel ist in keinem Cluster gelaufen.
+- **Desktop und Beispiele zur Bereitstellung:** der Desktop-Container für das Upload-Programm (keine Dateien des Herstellers; Download erst nach dem Annahmeschalter), die Beispiele zur Bereitstellung für die Desktop-Form und die Mail-Form, jeweils mit Compose und Kubernetes ([Desktop](docs/de/desktop.md), [Bereitstellung](docs/de/bereitstellung.md)). In der CI ohne das Programm des Herstellers gebaut und geprüft; die Kubernetes-Beispiele sind in keinem Cluster gelaufen.
 
 ## Voraussetzungen
 

@@ -1,21 +1,39 @@
-<!-- translated from docs/en/deployment.md sha256 d2c19bbfded2320d79f280fb4edea2b391c6903fa354764c99f5d2d3c3d93fc6 -->
+<!-- translated from docs/en/deployment.md sha256 02087046f2dc178514140e83d5375b21f55673a0e6261582b391087dbb046fea -->
 # Bereitstellung
 
 [English](../en/deployment.md)
 
-Der Desktop und Kanzleibote Connector laufen zusammen, für ein Unternehmen: Der Connector legt Belege in einen Ordner, den die eigene Installation des Upload-Programms des Unternehmens im Desktop daneben überwacht. Jedes System liefert Dateien über die schlichte HTTP-Schnittstelle des Connectors ein ([Connector](connector.md)); der Connector bedient nur die Unternehmen (Berater- und Mandantennummer) des Upload-Programms, die seine Konfiguration erlaubt. Keiner der beiden Teile ist eine Schnittstelle der Online-Dienste des Herstellers oder zu ihnen, und jedes Unternehmen betreibt sie für sich selbst, mit der persönlichen Anmeldung einer seiner Personen, nicht als Dienst für andere.
+Jedes System liefert Dateien über die schlichte HTTP-Schnittstelle von Kanzleibote Connector ein ([Connector](connector.md)), und der Connector liefert sie in einem von zwei Modi an den Belegspeicher des Herstellers, die sich unabhängig voneinander einschalten lassen:
 
-`deploy/` enthält zwei Beispiele: eine Compose-Datei für eine Maschine und ein Kubernetes-Beispiel mit einem Pod. Beide sind ein Ausgangspunkt zum Lesen und Anpassen, keine fertige Installation. Was der Desktop ist und was nicht, und alles über ihn, steht auf der Seite [Desktop](desktop.md).
+- **Ordner-Modus:** Der Connector legt Belege in einen Ordner, den die eigene Installation des Upload-Programms des Nutzers im Desktop daneben überwacht. Er braucht den Desktop und die persönliche Anmeldung einer Person.
+- **Mail-Modus:** Der Connector schickt jeden Beleg selbst per Mail an die Upload-Adresse des Belegspeichers für sein Unternehmen und seine Art. Er braucht keinen Desktop und keine Anmeldung, schickt aber nur Belege, ohne Beleg-IDs, daher sind die Buchungen bei der Kanzlei nicht mit ihren Bildern verknüpft.
+
+Keiner der beiden Modi ist eine Schnittstelle der Online-Dienste des Herstellers oder zu ihnen, und jedes Unternehmen betreibt den Connector für sich selbst, nicht als Dienst für andere. `deploy/` enthält beide Formen, jeweils als Compose-Datei für eine Maschine und als Kubernetes-Beispiel mit einem Pod. Sie sind ein Ausgangspunkt zum Lesen und Anpassen, keine fertige Installation. Was der Desktop ist und was nicht, und alles über ihn, steht auf der Seite [Desktop](desktop.md).
+
+## Welche Form passt
+
+| | Desktop-Form (`deploy/compose/desktop/`, `deploy/kubernetes/desktop/`) | Mail-Form (`deploy/compose/mail/`, `deploy/kubernetes/mail/`) |
+|---|---|---|
+| Container | Desktop und Connector, mit geteiltem Prozess-Namespace | nur der Connector |
+| Modi | Ordner-Modus; der Mail-Modus lässt sich zusätzlich einschalten | Mail-Modus |
+| Architektur | nur amd64 | amd64 oder arm64 |
+| Anmeldung | die persönliche Anmeldung einer Person, von Hand, etwa alle 30 Tage | keine; ein SMTP-Konto und die Upload-Adressen |
+| Beleg-IDs, Buchungen mit Bildern verknüpft | über das XML-Paket, wo der Belegspeicher es annimmt ([Desktop](desktop.md#beobachtet)) | nein |
+| Was zu schützen ist | das Wine-Volume mit der Anmeldung | das SMTP-Passwort |
+
+Nehmen Sie die Mail-Form, wenn die Kanzlei nur die Belege braucht, oder als Anfang ohne Desktop. Nehmen Sie die Desktop-Form, wenn die Buchungen mit ihren Bildern verknüpft sein sollen oder die Uploads über das Upload-Programm laufen sollen.
 
 ## Voraussetzungen
 
-- **Nur amd64.** Das Upload-Programm ist ein Windows-x64-Programm, daher gibt es das Desktop-Image nur für amd64 (x86-64); es läuft nicht auf arm64, und Emulation wird nicht unterstützt. Der Connector wird für amd64 und arm64 gebaut, teilt aber Pod oder Maschine des Desktops, daher braucht die ganze Installation amd64. In einem Cluster mit arm64-Nodes wählt das Kubernetes-Beispiel mit `nodeSelector: kubernetes.io/arch: amd64` amd64-Nodes.
+- **Desktop-Form: nur amd64.** Das Upload-Programm ist ein Windows-x64-Programm, daher gibt es das Desktop-Image nur für amd64 (x86-64); es läuft nicht auf arm64, und Emulation wird nicht unterstützt. Der Connector wird für amd64 und arm64 gebaut, teilt aber Pod oder Maschine des Desktops, daher braucht die ganze Desktop-Form amd64. Die Mail-Form läuft auf amd64 und arm64. In einem Cluster mit arm64-Nodes wählt das Kubernetes-Beispiel mit `nodeSelector: kubernetes.io/arch: amd64` amd64-Nodes.
 - Compose: Docker oder Podman mit Compose auf einer Maschine. Kubernetes: ein Cluster mit mindestens einem amd64-Node, eine Storage-Class (verschlüsselt für das Wine-Volume) und `kubectl`.
 - Arbeitsspeicher, Platte, der Vertrag mit dem Hersteller und die persönliche Anmeldung wie auf der Seite [Desktop](desktop.md#voraussetzungen).
 
-## Aufbau
+## Die Desktop-Form
 
-| | Compose (`deploy/compose/`) | Kubernetes (`deploy/kubernetes/`) |
+### Aufbau
+
+| | Compose (`deploy/compose/desktop/`) | Kubernetes (`deploy/kubernetes/desktop/`) |
 |---|---|---|
 | Desktop und Connector | zwei Dienste; der Connector teilt den PID-Namespace des Desktops (`pid: service:desktop`) | ein Pod mit beiden Containern und `shareProcessNamespace: true` |
 | Wine-Präfix mit der Anmeldung | Volume `kanzleibote-wine`, nur der Desktop | PersistentVolumeClaim `kanzleibote-wine`, nur der Desktop |
@@ -27,10 +45,10 @@ Der Desktop und Kanzleibote Connector laufen zusammen, für ein Unternehmen: Der
 
 Der Connector bindet das Wine-Präfix nie ein. Er läuft nur lesend, ohne Capabilities, ohne neue Rechte und unter seiner eigenen Benutzer-ID 1001 in der Gruppe 1000 des Desktops, mit einem temporären `/tmp`. Der Desktop läuft als uid und gid 1000, ebenfalls ohne Capabilities und ohne neue Rechte. Der Desktop braucht im Leerlauf etwa 350 bis 470 MB Arbeitsspeicher, der Connector etwa 40 MB; die Grenzen sind 3 GiB und 256 MiB.
 
-## Compose auf einer Maschine
+### Compose auf einer Maschine
 
 ```sh
-cd deploy/compose
+cd deploy/compose/desktop
 cp .env.example .env    # DESKTOP_VIEW_PASSWORD und KANZLEIBOTE_API_TOKEN ausfüllen
 docker compose up -d    # baut den Desktop aus desktop/ und den Connector aus connector/
 docker compose logs desktop
@@ -44,13 +62,13 @@ Sobald der Unternehmensordner im Programm angelegt ist, das Unternehmen in `KANZ
 
 Der Connector lauscht auf `127.0.0.1:8090` des Hosts. Ein System auf einer anderen Maschine erreicht ihn über einen Tunnel oder einen Reverse Proxy mit TLS davor; jeder Aufruf trägt `KANZLEIBOTE_API_TOKEN`.
 
-## Kubernetes
+### Kubernetes
 
 **Das Beispiel ist für genau eine Replik gedacht.** Skalieren Sie das Deployment nie hoch und betreiben Sie nie eine zweite Kopie davon für dasselbe Unternehmen: Zwei Instanzen würden dieselben Dateien zweimal hochladen und sich die Anmeldung einer Person teilen und sie dabei zerstören. `strategy: Recreate` hält den alten Pod an, bevor ein neuer startet.
 
 **Der PersistentVolumeClaim `kanzleibote-wine` enthält die Anmeldung des Nutzers.** Legen Sie ihn auf eine verschlüsselte Storage-Class (`storageClassName` in `persistentvolumeclaim-wine.yaml` setzen), halten Sie ihn aus geteilten Sicherungen und Snapshots heraus, und beschränken Sie, wer ihn lesen darf: RBAC auf dem Namespace und Zugang zu den Nodes. Ein Namespace je Unternehmen hält die Anmeldungen auseinander.
 
-1. Beide Images bauen und in eine Registry schieben, aus der der Cluster ziehen kann; noch ist kein Image veröffentlicht. Registry und Version unter `images` in `deploy/kubernetes/kustomization.yaml` eintragen.
+1. Beide Images bauen und in eine Registry schieben, aus der der Cluster ziehen kann; noch ist kein Image veröffentlicht. Registry und Version unter `images` in `deploy/kubernetes/desktop/kustomization.yaml` eintragen.
 2. Das Secret mit Ihren eigenen Werten anlegen, zum Beispiel:
 
    ```sh
@@ -60,7 +78,7 @@ Der Connector lauscht auf `127.0.0.1:8090` des Hosts. Ein System auf einer ander
    ```
 
    Das Beispiel referenziert dieses Secret nur über seinen Namen (`secretKeyRef`); das Repository enthält kein Secret.
-3. Das Beispiel anwenden: `kubectl -n <namespace> apply -k deploy/kubernetes`
+3. Das Beispiel anwenden: `kubectl -n <namespace> apply -k deploy/kubernetes/desktop`
 
    ![Pod, Claims und Service des Beispiels](../bilder/kubernetes-get.svg)
 4. Wenn Sie entschieden haben, die Bedingungen des Herstellers und von Microsoft anzunehmen, `DESKTOP_ACCEPT_VENDOR_TERMS` in `deployment.yaml` auf `"yes"` setzen und erneut anwenden.
@@ -83,6 +101,43 @@ Der Pod läuft als uid und gid 1000 mit `fsGroup: 1000`, der Connector als uid 1
 
 Die Manifeste werden in der CI gegen die Kubernetes-Schemata geprüft (`kubectl kustomize` und `kubeconform`). Das Beispiel ist in keinem Cluster gelaufen.
 
+## Die Mail-Form
+
+Der Connector allein, mit `KANZLEIBOTE_MODES_MAIL_ENABLED=true` und ausgeschaltetem Ordner-Modus: kein Desktop, kein Status-Volume, kein geteilter Prozess-Namespace und kein Node-Selektor, da der Connector auf amd64 und arm64 läuft. Seine Einstellungen:
+
+| Einstellung | Was sie ist |
+|---|---|
+| `KANZLEIBOTE_MODES_MAIL_SMTP_HOST`, `KANZLEIBOTE_MODES_MAIL_SMTP_PORT` | der Mailserver, über den der Connector sendet (als Vorgabe Port 587 mit STARTTLS) |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME`, `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` | das Konto darauf; das Passwort in `.env` oder im Secret, nie in einer Datei des Repositorys |
+| `KANZLEIBOTE_MODES_MAIL_FROM` | die Absenderadresse, eine Adresse des Unternehmens, die der Belegspeicher annimmt |
+| `kanzleibote.modes.mail.companies` | je Unternehmen (Berater-Mandant) und Belegart die Upload-Adresse, die der Belegspeicher dafür zeigt, in einer Konfigurationsdatei |
+
+Die genauen Einstellungen und was der Connector mit jedem Beleg tut, stehen auf der Seite [Connector](connector.md).
+
+**Compose:**
+
+```sh
+cd deploy/compose/mail
+cp .env.example .env                          # Token, SMTP-Einstellungen, Absender
+cp kanzleibote.example.yaml kanzleibote.yaml  # Unternehmen, Belegarten und Upload-Adressen
+docker compose up -d
+```
+
+Das Volume `kanzleibote-mail-documents` hält die Aufzeichnungen des Connectors; Port 8090 wird nur auf dem Loopback des Hosts veröffentlicht.
+
+**Kubernetes:** das Secret `kanzleibote-mail` mit den Schlüsseln `api-token` und `smtp-password` anlegen (`kubectl create secret generic … --from-literal`, wie in `kustomization.yaml`), die Upload-Adressen in `configmap.yaml` und SMTP-Host, Benutzer und Absender in `deployment.yaml` eintragen, dann `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. Eine Replik mit `strategy: Recreate`, wie in der Desktop-Form: Zwei Instanzen würden jeden Beleg zweimal schicken. Die Beispiel-NetworkPolicy lässt DNS und SMTP-Einlieferung (587, 465) zu öffentlichen Adressen hinaus.
+
+## Mehrere Unternehmen
+
+Ein Desktop hält die Anmeldung einer Person. Nach der Anmeldung listet das Upload-Programm die Unternehmen, die diese Person betreuen darf, und dieser eine Desktop bedient sie alle; jedes wird im Connector erlaubt ([Erlaubte Unternehmen](#erlaubte-unternehmen)).
+
+Unternehmen, die die Anmeldung einer anderen Person brauchen, brauchen einen zweiten Desktop mit eigenen Wine-, Dokumenten- und Status-Volumes, den derselbe Connector als zweiten Ordner-Standort anspricht (`kanzleibote.modes.folder.sites[…]`, [Connector](connector.md)). Zwei Desktops teilen nie ein Volume. **Geprüft ist die Form mit einem Desktop; der zweite Desktop ist eine Skizze, nicht durchgängig geprüft:**
+
+- Compose: `compose.second-desktop.yaml` neben der Compose-Datei des Desktops, gestartet mit `docker compose -f compose.yaml -f compose.second-desktop.yaml up -d`; seine Fernansicht liegt auf `127.0.0.1:6081`, sein Passwort ist `DESKTOP_SECOND_VIEW_PASSWORD`.
+- Kubernetes: `deploy/kubernetes/two-desktops`, die Desktop-Form mit einem zweiten Desktop in einem eigenen Pod und dem Schlüssel `desktop-2-view-password` im Secret `kanzleibote`. Weil der Connector Dokumente und Status des zweiten Desktops einbindet, müssen bei ReadWriteOnce-Speicher beide Pods auf einem Node laufen (dafür sorgt eine Pod-Affinität).
+
+Der zweite Desktop teilt den Prozess-Namespace des ersten nicht: Beide laufen unter derselben Benutzer-ID, und in einem Namespace könnte jeder die Anmeldung des anderen lesen. Der Connector sieht daher nicht, ob das zweite Programm läuft; er hat nur den Status des zweiten Desktops.
+
 ## Erlaubte Unternehmen
 
 Der Connector bedient nur die Unternehmen des Upload-Programms, die `KANZLEIBOTE_COMPANIES_ALLOWED` nennt, als Berater- und Mandantennummer mit Bindestrich, mehrere durch Kommas getrennt, zum Beispiel `29098-55003`. Leer, wie in beiden Beispielen, heißt: keines. Der Ordner des Unternehmens im Programm muss nach dem Schema Beraternummer - Mandantennummer benannt sein ([Anmeldung](anmeldung.md#den-unternehmensordner-einrichten-nur-beim-ersten-mal)). Bei Compose kommt der Wert aus `.env`; bei Kubernetes ist er ein einfacher Wert in `deployment.yaml`, den stattdessen eine ConfigMap liefern kann. `GET /v1/companies` am Connector zeigt, welche Unternehmen er gefunden hat und bedient ([Connector](connector.md)).
@@ -100,7 +155,7 @@ Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone
 
 | Was Sie sehen | Warum | Was zu tun ist |
 |---|---|---|
-| Der Pod bleibt `Pending` mit „didn't match Pod's node affinity/selector" | kein amd64-Node | einen amd64-Node hinzufügen; der Desktop läuft nicht auf arm64 |
+| Der Pod bleibt `Pending` mit „didn't match Pod's node affinity/selector" | kein amd64-Node für die Desktop-Form | einen amd64-Node hinzufügen oder die Mail-Form nehmen |
 | `exec format error` im Protokoll des Desktops | das Image läuft auf einer arm64-Maschine | auf amd64 betreiben |
 | Der Pod bleibt `Pending` wegen seiner Claims | keine Storage-Class, oder keine gesetzt | `storageClassName` in den Claims setzen |
 | `CreateContainerConfigError` | das Secret `kanzleibote` oder einer seiner Schlüssel fehlt | es wie in Schritt 2 anlegen |
@@ -114,4 +169,5 @@ Alles zum Desktop selbst steht unter [Fehlersuche](desktop.md#fehlersuche) auf d
 - **Das Wine-Volume enthält die Anmeldung** ([Desktop](desktop.md#sicherheit-wer-das-wine-volume-lesen-kann-kann-die-anmeldung-nutzen)). Verschlüsselter Speicher, keine geteilten Sicherungen, Zugang nur für die Personen, die die Anmeldung nutzen dürfen.
 - Der Connector teilt den Prozess-Namespace des Desktops, aber nicht seine Benutzer-ID: Er sieht Namen und Befehlszeilen der Prozesse des Desktops, nicht ihre Dateien oder ihre Umgebung ([Desktop](desktop.md#sicherheit-wer-das-wine-volume-lesen-kann-kann-die-anmeldung-nutzen)). Halten Sie die Benutzer-ID des Connectors verschieden von der des Desktops.
 - Die Fernansicht und der Connector werden nie auf einer öffentlichen Adresse veröffentlicht.
-- Ein Unternehmen je Installation, mit der Anmeldung einer seiner Personen.
+- Die Anmeldung einer Person je Desktop; die Anmeldung einer zweiten Person bekommt einen zweiten Desktop mit eigenen Volumes ([Mehrere Unternehmen](#mehrere-unternehmen)).
+- In der Mail-Form ist das SMTP-Passwort das Geheimnis, das zu schützen ist: in `.env` oder in einem Secret, nie im Repository.
