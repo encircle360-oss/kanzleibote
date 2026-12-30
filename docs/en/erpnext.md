@@ -129,6 +129,8 @@ With the immutable ledger a cancellation leaves the voucher's entries as they ar
 
 Other vouchers and later periods are not blocked: the check looks only at the cancelled vouchers whose entries are in the period being built.
 
+**Planned, not built.** A cancellation after a hand-over is meant to go out in the regular hand-over of the period its reversal falls into, as the reversal rows the ledger holds, linked to the voucher's document id; today that hand-over refuses the voucher instead, with the way out above. A correction hand-over proper is meant only for vouchers changed in place (their images, the settings or the version of the ledger rule): it compares each voucher's stored input with a fresh read, reverses the rows the tax office has, dated within the correction's own period, adds the new rows, issues a new id only for a changed image through the guarded path that supersedes the old one, and tells the tax office to delete the old document; a voucher is in at most one open correction.
+
 To protect a handed-over month in ERPNext, an Accounting Period (Accounting > Accounting Period) for the company and the month, with the voucher types closed, stops new or changed entries in it. A submitted regular hand-over offers the button Create Accounting Period, which asks first and then creates it for the hand-over's company and period; the app never creates one by itself ([User guide](user-guide.md#close-the-period)).
 
 ## Permissions and performance

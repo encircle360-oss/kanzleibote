@@ -1,6 +1,7 @@
 """The methods behind the buttons of a hand-over. Each checks the role, that the person may act for the hand-over's
 company (User Permission on Company) and the permission on the hand-over itself before it does anything."""
 
+import hashlib
 import io
 import zipfile
 
@@ -108,10 +109,16 @@ def downloadable(doc, row: str | None) -> list:
 	return found
 
 
-def content_of(file_row) -> bytes:
-	"""The bytes of the file: without encodings to try, File.get_content leaves a text file undecoded, and the batch
-	is no UTF-8."""
-	return frappe.get_doc("File", file_row.file).get_content(encodings=[])
+def content_of(doc, file_row) -> bytes:
+	"""The bytes of a file of the hand-over, refused when they are missing or no longer the ones that went out.
+	Without encodings to try, File.get_content leaves a text file undecoded, and the batch is no UTF-8."""
+	try:
+		content = frappe.get_doc("File", file_row.file).get_content(encodings=[])
+	except frappe.DoesNotExistError, OSError:
+		content = None
+	if content is None or hashlib.sha256(content).hexdigest() != file_row.file_hash:
+		frappe.throw(_(messages.FILE_CHANGED).format(file_row.file_name, doc.name))
+	return content
 
 
 @frappe.whitelist(methods=["GET"])
@@ -123,12 +130,12 @@ def download(handover: str, row: str | None = None) -> None:
 		buffer = io.BytesIO()
 		with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
 			for file in files:
-				archive.writestr(file.file_name, content_of(file))
+				archive.writestr(file.file_name, content_of(doc, file))
 		frappe.local.response.filename = f"{doc.name}.zip"
 		frappe.local.response.filecontent = buffer.getvalue()
 	else:
 		frappe.local.response.filename = files[0].file_name
-		frappe.local.response.filecontent = content_of(files[0])
+		frappe.local.response.filecontent = content_of(doc, files[0])
 	frappe.local.response.type = "download"
 	for file in files:
 		if file.state == READY:

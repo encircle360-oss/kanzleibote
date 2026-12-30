@@ -15,6 +15,7 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from kanzleibote import connector, handover_rules, messages
+from kanzleibote.api import content_of
 from kanzleibote.kanzleibote.doctype.tax_adviser_settings.tax_adviser_settings import for_company
 
 HANDOVER = "Handover"
@@ -53,7 +54,7 @@ def voucher_kinds(doc) -> dict[str, str]:
 
 
 def connector_kind(row, kinds: dict[str, str]) -> str:
-	return connector.kind_of(row.kind, kinds.get(row.file, ""))
+	return connector.kind_of(row.kind, kinds.get(row.source_file or "", ""))
 
 
 def due(doc, retry_refused: bool) -> list:
@@ -113,7 +114,11 @@ def deliver(name: str, retry_refused: bool = False) -> None:
 	for row in rows:
 		key = connector.idempotency_key(doc.name, row.name, row.file_hash)
 		row.idempotency_key = key
-		content = frappe.get_doc("File", row.file).get_content(encodings=[])
+		try:
+			content = content_of(doc, row)
+		except frappe.ValidationError as error:
+			note([row], str(error), "file_changed", REFUSED)
+			continue
 		try:
 			item = api.place(company, connector_kind(row, kinds), row.file_name, content, key)
 		except connector.Refusal as refusal:
