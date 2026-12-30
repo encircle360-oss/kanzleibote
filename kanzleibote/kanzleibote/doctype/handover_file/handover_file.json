@@ -20,7 +20,14 @@
   "idempotency_key",
   "column_break_connector",
   "reason",
-  "code"
+  "code",
+  "retries_section",
+  "attempt",
+  "handed_in_at",
+  "column_break_retries",
+  "retry_count",
+  "retry_since",
+  "history"
  ],
  "fields": [
   {
@@ -138,6 +145,53 @@
    "label": "Code",
    "read_only": 1,
    "allow_on_submit": 1
+  },
+  {
+   "fieldname": "retries_section",
+   "fieldtype": "Section Break",
+   "label": "Attempts",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "attempt",
+   "fieldtype": "Int",
+   "label": "Attempt",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "description": "Counts the hand-ins a person asked for after a refusal; each has a key of its own."
+  },
+  {
+   "fieldname": "handed_in_at",
+   "fieldtype": "Datetime",
+   "label": "Handed In At",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "column_break_retries",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "retry_count",
+   "fieldtype": "Int",
+   "label": "Retries",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "retry_since",
+   "fieldtype": "Datetime",
+   "label": "Retried Since",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "history",
+   "fieldtype": "Long Text",
+   "label": "Earlier Items",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "description": "Each earlier item at the connector with its outcome, one per line."
   }
  ],
  "index_web_pages_for_search": 0,

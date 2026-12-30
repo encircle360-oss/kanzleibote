@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 f855e05842e1b54b68fd4982126bb2098150f3f740788b274b0d0c4154a37d98 -->
+<!-- translated from docs/en/user-guide.md sha256 df773a1200b432f52ef3e36b3553fc0a979a95cf598a0398f74a97135b058030 -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -80,12 +80,18 @@ Ein Kanzleibote Manager kann eine gebuchte Übergabe stornieren. Ihre Belegkennu
 
 ### Lieferung über den Connector
 
-Kanzleibote > Connector enthält Adresse und Token des Kanzleibote Connectors, einmal je Site; ein Connector bedient jedes Unternehmen ([Kanzleibote Connector](connector.md)). Das Token wird verschlüsselt gespeichert und nirgends angezeigt, weder in einer Zeile noch in einer Meldung oder einem Protokoll.
+Kanzleibote > Connector enthält Adresse und Token des Kanzleibote Connectors, einmal je Site; ein Connector bedient jedes Unternehmen ([Kanzleibote Connector](connector.md)). Das Token wird verschlüsselt gespeichert und nirgends angezeigt, weder in einer Zeile noch in einer Meldung oder einem Protokoll. Nur ein System Manager liest oder ändert diesen Datensatz, da ein Token jedem Unternehmen des Connectors dient, und eine neue Adresse löscht das Token, damit es nie an eine Adresse geht, für die es nicht gegeben wurde; geben Sie das Token mit der neuen Adresse erneut ein. Einfaches `http` gehört nur auf denselben Rechner oder in ein privates Netz. Die App folgt keiner Weiterleitung: Eine Adresse, die mit einer antwortet, erhält nichts, und die Datei bleibt bereit.
 
-- **Bevor etwas hinausgeht**, muss die Beschreibung des Connectors die Schnittstelle 1 nennen und das Unternehmen mit der Art jeder Datei erlauben (das Paket als `package`, einzelne Belege als `invoice-out`, `invoice-in` oder `other`); ein Paket wird nie gemailt. Sonst wird die Erstellung mit dem Satz abgewiesen, und eine Datei einer gebuchten Übergabe ist damit *Abgelehnt*.
-- **Nach dem Buchen** gehen die Dateien, deren Weg *Connector* ist, im Hintergrund an den Connector. Jede Datei geht mit einem Idempotenzschlüssel hinein, der aus der Datei der Übergabe abgeleitet ist, so dass ein wiederholter Aufruf denselben Vorgang zurückgibt und die Datei nie zweimal einreicht.
+- **Bevor etwas hinausgeht**, muss die Beschreibung des Connectors die Schnittstelle 1 nennen und das Unternehmen mit der Art jeder Datei erlauben (das Paket als `package`, einzelne Belege als `invoice-out`, `invoice-in` oder `other`); ein Paket wird nie gemailt, und eine Art, deren Ordner beim Connector keine Datei aufnehmen kann, wird abgewiesen. Sonst wird die Erstellung mit dem Satz abgewiesen, und eine Datei einer gebuchten Übergabe ist damit *Abgelehnt*. Ein nicht erreichbarer Connector hält eine Erstellung nicht auf: Sie geht mit einer Warnung durch, und die Dateien gehen hinaus, sobald der Connector antwortet.
+- **Nach dem Buchen** gehen die Dateien, deren Weg *Connector* ist, im Hintergrund an den Connector. Jede Datei geht mit einem Idempotenzschlüssel hinein, der aus der Datei der Übergabe und ihrem Versuch abgeleitet ist, so dass ein wiederholter Aufruf denselben Vorgang zurückgibt und die Datei nie zweimal einreicht.
 - **Die Status** kommen vom Connector: Der Lauf alle fünf Minuten und die Schaltfläche **Lieferung prüfen** holen sie für jede Datei, die sich noch ändern kann (*Wird abgelegt*, *Wartet*, *Wird gesendet*, *Verschwunden*), und schreiben sie mit der Zeit der Prüfung an die Datei. Eine Datei endet *Hochgeladen* oder *Angenommen*, oder *Fehlgeschlagen*, *Nicht abgelegt*, *Nicht gesendet* oder *Unterbrochen* mit dem Grund und Code, den der Connector meldet.
-- **Eine Ablehnung** zeigt Grund, Code und Ausweg in der Tabelle der Dateien. Ist die Ursache behoben, reicht **An den Connector liefern** die abgelehnten Dateien mit denselben Schlüsseln erneut ein. Ein nicht erreichbarer Connector lässt die Datei *Bereit*; der nächste Lauf versucht es erneut.
+- **Was zurückkommt**, steht mit Grund, Code und Ausweg in der Tabelle der Dateien, zusammen mit dem, was der Connector ergänzt: dass er eine abgelehnte Datei wieder aus dem überwachten Ordner genommen hat, und ein weiteres Problem, das das Upload-Programm protokolliert hat.
+  - *Nicht abgelegt*: Der Connector konnte die Datei nicht ablegen und hat ihren Schlüssel freigegeben; der Lauf reicht sie mit demselben Schlüssel erneut ein.
+  - *Fehlgeschlagen*, *Nicht gesendet*, *Unterbrochen*: Das Upload-Programm oder der Mailserver hat die Datei abgelehnt, oder der Connector hat beim Senden angehalten; der Connector hält den Schlüssel an diesen Vorgang gebunden. Ist die Ursache behoben, reicht **An den Connector liefern** die Datei mit einem neuen Schlüssel erneut ein (der Versuch zählt hoch), nie von selbst; der frühere Vorgang und sein Ergebnis bleiben im Verlauf der Datei.
+  - Eine Ablehnung des Connectors selbst (*Abgelehnt*), etwa ein Unternehmen oder eine Art, die er nicht bedient, wartet ebenso auf eine Person.
+  - Eine vorübergehende Ablehnung (ein Ordner, der keine Datei aufnehmen kann, eine Datei desselben Namens im Ordner, ein Schreibfehler, ein Fehler des Connectors, ein Token, das er nicht annimmt) und ein nicht erreichbarer Connector lassen die Datei *Bereit*: Der Lauf versucht es nach einer Pause erneut, die mit jedem Versuch wächst, und hört nach zwei Tagen mit einem Satz auf, der das sagt.
+  - *Verschwunden*, oder ein Vorgang, den der Connector nicht mehr kennt, ohne Ergebnis nach sieben Tagen: Der Lauf fragt nicht mehr nach und sagt das; fragen Sie bei der Kanzlei nach, ob der Beleg angekommen ist.
+- **Eine Übergabe, die nach dem Einreichen ihrer Dateien storniert wird**, lässt diese Dateien dort: Beim Connector und in der Belegablage lässt sich nichts zurückziehen.
 
 ## Die Belegkennungen
 
