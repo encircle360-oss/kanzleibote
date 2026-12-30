@@ -122,6 +122,7 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `attachments` | no | further files stapled to the same document; only with `file` |
 | `settled_in_voucher` | no | `true` for an invoice paid within its own voucher, such as a sale at the till: its rows leave the partner account where it began instead of moving the gross amount |
 | `document_missing_reason` | no | releases a voucher without `file` with the reason; the reason is in the warnings of the hand-over. Refused next to `file` |
+| `reversal` | no | `true` for a voucher handed over before and cancelled since: its rows reverse the rows the tax office has, dated in this period, and link the document id the state holds for the same `source` (or `<kind>\|<number>`); it carries no `file`, gets no new id, and is refused when the state does not hold the voucher. Its amounts are those of the original with the opposite sign |
 
 ## Bookings
 

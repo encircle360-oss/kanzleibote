@@ -77,6 +77,9 @@ class Voucher:
 	settled: bool = False
 	# The voucher's own Belegfeld 1, such as a supplier's bill number; the default of its rows and its file names.
 	document_number: str = ""
+	# A voucher handed over before and cancelled since: its rows reverse the rows the tax office has, and they link
+	# the document id the state holds for it; it carries no file.
+	reversal: bool = False
 
 
 @dataclass(frozen=True)
@@ -414,7 +417,16 @@ def _read_vouchers(
 			reader.fail(where, f"duplicate source {source!r}; it identifies the voucher across hand-overs")
 		seen_sources.add(source)
 		missing_reason = reader.text(entry, "document_missing_reason", where, required=False).strip()
-		if files and missing_reason:
+		reversal = _flag(entry, "reversal", where, reader)
+		if reversal and files:
+			reader.fail(
+				where, "a reversal carries no file; its rows link the document of the voucher it reverses"
+			)
+		elif reversal:
+			warnings.append(
+				f"{where}: reverses the voucher handed over before; its rows link that voucher's document"
+			)
+		elif files and missing_reason:
 			reader.fail(where, "'document_missing_reason' is given, but the voucher has a document image")
 		elif not files and kind in INVOICE_KINDS and not missing_reason:
 			reader.fail(
@@ -458,6 +470,7 @@ def _read_vouchers(
 				document_missing_reason=missing_reason,
 				settled=_flag(entry, "settled_in_voucher", where, reader),
 				document_number=reader.text(entry, "document_number", where, required=False) or number,
+				reversal=reversal,
 			)
 		)
 	return vouchers

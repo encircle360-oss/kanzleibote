@@ -173,6 +173,15 @@ class DocumentIds:
 			key, entry = issued._entry(voucher, digests, problems)
 			if len(problems) > before:
 				continue
+			if voucher.reversal:
+				if entry is None:
+					problems.append(
+						f"{where}: reverses a voucher the state of document ids does not hold, so the document of its "
+						"rows is unknown. Give the state of the data set the voucher was handed over in."
+					)
+				elif entry.get("guid") and issue_ids:
+					result[voucher.id] = entry["guid"]
+				continue
 			issued.written.add(key)
 			if entry is not None and entry.get("pending"):
 				issued.warnings.append(

@@ -123,6 +123,7 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `attachments` | nein | weitere Dateien, an dasselbe Dokument geheftet; nur mit `file` |
 | `settled_in_voucher` | nein | `true` für eine Rechnung, die im selben Beleg bezahlt ist, etwa ein Barverkauf an der Kasse: ihre Zeilen lassen das Partnerkonto, wo es begann, statt den Bruttobetrag zu bewegen |
 | `document_missing_reason` | nein | gibt einen Beleg ohne `file` mit der Begründung frei; die Begründung steht in den Warnungen der Übergabe. Neben `file` wird sie abgewiesen |
+| `reversal` | nein | `true` für einen Beleg, der früher übergeben und seitdem storniert wurde: Seine Zeilen kehren die Zeilen um, die die Kanzlei hat, datiert in diesem Zeitraum, und verknüpfen die Beleg-ID, die der Stand für dieselbe `source` (oder `<kind>\|<number>`) hält; er trägt kein `file`, erhält keine neue ID und wird abgewiesen, wenn der Stand den Beleg nicht hält. Seine Beträge sind die des Originals mit umgekehrtem Vorzeichen |
 
 ## Buchungen
 
