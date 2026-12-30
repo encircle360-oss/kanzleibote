@@ -38,6 +38,7 @@ Take the mail shape when the tax office needs the documents only, or as a start 
 | Wine prefix with the sign-in | volume `kanzleibote-wine`, desktop only | PersistentVolumeClaim `kanzleibote-wine`, desktop only |
 | Documents (`/data/docs`) | volume `kanzleibote-documents`, both | PersistentVolumeClaim `kanzleibote-documents`, both |
 | Status (`/data/status`, `/watch/status`) | volume `kanzleibote-status`, read-only for the connector | `emptyDir`, read-only for the connector |
+| The connector's records (`/data/records`) | volume `kanzleibote-records`, connector only | PersistentVolumeClaim `kanzleibote-records`, connector only |
 | Remote view, port 6080 | host loopback only | not exposed; `kubectl port-forward` |
 | Connector, port 8090 | host loopback only | Service `kanzleibote-connector`, type ClusterIP |
 | Secrets | `.env` next to the compose file, never committed | a Secret you create; referenced by name only |
@@ -112,9 +113,10 @@ The connector alone, with `KANZLEIBOTE_MODES_MAIL_ENABLED=true` and the folder m
 | `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` or `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE` | its password, never both: in compose from `.env`, in Kubernetes as a file from the Secret |
 | `KANZLEIBOTE_MODES_MAIL_SMTP_FROM` | the sender address, an address of the company that the document store accepts |
 | `KANZLEIBOTE_COMPANIES_ALLOWED` | the companies the connector mails for; every company of the configuration file must be listed |
+| `KANZLEIBOTE_LIMITS_MAX_EXPANDED_BYTES` | how far a ZIP that is unpacked may expand in all, in every mode (default `200MB`) |
 | `kanzleibote.modes.mail.companies."[adviser-client]".kinds` | per company and kind of document the upload address the document store shows for it, in `/config/application.yaml`, read with `SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/` |
 
-The connector keeps its records and its mail outbox below `KANZLEIBOTE_ROOT` (`/data/docs`), so the mail shape, too, has a writable persistent volume there. Limits, retries and everything the connector does with each document are on the page [Connector](connector.md).
+The connector keeps its records and its mail outbox in `KANZLEIBOTE_RECORDS` (`/data/records`), on a volume of its own that only the connector's user can read. That is the volume that matters in the mail shape; mail mode alone places no file in a folder, so the mail shape has no documents volume. Limits, retries and everything the connector does with each document are on the page [Connector](connector.md).
 
 **Compose:**
 
@@ -125,7 +127,7 @@ cp kanzleibote.example.yaml kanzleibote.yaml  # companies, kinds and upload addr
 docker compose up -d
 ```
 
-The volume `kanzleibote-mail-documents` keeps the connector's records; port 8090 is published on the host's loopback only.
+The volume `kanzleibote-mail-records` keeps the connector's records and outbox; port 8090 is published on the host's loopback only.
 
 **Kubernetes:** create the Secret `kanzleibote-mail` with the keys `api-token` and `smtp-password` (`kubectl create secret generic … --from-literal`, as in `kustomization.yaml`); the password reaches the connector as a file (`KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE`). Put the upload addresses into `configmap.yaml`, and the allowed companies, the SMTP host, user and sender into `deployment.yaml`, then `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. One replica with `strategy: Recreate`, as in the desktop shape: two instances would mail every document twice. The example NetworkPolicy lets out DNS and SMTP submission (587, 465) to public addresses, IPv4 and IPv6.
 
@@ -146,7 +148,7 @@ The connector serves only the companies of the upload program named in `KANZLEIB
 
 ## Time zone
 
-The program writes the times in its log without an offset, in the desktop's time zone, and the connector reads them in the zone of `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. Both examples therefore set one zone three times: `TZ` of the desktop, `TZ` of the connector and `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. In compose, `KANZLEIBOTE_TIME_ZONE` in `.env` sets all three (empty: `Europe/Berlin`); in Kubernetes, change the three values in `deployment.yaml` together.
+The program writes the times in its log without an offset, in the desktop's time zone, and the connector reads them in the zone of `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. With the folder mode on, `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` is required, and each further folder site needs its `log-time-zone`; without it the connector does not start. Both examples therefore set one zone three times: `TZ` of the desktop, `TZ` of the connector and `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`; the second site of the sketch sets `log-time-zone`. In compose, `KANZLEIBOTE_TIME_ZONE` in `.env` sets all three (empty: `Europe/Berlin`); in Kubernetes, change the three values in `deployment.yaml` together.
 
 ## Upgrades
 

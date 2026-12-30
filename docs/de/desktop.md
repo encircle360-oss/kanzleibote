@@ -1,4 +1,4 @@
-<!-- translated from docs/en/desktop.md sha256 a20f05b1a181a9587608a873fac3fb6fcab3d3c5e4d089af048b5cad3570399e -->
+<!-- translated from docs/en/desktop.md sha256 4cb02402d0d652932c71aea2efce26511798972493ff84286af3c8a8ab53d3e7 -->
 # Desktop
 
 [English](../en/desktop.md)
@@ -106,7 +106,8 @@ Der Browser fragt zuerst nach Benutzer und Passwort (1, 2, 3), dann zeigt noVNC 
 ## Was einen Neustart überdauert
 
 - **Wine-Volume** (`/data/wine`): das Präfix mit den Laufzeiten, dem Programm, seinen Einstellungen und Protokollen und seiner gespeicherten Anmeldung. Ein Neustart installiert nichts erneut.
-- **Dokumenten-Volume** (`/data/docs`): die überwachten Ordner, die Ablage und die Aufzeichnungen des Connectors in `.kanzleibote/`.
+- **Dokumenten-Volume** (`/data/docs`): die überwachten Ordner, die Ablage und der Staging-Ordner des Connectors in `.kanzleibote/`.
+- **Das Volume der Aufzeichnungen des Connectors** (`/data/records`): seine Aufzeichnungen, Schlüssel und Indizes, nur für den Connector lesbar und nie im Desktop eingebunden.
 - **Status-Volume** (`/data/status`): vom Desktop bei jedem Start und alle 30 Sekunden neu geschrieben; nichts darin muss aufbewahrt werden.
 - Nicht aufbewahrt, wenn der Container neu angelegt wird: das Profil von Firefox, das nach der Anmeldung nicht gebraucht wird, und `/tmp` des Containers.
 
@@ -155,7 +156,7 @@ Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone
 | Die Fernansicht bleibt schwarz oder noVNC verbindet nicht | Programm oder Bildschirm starten noch | eine Minute warten; `supervisorctl -c /etc/desktop/supervisord.conf status` im Container zeigt jeden Teil |
 | Das Fenster des Programms erscheint nicht | ein Fehler unter Wine | siehe [Bekannte Fehler unter Wine](#bekannte-fehler-unter-wine) und `desktop-logs/app-stdout.log` im Präfix |
 | Der Connector meldet keine gespeicherte Anmeldung | die Sitzung ist abgelaufen oder wurde widerrufen | neu anmelden ([Anmeldung](anmeldung.md)) |
-| Ein XML-Paket bleibt im Ordner, das Programm zeigt einen Fehlerdialog mit `DCO01301` | der Bestand des Unternehmens nutzt die neue Version des Belegspeichers des Herstellers | einfache Belegdateien hochladen und das Unternehmen nicht in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` führen ([Beobachtet](#beobachtet)) |
+| Das Programm zeigt für ein XML-Paket einen Fehlerdialog mit `DCO01301`, und der Connector meldet die Datei `removed_from_folder` | der Bestand des Unternehmens nutzt die neue Version des Belegspeichers des Herstellers; der Connector hat die abgewiesene Datei wieder aus dem Ordner genommen | einfache Belegdateien hochladen und das Unternehmen nicht in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` führen ([Beobachtet](#beobachtet)) |
 | Dateien bleiben im überwachten Ordner liegen | das automatische Hochladen ist aus, oder das Programm ist nicht angemeldet | nach der Prüfung **Automatisch hochladen** einschalten ([Anmeldung](anmeldung.md)) |
 
 ## Bekannte Fehler unter Wine
@@ -188,7 +189,7 @@ Beobachtet mit Version 5.51 des Programms und Wine 11.0 (Dezember 2026), mit von
 - **Unternehmensordner** werden nach der Anmeldung im Fenster des Programms angelegt, mit dem dort gewählten Namensschema Beraternummer - Mandantennummer; jedes Unternehmen bekommt einen Ordner je Belegtyp, den sein Belegspeicher anbietet.
 - **Einfache Belegdateien** werden unbeaufsichtigt hochgeladen: 5 bis 11 Sekunden vom Aufruf des Connectors bis zur Datei in der Ablage.
 - **XML-Pakete** werden ohne weitere Ordnereinrichtung aus dem Ordner „ohne Belegtyp" abgeholt und auf einem Bestand mit der vorigen Version des Belegspeichers des Herstellers in etwa 10 Sekunden hochgeladen, einmal in 33 Sekunden.
-- **Auf einem Bestand mit der neuen Version des Belegspeichers** wird das Paket abgewiesen (Fehler `DCO01301`): Die Datei bleibt im Ordner, und das Programm zeigt einen Fehlerdialog; einfache Dateien werden angenommen. Die Umstellung auf die neue Version nimmt die Kanzlei vor, und sie lässt sich nicht rückgängig machen. Nach der Hilfe des Herstellers wird die XML-Schnittstelle für die neue Version „voraussichtlich ab Q4/2027" erwartet.
+- **Auf einem Bestand mit der neuen Version des Belegspeichers** wird das Paket abgewiesen (Fehler `DCO01301`): Die Datei bleibt im Ordner, und das Programm zeigt einen Fehlerdialog; einfache Dateien werden angenommen. Der Connector nimmt eine abgewiesene Datei, die er abgelegt hat, inzwischen wieder aus dem Ordner (Zustand `removed_from_folder`), damit das Programm sie nicht weiter versucht; niemand muss sie von Hand entfernen. Die Umstellung auf die neue Version nimmt die Kanzlei vor, und sie lässt sich nicht rückgängig machen. Nach der Hilfe des Herstellers wird die XML-Schnittstelle für die neue Version „voraussichtlich ab Q4/2027" erwartet.
 - **Aufbau der Ablage:** Das Programm verschiebt jede hochgeladene Datei nach `<ablage>/<berater>-<mandant>-Archiv/<belegtyp>-Archiv/<name>-<jjmmtt>-<hhmmss>.<endung>`.
 - **Protokolle:** Das Programm schreibt drei Protokolle je Tag, `final<jjjjmmtt>.log` mit den Ergebnissen, `state<jjjjmmtt>.log` und `details<jjjjmmtt>.log`. Der Status-Schreiber kopiert die final- und state-Protokolle der letzten drei Tage.
 

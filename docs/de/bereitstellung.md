@@ -1,4 +1,4 @@
-<!-- translated from docs/en/deployment.md sha256 3648974cc0a032c827e4700cfacaa6d6f972b27fe3f29c66c247387c53d81657 -->
+<!-- translated from docs/en/deployment.md sha256 6ed0dccd5fbc5645dbd9e7b4e6112969036e451f22591a611a4fb1656125a74d -->
 # Bereitstellung
 
 [English](../en/deployment.md)
@@ -39,6 +39,7 @@ Nehmen Sie die Mail-Form, wenn die Kanzlei nur die Belege braucht, oder als Anfa
 | Wine-Präfix mit der Anmeldung | Volume `kanzleibote-wine`, nur der Desktop | PersistentVolumeClaim `kanzleibote-wine`, nur der Desktop |
 | Dokumente (`/data/docs`) | Volume `kanzleibote-documents`, beide | PersistentVolumeClaim `kanzleibote-documents`, beide |
 | Status (`/data/status`, `/watch/status`) | Volume `kanzleibote-status`, für den Connector nur lesbar | `emptyDir`, für den Connector nur lesbar |
+| Die Aufzeichnungen des Connectors (`/data/records`) | Volume `kanzleibote-records`, nur der Connector | PersistentVolumeClaim `kanzleibote-records`, nur der Connector |
 | Fernansicht, Port 6080 | nur Loopback des Hosts | nicht veröffentlicht; `kubectl port-forward` |
 | Connector, Port 8090 | nur Loopback des Hosts | Service `kanzleibote-connector`, Typ ClusterIP |
 | Geheimnisse | `.env` neben der Compose-Datei, nie eingecheckt | ein Secret, das Sie anlegen; nur über seinen Namen referenziert |
@@ -113,9 +114,10 @@ Der Connector allein, mit `KANZLEIBOTE_MODES_MAIL_ENABLED=true` und ausgeschalte
 | `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` oder `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE` | sein Passwort, nie beides: bei Compose aus `.env`, bei Kubernetes als Datei aus dem Secret |
 | `KANZLEIBOTE_MODES_MAIL_SMTP_FROM` | die Absenderadresse, eine Adresse des Unternehmens, die der Belegspeicher annimmt |
 | `KANZLEIBOTE_COMPANIES_ALLOWED` | die Unternehmen, für die der Connector mailt; jedes Unternehmen der Konfigurationsdatei muss darin stehen |
+| `KANZLEIBOTE_LIMITS_MAX_EXPANDED_BYTES` | wie weit ein ZIP, das entpackt wird, sich insgesamt ausdehnen darf, in jedem Modus (Vorgabe `200MB`) |
 | `kanzleibote.modes.mail.companies."[Berater-Mandant]".kinds` | je Unternehmen und Belegart die Upload-Adresse, die der Belegspeicher dafür zeigt, in `/config/application.yaml`, gelesen mit `SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/` |
 
-Der Connector hält seine Aufzeichnungen und seinen Mail-Ausgang unter `KANZLEIBOTE_ROOT` (`/data/docs`), daher hat auch die Mail-Form dort ein beschreibbares, dauerhaftes Volume. Grenzen, Wiederholungen und alles, was der Connector mit jedem Beleg tut, stehen auf der Seite [Connector](connector.md).
+Der Connector hält seine Aufzeichnungen und seinen Mail-Ausgang in `KANZLEIBOTE_RECORDS` (`/data/records`), auf einem eigenen Volume, das nur der Benutzer des Connectors lesen kann. Das ist das Volume, auf das es in der Mail-Form ankommt; der Mail-Modus allein legt keine Datei in einen Ordner, daher hat die Mail-Form kein Dokumenten-Volume. Grenzen, Wiederholungen und alles, was der Connector mit jedem Beleg tut, stehen auf der Seite [Connector](connector.md).
 
 **Compose:**
 
@@ -126,7 +128,7 @@ cp kanzleibote.example.yaml kanzleibote.yaml  # Unternehmen, Belegarten und Uplo
 docker compose up -d
 ```
 
-Das Volume `kanzleibote-mail-documents` hält die Aufzeichnungen des Connectors; Port 8090 wird nur auf dem Loopback des Hosts veröffentlicht.
+Das Volume `kanzleibote-mail-records` hält Aufzeichnungen und Mail-Ausgang des Connectors; Port 8090 wird nur auf dem Loopback des Hosts veröffentlicht.
 
 **Kubernetes:** das Secret `kanzleibote-mail` mit den Schlüsseln `api-token` und `smtp-password` anlegen (`kubectl create secret generic … --from-literal`, wie in `kustomization.yaml`); das Passwort erreicht den Connector als Datei (`KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE`). Die Upload-Adressen in `configmap.yaml` und die erlaubten Unternehmen, SMTP-Host, Benutzer und Absender in `deployment.yaml` eintragen, dann `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. Eine Replik mit `strategy: Recreate`, wie in der Desktop-Form: Zwei Instanzen würden jeden Beleg zweimal schicken. Die Beispiel-NetworkPolicy lässt DNS und SMTP-Einlieferung (587, 465) zu öffentlichen Adressen hinaus, IPv4 und IPv6.
 
@@ -147,7 +149,7 @@ Der Connector bedient nur die Unternehmen des Upload-Programms, die `KANZLEIBOTE
 
 ## Zeitzone
 
-Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone des Desktops, und der Connector liest sie in der Zone von `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. Beide Beispiele setzen deshalb eine Zone dreimal: `TZ` des Desktops, `TZ` des Connectors und `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. Bei Compose setzt `KANZLEIBOTE_TIME_ZONE` in `.env` alle drei (leer: `Europe/Berlin`); bei Kubernetes die drei Werte in `deployment.yaml` gemeinsam ändern.
+Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone des Desktops, und der Connector liest sie in der Zone von `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. Mit eingeschaltetem Ordner-Modus ist `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` Pflicht, und jeder weitere Ordner-Standort braucht seine `log-time-zone`; ohne sie startet der Connector nicht. Beide Beispiele setzen deshalb eine Zone dreimal: `TZ` des Desktops, `TZ` des Connectors und `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`; der zweite Standort der Skizze setzt `log-time-zone`. Bei Compose setzt `KANZLEIBOTE_TIME_ZONE` in `.env` alle drei (leer: `Europe/Berlin`); bei Kubernetes die drei Werte in `deployment.yaml` gemeinsam ändern.
 
 ## Aktualisierungen
 

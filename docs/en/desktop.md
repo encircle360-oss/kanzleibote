@@ -105,7 +105,8 @@ The browser first asks for the user and the password (1, 2, 3), then noVNC shows
 ## What survives a restart
 
 - **Wine volume** (`/data/wine`): the prefix with the runtimes, the program, its settings and logs, and its stored sign-in. A restart installs nothing again.
-- **Documents volume** (`/data/docs`): the watched folders, the archive, and the connector's records in `.kanzleibote/`.
+- **Documents volume** (`/data/docs`): the watched folders, the archive, and the connector's staging folder in `.kanzleibote/`.
+- **The connector's records volume** (`/data/records`): its item records, keys and indexes, readable only by the connector and never mounted into the desktop.
 - **Status volume** (`/data/status`): rewritten by the desktop at every start and every 30 seconds; nothing in it needs to be kept.
 - Not kept across the re-creation of the container: Firefox's profile, which is not needed after the sign-in, and the container's `/tmp`.
 
@@ -154,7 +155,7 @@ The program writes the times in its log without an offset, in the desktop's time
 | The remote view stays black or noVNC cannot connect | the program or the display is still starting | wait a minute; `supervisorctl -c /etc/desktop/supervisord.conf status` in the container shows each part |
 | The program's window does not appear | a fault under Wine | see [Known faults under Wine](#known-faults-under-wine) and `desktop-logs/app-stdout.log` in the prefix |
 | The connector reports no stored sign-in | the session ended or was revoked | sign in again ([Sign-in](sign-in.md)) |
-| An XML package stays in the folder, the program shows an error dialog with `DCO01301` | the company's data set uses the new version of the vendor's document store | upload plain document files, and keep the company out of `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` ([Observed](#observed)) |
+| The program shows an error dialog with `DCO01301` for an XML package, and the connector reports the file `removed_from_folder` | the company's data set uses the new version of the vendor's document store; the connector took the refused file back out of the folder | upload plain document files, and keep the company out of `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` ([Observed](#observed)) |
 | Files stay in the watched folder | automatic upload is off, or the program is not signed in | switch on **Automatisch hochladen** after checking ([Sign-in](sign-in.md)) |
 
 ## Known faults under Wine
@@ -187,7 +188,7 @@ Observed with version 5.51 of the program and Wine 11.0 (December 2026), with th
 - **Company folders** are created in the program's window after the sign-in, with the naming scheme adviser number - client number chosen there; each company gets one folder per document type its document store offers.
 - **Plain document files** are uploaded unattended: 5 to 11 seconds from the call to the connector to the file in the archive.
 - **XML packages** are picked up from the folder "ohne Belegtyp" without any further folder configuration and, on a data set of the previous version of the vendor's document store, uploaded in about 10 seconds, once in 33 seconds.
-- **On a data set of the new version of the document store**, the package is refused (error `DCO01301`): the file stays in the folder and the program shows an error dialog; plain files are accepted. The conversion to the new version is made by the tax office and cannot be undone. According to the vendor's help, the XML interface is expected for the new version "voraussichtlich ab Q4/2027".
+- **On a data set of the new version of the document store**, the package is refused (error `DCO01301`): the file stays in the folder and the program shows an error dialog; plain files are accepted. The connector now takes a refused file it placed back out of the folder (state `removed_from_folder`), so that the program stops trying it; nobody has to remove it by hand. The conversion to the new version is made by the tax office and cannot be undone. According to the vendor's help, the XML interface is expected for the new version "voraussichtlich ab Q4/2027".
 - **Archive layout:** the program moves each uploaded file to `<archive>/<adviser>-<client>-Archiv/<document type>-Archiv/<name>-<yymmdd>-<hhmmss>.<ext>`.
 - **Logs:** the program writes three logs per day, `final<yyyymmdd>.log` with the results, `state<yyyymmdd>.log` and `details<yyyymmdd>.log`. The status writer copies the final and state logs of the last three days.
 
