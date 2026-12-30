@@ -17,7 +17,7 @@ class KanzleibotePropertiesTest {
   @Test
   void theCompaniesLieBelowBelegeAndNoneIsAllowedUnlessConfigured() {
     KanzleiboteProperties.Companies companies =
-        new KanzleiboteProperties(Path.of("/data/docs"), null, null).companies();
+        new KanzleiboteProperties(Path.of("/data/docs"), null, null, null).companies();
 
     assertThat(companies.base()).isEqualTo(Path.of("/data/docs/belege"));
     assertThat(companies.allowed()).isEmpty();
@@ -29,16 +29,21 @@ class KanzleibotePropertiesTest {
         new KanzleiboteProperties(
                 Path.of("/data/docs"),
                 new KanzleiboteProperties.Companies(
-                    Path.of("/data/docs/x/../upload"), List.of(" 01001-0001", "29098-55003")),
+                    Path.of("/data/docs/x/../upload"),
+                    List.of(" 01001-0001", "29098-55003"),
+                    List.of("29098-55003")),
+                null,
                 null)
             .companies();
 
     assertThat(companies.base()).isEqualTo(Path.of("/data/docs/upload"));
     assertThat(companies.allowed()).containsExactly("1001-1", "29098-55003");
+    assertThat(companies.previousStore()).containsExactly("29098-55003");
     assertThat(
             new KanzleiboteProperties(
                     Path.of("/data/docs"),
-                    new KanzleiboteProperties.Companies(Path.of("/data/docs"), null),
+                    new KanzleiboteProperties.Companies(Path.of("/data/docs"), null, null),
+                    null,
                     null)
                 .companies()
                 .base())
@@ -50,7 +55,8 @@ class KanzleibotePropertiesTest {
     assertThatThrownBy(() ->
             new KanzleiboteProperties(
                 Path.of("/data/docs"),
-                new KanzleiboteProperties.Companies(null, List.of("1001-1", "Muster GmbH")),
+                new KanzleiboteProperties.Companies(null, List.of("1001-1", "Muster GmbH"), null),
+                null,
                 null))
         .isInstanceOf(InvalidConfigurationException.class)
         .hasMessage(
@@ -59,7 +65,8 @@ class KanzleibotePropertiesTest {
     assertThatThrownBy(() ->
             new KanzleiboteProperties(
                 Path.of("/data/docs"),
-                new KanzleiboteProperties.Companies(Path.of("/data/other"), null),
+                new KanzleiboteProperties.Companies(Path.of("/data/other"), null, null),
+                null,
                 null))
         .isInstanceOf(InvalidConfigurationException.class)
         .hasMessage(

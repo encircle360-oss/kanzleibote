@@ -2,7 +2,7 @@
 
 [Deutsch](../de/connector.md)
 
-The Kanzleibote Connector is a small HTTP service. A system hands a document to it for a company; the connector checks the file and places it atomically in the folder that the user's own copy of the vendor's upload program watches for that company and document type. The upload program, run by the company itself with the personal sign-in of one of its people, uploads it. The connector reads the program's result log and reports per file whether it is waiting, uploaded or refused, with the reason and code the program logged.
+The Kanzleibote Connector is a small HTTP service. A system hands a document to it for a company; the connector checks the file and delivers it in the mode its configuration sets for that company and kind: in folder mode it places the file atomically in the folder that the user's own copy of the vendor's upload program watches for that company and document type, in mail mode it sends the document by e-mail to the upload address of the company's document store ([Modes](#modes)). The upload program, run by the company itself with the personal sign-in of one of its people, uploads it. The connector reads the program's result log and reports per file whether it is waiting, uploaded or refused, with the reason and code the program logged.
 
 ![The start of the connector](../bilder/connector-banner.svg)
 
@@ -81,6 +81,7 @@ The connector is configured by environment variables (or the equivalent keys und
 | `KANZLEIBOTE_ROOT` | `/data/docs` | the documents folder shared with the upload program; the staging folder `.kanzleibote/staging` lies below it |
 | `KANZLEIBOTE_RECORDS` | `/data/records` | the connector's own folder for item records, keys and indexes, on a volume of its own, readable only by the connector's user (folders 0700, files 0600) |
 | `KANZLEIBOTE_COMPANIES_BASE` | `<root>/belege` | the folder in which the upload program creates one folder per company; inside the root |
+| `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` | none | the companies whose document store is on the previous version, the only ones that take the package kind, separated by commas |
 | `KANZLEIBOTE_COMPANIES_ALLOWED` | none | the companies the connector may use, as `adviser-client`, separated by commas, such as `1001-1,29098-55003` |
 | `KANZLEIBOTE_WATCHER_STATUS` | – | the desktop's status folder with `setup.json` and `session.json`, mounted read-only |
 | `KANZLEIBOTE_WATCHER_LOG_DIRECTORY` | – | the folder with the copies of the result log, such as `/data/status/log` |
@@ -122,6 +123,93 @@ A company offers only the kinds it has folders for; the set differs per company.
 `GET /v1/companies` lists every company folder found, allowed or not, with its kinds and folder names; `GET /v1/companies/{company}` shows one:
 
 ![One company with its kinds](../bilder/connector-company.svg)
+
+## Modes
+
+The connector is the one delivery service for all of a user's companies. Configuration alone decides, per allowed company and kind, how a document is delivered; a call only names company and kind and cannot choose the mode. Both modes can be on at once, each on its own:
+
+| Mode | Switch | What it does | Needs |
+|---|---|---|---|
+| `folder` | `KANZLEIBOTE_MODES_FOLDER_ENABLED` (default `true`) | places the file in the folder that the user's copy of the upload program watches for the company and kind | a desktop per signed-in person, the documents and status volumes |
+| `mail` | `KANZLEIBOTE_MODES_MAIL_ENABLED` (default `false`) | sends the document by e-mail to the upload address of the company's document store for that kind | an SMTP server and the upload addresses; no desktop |
+
+A kind configured for a company in mail mode is served by mail; every other kind the company's folder offers is served by the folder. The answer of `GET /v1`, `GET /v1/companies` and the health component `delivery` name the mode of each allowed company and kind. With mail mode alone the connector starts and is healthy without desktop, status volume, watched folder or shared PID namespace; it needs only a writable `KANZLEIBOTE_RECORDS` for its records and outbox.
+
+**Store version.** The package kind (documents with ids in the format of the vendor's XML interface) exists only on the previous version of the document store. It is offered only for companies listed in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE`; for any other company a package is refused with 409 `kind_not_supported_by_store`. Mail mode never takes a package.
+
+### Folder mode and several sites
+
+A desktop holds the sign-in of one person and serves every company that person may serve. Companies that need another person's sign-in need a second desktop. One connector serves several desktops as folder sites: the default site comes from `KANZLEIBOTE_ROOT`, `KANZLEIBOTE_COMPANIES_BASE` and `KANZLEIBOTE_WATCHER_*`; further sites are configured under `kanzleibote.modes.folder.sites`:
+
+```yaml
+kanzleibote:
+  modes:
+    folder:
+      sites:
+        - name: second                      # lower-case letters, digits, hyphens
+          root: /data/second/docs           # the second desktop's documents volume
+          companies-base: /data/second/docs/belege   # default <root>/belege
+          status: /data/second/status
+          log-directory: /data/second/status/log
+          log-time-zone: Europe/Berlin       # required for every site
+          # proc and process-name only when the connector shares that desktop's PID namespace;
+          # without them the health shows the site's status files only
+```
+
+Each company is bound to the site whose base holds its folder. A company found on two sites is used on neither and refused with 409 `company_on_two_sites`; the health lists it under `conflictingCompanies`. Each site has its own staging folder below its own root, on the file system of its watched folders. Only one site is tested end to end so far.
+
+### Mail mode
+
+The connector sends each document as the only attachment of one mail to the upload address the vendor gives the company's document store for that kind. The addresses go in a configuration file, because their keys cannot be written as variables:
+
+```yaml
+# /config/application.yaml, read with SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/
+kanzleibote:
+  modes:
+    mail:
+      companies:
+        "[1001-1]":
+          kinds:
+            invoice-in: <upload address of 1001-1 for incoming invoices>
+            cash: <upload address of 1001-1 for cash documents>
+        "[29098-55003]":
+          kinds:
+            invoice-in: <upload address of 29098-55003 for incoming invoices>
+```
+
+Every company listed there must be allowed. The SMTP server and the sender:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KANZLEIBOTE_MODES_MAIL_SMTP_HOST` | – | the SMTP server |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_PORT` | `587` | its port |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_TLS` | `starttls` | `starttls` (required before anything is sent), `implicit` (TLS from the first byte) or `none` |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_ALLOW_PLAIN` | `false` | must be `true` for `none`; otherwise the connector refuses to start |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME` | – | the sign-in at the server; none when unset |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` | – | its password; or `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE` with the password on one line, never both |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_FROM` | – | the sender address |
+| `KANZLEIBOTE_MODES_MAIL_LIMITS_MAX_BYTES` | `20MB` | the largest mail, with its attachment encoded |
+| `KANZLEIBOTE_MODES_MAIL_LIMITS_MAX_ATTACHMENTS` | `10` | the most attachments per mail |
+| `KANZLEIBOTE_MODES_MAIL_RETRY_ATTEMPTS` | `5` | how often a mail is tried |
+| `KANZLEIBOTE_MODES_MAIL_RETRY_BACKOFF` | `1m` | the wait after the first failed attempt, doubled after each further one |
+| `KANZLEIBOTE_MODES_MAIL_POLL_INTERVAL` | `5s` | how often the outbox looks for due mails |
+
+The two limits are what users of the store report, about 20 MB per mail and about ten attachments; the vendor has not confirmed them. A mail is larger than its document, as the attachment is encoded: a document of about 15 MB is the most that fits 20 MB.
+
+A mailed item, as the connector reports it once the mail server accepted the mail:
+
+![A mailed item](../bilder/connector-mail-item.svg)
+
+What mail mode takes and what it cannot do:
+
+- **PDF and TIFF only.** The store reads attachments of these types; a PDF e-invoice with embedded XML is a PDF. A pure XML file is refused with 415 `unsupported_type_for_mail`, a mail beyond the limit with 413 `too_large_for_mail`. A ZIP of PDF and TIFF files is unpacked, one mail per document.
+- **One document per mail.** Grouping several documents into one mail is not offered yet.
+- **No ids, no links to bookings.** A mailed document carries no document id, so it is not linked to a booking; the package kind and its description file are refused.
+- **Only what the mail server says.** The connector knows whether its mail server accepted or refused a mail; whether the mail reached the document store is not knowable in this mode, and no state claims it.
+- **The same checks first.** Type by content, size, file name and the idempotency key are checked before anything is stored; a repeated call never sends a second mail.
+- **A persisted outbox.** The item and a copy of each document are stored before the call returns, readable only by the connector's own user, and the copy is removed once its mail is accepted or given up. Retries survive a restart. An attempt is marked before its mail goes out; if the connector stops during it, the file becomes `interrupted` and is never sent again, because whether the server accepted it is not known.
+- **No addresses in the log.** The log names the item, the file name, the company, the kind and the outcome, never an address or content; the description and the health never show an address. The `reply` of a refused mail is the mail server's own text and may name the upload address; it is shown in the item, because the caller is the company itself, and never logged.
+- **Attempts that did not finish.** The outbox syncs each copy and its folder before the item is stored, and syncs the mark of an attempt before the mail goes out. An attempt still marked when the next run of the outbox starts, or when the connector starts, did not finish: the file becomes `interrupted` and is not sent again. The wait between two attempts is at most six hours. The item, its entry in the company index and the key are written before the mark that lets the outbox send it; a start after a stop in between sends the item if its key was written and otherwise marks it `not_sent` with `error` `interrupted`, so one call never leads to two mails. The outbox reads only the items that still have a mail to send.
 
 ## Sending files
 
@@ -196,8 +284,13 @@ Each file is written and synced in `.kanzleibote/staging` on the same file syste
 | `failed` | the upload program refused the file; `reason` and `code` carry what it logged |
 | `gone` | the file left the folder, and the result log names no result for it: the program may still be working on it, or someone removed it |
 | `not_placed` | the connector could not write the file; the key stays free for a retry |
+| `sending` | mail mode: the mail waits for its first or a further attempt |
+| `accepted` | mail mode: the mail server accepted the mail, at `accepted_at`; whether it reached the store is not known |
+| `failed` (mail) | mail mode: the mail server refused the mail, with `reply_code` and `reply`; a 5xx reply at once, a 4xx reply after the last attempt |
+| `not_sent` | mail mode: no mail server replied in all attempts; `reason` says why |
+| `interrupted` | mail mode: the connector stopped during an attempt; whether the mail was accepted is not known, so it is not sent again |
 
-An item has the most pressing state of its files, in the order `not_placed`, `failed`, `waiting`, `gone`, `uploaded`.
+Every item names its `mode`. An item has the most pressing state of its files, in the order `not_placed`, `not_sent`, `failed`, `interrupted`, `waiting`, `sending`, `gone`, `uploaded`, `accepted`.
 
 What the program logs, as observed:
 
@@ -238,7 +331,10 @@ The connector reads them tolerantly:
 
 `/actuator/health/liveness` and `/actuator/health/readiness` need no token and answer `{"status":"UP"}`; they do not depend on the upload program or on any company. The component `links` checks, at start and then at most once a minute and without creating anything in the watched folders, that every folder of every allowed company is on the same device as the staging folder and writable for the connector. A kind whose folder fails is refused with 503 `folder_not_usable`, after the idempotency key is checked, so a retry of an item already placed still gets its 200; the company shows the folders and reasons under `unusable_folders` in `GET /v1/companies/{company}` and `folders_usable: false` in `GET /v1`; its other kinds and every other company go on. The same device does not prove that a link works, as two mounts of one file system refuse it too; placement then refuses with the same code and the item is `not_placed`.
 
-`/actuator/health` needs the token. Its component `watcher` is up while the upload program runs and shows the program's process, the sign-in as the desktop reports it in `session.json` (never a credential), the desktop's setup state, the allowed companies that have a folder with their kinds and folder names, and under `missingCompanies` the allowed companies without a folder:
+`/actuator/health` needs the token. It has two components of its own:
+
+- `delivery`, always up: the enabled `modes`; per allowed company and kind the mode that serves it, with site and folder in folder mode and never an address; under `missingCompanies` the allowed companies that neither a folder site nor the mail configuration knows; under `conflictingCompanies` the companies found on two folder sites. A problem of one company never blocks another.
+- `watcher`, with folder mode only: per folder site whether its upload program runs (when the connector shares that desktop's PID namespace), the sign-in as the desktop reports it in `session.json` (never a credential) and the desktop's setup state. It is down while a site's program does not run.
 
 ![The health answer](../bilder/connector-health.svg)
 
@@ -273,6 +369,9 @@ The connector reads them tolerantly:
 | an item is `gone` and stays so | the file left the folder without a line in the copied result log: check that `KANZLEIBOTE_WATCHER_LOG_DIRECTORY` points to the desktop's `log/` and that both containers share the time zone |
 | `failed` with a reason and a code | the upload program refused the file; the reason is the program's own text. Fix the cause in the document or in the vendor's store and send it again with a new key |
 | the health component `watcher` is `DOWN` | the upload program does not run, or the connector does not share the desktop's PID namespace |
+| a mail item stays `sending` | the mail server answered with 4xx or not at all; the item shows `reply_code`, `reply` or `reason` and `next_attempt_at` |
+| a mail item is `failed` with a reply code | the mail server refused the mail; the reply text is the server's own |
+| a mail item is `interrupted` | the connector stopped while it sent the mail; check in the store whether the document arrived before sending it again with a new key |
 | the connector does not start | the log names the setting: token missing or doubled, an allowed company that is no `adviser-client`, a base outside the root |
 
 **Known faults.** A refused file stays in the watched folder until someone removes it, and the program shows an error dialog for it. A line of the final log in a shape the parser does not know is skipped, and the file then stays `waiting` or `gone`.
@@ -281,7 +380,7 @@ The connector reads them tolerantly:
 
 ## Pictures of this page
 
-The pictures are made from a real run of the jar with invented data, never by hand: `scripts/make_connector_pictures.sh` starts the jar against a temporary folder with two invented companies, makes the calls shown above and renders the answers with `scripts/render_terminal.py` into `docs/bilder/connector-*.svg`. Run it from the root of the repository with Java 25, curl and Python 3; without an argument it builds the jar first.
+The pictures are made from a real run of the jar with invented data, never by hand: `scripts/make_connector_pictures.sh` starts the jar against a temporary folder with two invented companies, one kind of the second in mail mode against a small SMTP server of its own on loopback, makes the calls shown above and renders the answers with `scripts/render_terminal.py` into `docs/bilder/connector-*.svg`. Run it from the root of the repository with Java 25, curl and Python 3; without an argument it builds the jar first.
 
 ## Development
 
@@ -305,4 +404,6 @@ The native image builder is capped at 6 GB of heap. The CI workflow `connector.y
 ## Not verified
 
 - **The folder names of all document types.** Seen so far are the seven in the table; others are listed under `unknown_folders`.
+- **Mail mode against the real store.** The connector was tested with a fake mail server only: TLS, sign-in, the limits of about 20 MB and ten attachments per mail and how the store reads the attachments were not checked against the vendor's service.
+- **Several folder sites end to end.** Only one site was run with a desktop.
 - **Other final states.** The final log of a real day held only `FileDeletedOrMoved`, `JobDeletedOrMoved`, `JobCreationFailed` and `JobProtocolEntriesSuccess`; the state log, which the connector does not read, showed `Undefined`, `WaitForUpload`, `Uploading`, `UploadSucceeded`, `FileDeletedOrMoved`, `JobCreating`, `JobCreated`, `JobFinalizing`, `JobFinalized` and `JobGetStatusSucceeded`. No other failure than `JobCreationFailed` has been seen.

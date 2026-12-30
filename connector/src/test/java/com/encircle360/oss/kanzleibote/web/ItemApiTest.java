@@ -72,6 +72,7 @@ class ItemApiTest {
     registry.add("kanzleibote.limits.max-expanded-bytes", () -> "1MB");
     registry.add("kanzleibote.records", () -> ROOT.getParent().resolve("records").toString());
     registry.add("kanzleibote.companies.allowed", () -> A + "," + B + ",7777-7");
+    registry.add("kanzleibote.companies.previous-store", () -> A + "," + B);
     registry.add("kanzleibote.watcher.proc", PROC::toString);
     registry.add("kanzleibote.watcher.process-name", () -> "Program.exe");
     registry.add("kanzleibote.watcher.status", () -> ROOT.getParent().resolve("status").toString());
@@ -262,6 +263,8 @@ class ItemApiTest {
     assertThat(a.path("allowed").asBoolean()).isTrue();
     assertThat(a.path("kinds").get(0).path("kind").asString()).isEqualTo("invoice-in");
     assertThat(a.path("kinds").get(0).path("folder").asString()).isEqualTo("Rechnungseingang");
+    assertThat(a.path("kinds").get(0).path("mode").asString()).isEqualTo("folder");
+    assertThat(a.path("site").asString()).isEqualTo("default");
     assertThat(a.path("kinds").get(1).path("kind").asString()).isEqualTo("bank-statement");
     assertThat(a.path("kinds").get(3).path("kind").asString()).isEqualTo("package");
     assertThat(a.path("kinds").get(3).path("folder").asString()).isEqualTo("ohne Belegtyp");
@@ -280,20 +283,27 @@ class ItemApiTest {
   @Test
   void healthShowsTheProgramTheSetupAndTheAllowedCompanies() throws Exception {
     HttpResponse<String> response = get("/actuator/health", TOKEN);
-    JsonNode watcher = JSON.readTree(response.body()).path("components").path("watcher");
+    JsonNode components = JSON.readTree(response.body()).path("components");
+    JsonNode watcher = components.path("watcher");
     assertThat(watcher.path("status").asString()).isEqualTo("UP");
-    assertThat(watcher.path("details").path("pids").get(0).asLong()).isEqualTo(42L);
-    JsonNode session = watcher.path("details").path("session");
+    JsonNode site = watcher.path("details").path("sites").path("default");
+    assertThat(site.path("pids").get(0).asLong()).isEqualTo(42L);
+    JsonNode session = site.path("session");
     assertThat(session.path("signedIn").asBoolean()).isTrue();
     assertThat(session.path("estimatedSessionEnd").asString()).isEqualTo("2027-01-29T12:00:00Z");
-    assertThat(watcher.path("details").path("setup").path("state").asString())
-        .isEqualTo("installed");
-    JsonNode companies = watcher.path("details").path("companies");
-    assertThat(companies.path(A).path("bank-statement").asString()).isEqualTo("Kontoauszug");
-    assertThat(companies.path(B).path("credit-note-in").asString()).isEqualTo("Gutschriftseingang");
+    assertThat(site.path("setup").path("state").asString()).isEqualTo("installed");
+    JsonNode delivery = components.path("delivery").path("details");
+    assertThat(delivery.path("modes").toString()).isEqualTo("[\"folder\"]");
+    JsonNode companies = delivery.path("companies");
+    JsonNode statement = companies.path(A).path("bank-statement");
+    assertThat(statement.path("mode").asString()).isEqualTo("folder");
+    assertThat(statement.path("site").asString()).isEqualTo("default");
+    assertThat(statement.path("folder").asString()).isEqualTo("Kontoauszug");
+    assertThat(companies.path(B).path("credit-note-in").path("folder").asString())
+        .isEqualTo("Gutschriftseingang");
     assertThat(companies.has(CompanyFolders.NOT_ALLOWED)).isFalse();
-    assertThat(watcher.path("details").path("missingCompanies").toString())
-        .isEqualTo("[\"7777-7\"]");
+    assertThat(delivery.path("missingCompanies").toString()).isEqualTo("[\"7777-7\"]");
+    assertThat(delivery.path("conflictingCompanies").toString()).isEqualTo("[]");
   }
 
   @Test
@@ -306,7 +316,11 @@ class ItemApiTest {
     assertThat(description.path("version").asString()).isNotBlank();
     assertThat(description.path("interface").asInt()).isEqualTo(1);
     assertThat(description.path("states").toString())
-        .isEqualTo("[\"not_placed\",\"failed\",\"placing\",\"waiting\",\"gone\",\"uploaded\"]");
+        .isEqualTo(
+            "[\"not_placed\",\"not_sent\",\"failed\",\"interrupted\",\"placing\",\"waiting\","
+                + "\"sending\",\"gone\",\"uploaded\",\"accepted\"]");
+    assertThat(description.path("modes").toString()).isEqualTo("[\"folder\"]");
+    assertThat(description.path("limits").has("max_mail_bytes")).isFalse();
     assertThat(description.path("limits").path("max_file_bytes").asInt()).isEqualTo(20971520);
     JsonNode kinds = description.path("kinds");
     assertThat(kinds.size()).isEqualTo(8);
@@ -319,7 +333,13 @@ class ItemApiTest {
     assertThat(companies.size()).isEqualTo(2);
     assertThat(companies.get(0).path("company").asString()).isEqualTo(A);
     assertThat(companies.get(0).path("kinds").toString())
-        .isEqualTo("[\"invoice-in\",\"bank-statement\",\"no-type\",\"package\"]");
+        .isEqualTo(
+            "[{\"kind\":\"invoice-in\",\"mode\":\"folder\"},{\"kind\":\"bank-statement\",\"mode\":"
+                + "\"folder\"},{\"kind\":\"no-type\",\"mode\":\"folder\"},{\"kind\":\"package\","
+                + "\"mode\":\"folder\"}]");
+    assertThat(kinds.get(0).path("mail_accepts").toString())
+        .isEqualTo("[\"pdf\",\"tif\",\"tiff\"]");
+    assertThat(kinds.get(7).has("mail_accepts")).isFalse();
     assertThat(response.body())
         .doesNotContain("belege", "Rechnungseingang", CompanyFolders.NOT_ALLOWED, ROOT.toString());
   }

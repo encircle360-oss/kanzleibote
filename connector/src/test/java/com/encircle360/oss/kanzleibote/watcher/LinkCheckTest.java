@@ -3,15 +3,16 @@ package com.encircle360.oss.kanzleibote.watcher;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.encircle360.oss.kanzleibote.company.Companies;
-import com.encircle360.oss.kanzleibote.result.ResultLog;
-import com.encircle360.oss.kanzleibote.store.ItemStore;
+import com.encircle360.oss.kanzleibote.delivery.Routing;
 import com.encircle360.oss.kanzleibote.testing.CompanyFolders;
 import com.encircle360.oss.kanzleibote.testing.MovableClock;
+import com.encircle360.oss.kanzleibote.testing.Sites;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,15 +32,13 @@ class LinkCheckTest {
   void setUp() throws IOException {
     base = CompanyFolders.create(temp.resolve("docs/belege"));
     clock = new MovableClock(Instant.parse("2026-12-30T13:00:00Z"));
-    ItemStore store =
-        new ItemStore(
-            temp.resolve("docs"),
-            temp.resolve("records"),
-            new ResultLog(null, ZoneOffset.UTC),
-            clock);
+    Companies folders =
+        new Companies(List.of(Sites.site("default", temp.resolve("docs"), null, ZoneOffset.UTC)));
     check =
         new LinkCheck(
-            new Companies(base, Set.of(CompanyFolders.A, CompanyFolders.B)), store, clock);
+            new Routing(
+                folders, false, Map.of(), Set.of(CompanyFolders.A, CompanyFolders.B), Set.of()),
+            clock);
   }
 
   @SuppressWarnings("unchecked")
@@ -79,6 +78,15 @@ class LinkCheckTest {
     assertThat(check.problems(CompanyFolders.A)).isNotEmpty();
     clock.advance(Duration.ofMinutes(1));
     assertThat(check.problems(CompanyFolders.A)).isEmpty();
+  }
+
+  @Test
+  void aSitesStagingFolderThatCannotBeMadeMakesItsCompaniesUnusable() throws IOException {
+    Path docs = temp.resolve("docs");
+    java.nio.file.Files.writeString(docs.resolve(".kanzleibote"), "not a folder");
+
+    assertThat(check.health().getStatus()).isEqualTo(Status.UP);
+    assertThat(check.problems(CompanyFolders.A)).containsKey("staging of default");
   }
 
   @Test

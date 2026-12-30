@@ -1,13 +1,15 @@
 package com.encircle360.oss.kanzleibote.company;
 
+import com.encircle360.oss.kanzleibote.folder.Site;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
 /**
- * A company folder of the upload program.
+ * A company folder of an upload program.
  *
  * @param key the company as {@code adviser-client}, without leading zeros
+ * @param site the folder site whose base holds the folder
  * @param folder the company folder
  * @param kinds the kinds the company's folders offer, each with its folder, in the order of {@link
  *     Kind}
@@ -15,4 +17,4 @@ import java.util.Map;
  *     there
  */
 public record Company(
-    String key, Path folder, Map<Kind, Path> kinds, List<String> unknownFolders) {}
+    String key, Site site, Path folder, Map<Kind, Path> kinds, List<String> unknownFolders) {}

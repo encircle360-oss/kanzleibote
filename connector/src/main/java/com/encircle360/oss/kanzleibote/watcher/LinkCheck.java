@@ -1,8 +1,7 @@
 package com.encircle360.oss.kanzleibote.watcher;
 
-import com.encircle360.oss.kanzleibote.company.Companies;
 import com.encircle360.oss.kanzleibote.company.Company;
-import com.encircle360.oss.kanzleibote.store.ItemStore;
+import com.encircle360.oss.kanzleibote.delivery.Routing;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,33 +21,35 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
 
 /**
- * The health component {@code links}: per allowed company the folders into which a file from the
- * staging folder could not be hard-linked, judged without creating anything in them: same device
- * and writable. Always up, and not part of readiness: a company with such a folder is refused with
- * {@code folder_not_usable}, every other company goes on. The same device does not prove that a
- * link works, as two mounts of one file system refuse it too; placement then refuses with the same
- * code. Checked at start, with the result in the log, and then at most once a minute.
+ * The health component {@code links}: per allowed company the folders on its folder site into which
+ * a file from the site's staging folder could not be hard-linked, judged without creating anything
+ * in them: same device and writable. Always up, and not part of readiness: a company with such a
+ * folder is refused with {@code folder_not_usable} for its folder kinds, every other company goes
+ * on. The same device does not prove that a link works, as two mounts of one file system refuse it
+ * too; placement then refuses with the same code. Checked at start, with the result in the log, and
+ * then at most once a minute.
  */
 @Component("links")
 public class LinkCheck implements HealthIndicator, ApplicationRunner {
 
+  /** The start of the name under which a site's staging folder that cannot be made is reported. */
+  public static final String STAGING = "staging of ";
+
   private static final Logger LOG = LoggerFactory.getLogger(LinkCheck.class);
   static final Duration CACHE = Duration.ofMinutes(1);
 
-  private final Companies companies;
-  private final ItemStore store;
+  private final Routing routing;
   private final Clock clock;
   private Health last;
   private Instant checked = Instant.MIN;
 
   @Autowired
-  public LinkCheck(Companies companies, ItemStore store) {
-    this(companies, store, Clock.systemUTC());
+  public LinkCheck(Routing routing) {
+    this(routing, Clock.systemUTC());
   }
 
-  LinkCheck(Companies companies, ItemStore store, Clock clock) {
-    this.companies = companies;
-    this.store = store;
+  LinkCheck(Routing routing, Clock clock) {
+    this.routing = routing;
     this.clock = clock;
   }
 
@@ -78,13 +79,19 @@ public class LinkCheck implements HealthIndicator, ApplicationRunner {
     }
     Map<String, Map<String, String>> failed = new TreeMap<>();
     int folders = 0;
-    for (Company company : companies.discover().companies().values()) {
-      if (!companies.allowedKeys().contains(company.key())) {
+    for (Company company : routing.allowedFolders()) {
+      Path staging = company.site().staging();
+      try {
+        Files.createDirectories(staging);
+      } catch (IOException e) {
+        failed
+            .computeIfAbsent(company.key(), key -> new TreeMap<>())
+            .put(STAGING + company.site().name(), e.getClass().getSimpleName());
         continue;
       }
       for (Path folder : new TreeSet<>(company.kinds().values())) {
         folders++;
-        String problem = problem(store.staging(), folder);
+        String problem = problem(staging, folder);
         if (problem != null) {
           failed
               .computeIfAbsent(company.key(), key -> new TreeMap<>())

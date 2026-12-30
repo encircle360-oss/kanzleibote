@@ -1,9 +1,9 @@
-<!-- translated from docs/en/connector.md sha256 98849db0f68163c21c6a2d5b33fa5679a33cd8829c98f82b564081bf91da71a2 -->
+<!-- translated from docs/en/connector.md sha256 fd2b0cb5cbc2d2a874d4c8077a03b6263c3a503d3f3243553b855ced14209d16 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
 
-Der Kanzleibote Connector ist ein kleiner HTTP-Dienst. Ein System übergibt ihm einen Beleg für ein Unternehmen; der Connector prüft die Datei und legt sie atomar in den Ordner, den die eigene Kopie des Upload-Programms des Herstellers für dieses Unternehmen und diese Belegart überwacht. Das Upload-Programm, vom Unternehmen selbst mit der persönlichen Anmeldung einer seiner Personen betrieben, lädt sie hoch. Der Connector liest das Ergebnisprotokoll des Programms und meldet je Datei, ob sie wartet, hochgeladen oder abgelehnt ist, mit dem Grund und dem Code, die das Programm protokolliert hat.
+Der Kanzleibote Connector ist ein kleiner HTTP-Dienst. Ein System übergibt ihm einen Beleg für ein Unternehmen; der Connector prüft die Datei und übergibt sie in dem Modus, den seine Konfiguration für dieses Unternehmen und diese Art festlegt: Im Ordner-Modus legt er die Datei atomar in den Ordner, den die eigene Kopie des Upload-Programms des Herstellers für dieses Unternehmen und diese Belegart überwacht, im Mail-Modus sendet er den Beleg per E-Mail an die Upload-Adresse der Belegablage des Unternehmens ([Modi](#modi)). Das Upload-Programm, vom Unternehmen selbst mit der persönlichen Anmeldung einer seiner Personen betrieben, lädt sie hoch. Der Connector liest das Ergebnisprotokoll des Programms und meldet je Datei, ob sie wartet, hochgeladen oder abgelehnt ist, mit dem Grund und dem Code, die das Programm protokolliert hat.
 
 ![Der Start des Connectors](../bilder/connector-banner.svg)
 
@@ -82,6 +82,7 @@ Der Connector wird über Umgebungsvariablen konfiguriert (oder die gleichwertige
 | `KANZLEIBOTE_ROOT` | `/data/docs` | der mit dem Upload-Programm geteilte Dokumentenordner; der Staging-Ordner `.kanzleibote/staging` liegt darunter |
 | `KANZLEIBOTE_RECORDS` | `/data/records` | der eigene Ordner des Connectors für Datensätze, Schlüssel und Verzeichnisse, auf einem eigenen Volume, nur für den Benutzer des Connectors lesbar (Ordner 0700, Dateien 0600) |
 | `KANZLEIBOTE_COMPANIES_BASE` | `<root>/belege` | der Ordner, in dem das Upload-Programm je Unternehmen einen Ordner anlegt; innerhalb des Dokumentenordners |
+| `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` | keine | die Unternehmen, deren Belegablage auf der vorigen Version ist, die einzigen, die die Art package nehmen, durch Kommas getrennt |
 | `KANZLEIBOTE_COMPANIES_ALLOWED` | keine | die Unternehmen, die der Connector nutzen darf, als `Berater-Mandant`, durch Kommas getrennt, etwa `1001-1,29098-55003` |
 | `KANZLEIBOTE_WATCHER_STATUS` | – | der Statusordner des Desktops mit `setup.json` und `session.json`, nur lesbar eingebunden |
 | `KANZLEIBOTE_WATCHER_LOG_DIRECTORY` | – | der Ordner mit den Kopien des Ergebnisprotokolls, etwa `/data/status/log` |
@@ -123,6 +124,93 @@ Ein Unternehmen bietet nur die Arten an, für die es Ordner hat; die Menge ist j
 `GET /v1/companies` listet jeden gefundenen Unternehmensordner, erlaubt oder nicht, mit seinen Arten und Ordnernamen; `GET /v1/companies/{company}` zeigt einen:
 
 ![Ein Unternehmen mit seinen Arten](../bilder/connector-company.svg)
+
+## Modi
+
+Der Connector ist der eine Übergabedienst für alle Unternehmen eines Benutzers. Allein die Konfiguration entscheidet je erlaubtem Unternehmen und je Art, wie ein Beleg übergeben wird; ein Aufruf nennt nur Unternehmen und Art und kann den Modus nicht wählen. Beide Modi können zugleich an sein, jeder für sich:
+
+| Modus | Schalter | Was er tut | Braucht |
+|---|---|---|---|
+| `folder` | `KANZLEIBOTE_MODES_FOLDER_ENABLED` (Vorgabe `true`) | legt die Datei in den Ordner, den die Kopie des Upload-Programms des Benutzers für Unternehmen und Art überwacht | einen Desktop je angemeldeter Person, Dokumenten- und Status-Volume |
+| `mail` | `KANZLEIBOTE_MODES_MAIL_ENABLED` (Vorgabe `false`) | sendet den Beleg per E-Mail an die Upload-Adresse der Belegablage des Unternehmens für diese Art | einen SMTP-Server und die Upload-Adressen; keinen Desktop |
+
+Eine Art, die für ein Unternehmen im Mail-Modus konfiguriert ist, wird per Mail bedient; jede andere Art, die der Ordner des Unternehmens anbietet, über den Ordner. Die Antworten von `GET /v1`, `GET /v1/companies` und die Health-Komponente `delivery` nennen den Modus jedes erlaubten Unternehmens und jeder Art. Mit dem Mail-Modus allein startet der Connector und ist gesund ohne Desktop, Status-Volume, überwachten Ordner oder geteilten PID-Namensraum; er braucht nur ein beschreibbares `KANZLEIBOTE_RECORDS` für seine Datensätze und seinen Postausgang.
+
+**Version der Belegablage.** Die Art `package` (Belege mit IDs im Format der XML-Schnittstelle des Herstellers) gibt es nur in der vorigen Version der Belegablage. Sie wird nur für Unternehmen angeboten, die in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` stehen; für jedes andere Unternehmen wird ein Paket mit 409 `kind_not_supported_by_store` abgelehnt. Der Mail-Modus nimmt nie ein Paket.
+
+### Ordner-Modus und mehrere Standorte
+
+Ein Desktop hält die Anmeldung einer Person und bedient jedes Unternehmen, das diese Person bedienen darf. Unternehmen, die die Anmeldung einer anderen Person brauchen, brauchen einen zweiten Desktop. Ein Connector bedient mehrere Desktops als Ordner-Standorte: Der Standard-Standort kommt aus `KANZLEIBOTE_ROOT`, `KANZLEIBOTE_COMPANIES_BASE` und `KANZLEIBOTE_WATCHER_*`; weitere Standorte stehen unter `kanzleibote.modes.folder.sites`:
+
+```yaml
+kanzleibote:
+  modes:
+    folder:
+      sites:
+        - name: second                      # Kleinbuchstaben, Ziffern, Bindestriche
+          root: /data/second/docs           # das Dokumenten-Volume des zweiten Desktops
+          companies-base: /data/second/docs/belege   # Vorgabe <root>/belege
+          status: /data/second/status
+          log-directory: /data/second/status/log
+          log-time-zone: Europe/Berlin       # Pflicht für jeden Standort
+          # proc und process-name nur, wenn der Connector den PID-Namensraum dieses Desktops teilt;
+          # ohne sie zeigt die Health nur die Statusdateien des Standorts
+```
+
+Jedes Unternehmen gehört zu dem Standort, dessen Basis seinen Ordner enthält. Ein Unternehmen, das auf zwei Standorten gefunden wird, wird auf keinem genutzt und mit 409 `company_on_two_sites` abgelehnt; die Health listet es unter `conflictingCompanies`. Jeder Standort hat seinen eigenen Staging-Ordner unter seinem eigenen Root, auf dem Dateisystem seiner überwachten Ordner. Bisher ist nur ein Standort von Ende zu Ende geprüft.
+
+### Mail-Modus
+
+Der Connector sendet jeden Beleg als einzigen Anhang einer Mail an die Upload-Adresse, die der Hersteller der Belegablage des Unternehmens für diese Art gibt. Die Adressen stehen in einer Konfigurationsdatei, weil ihre Schlüssel sich nicht als Variablen schreiben lassen:
+
+```yaml
+# /config/application.yaml, gelesen mit SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/
+kanzleibote:
+  modes:
+    mail:
+      companies:
+        "[1001-1]":
+          kinds:
+            invoice-in: <Upload-Adresse von 1001-1 für Rechnungseingang>
+            cash: <Upload-Adresse von 1001-1 für Kasse>
+        "[29098-55003]":
+          kinds:
+            invoice-in: <Upload-Adresse von 29098-55003 für Rechnungseingang>
+```
+
+Jedes dort genannte Unternehmen muss erlaubt sein. Der SMTP-Server und der Absender:
+
+| Variable | Vorgabe | Bedeutung |
+|---|---|---|
+| `KANZLEIBOTE_MODES_MAIL_SMTP_HOST` | – | der SMTP-Server |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_PORT` | `587` | sein Port |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_TLS` | `starttls` | `starttls` (Pflicht, bevor etwas gesendet wird), `implicit` (TLS ab dem ersten Byte) oder `none` |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_ALLOW_PLAIN` | `false` | muss für `none` `true` sein; sonst verweigert der Connector den Start |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME` | – | die Anmeldung am Server; keine, wenn nicht gesetzt |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` | – | ihr Passwort; oder `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE` mit dem Passwort in einer Zeile, nie beides |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_FROM` | – | die Absenderadresse |
+| `KANZLEIBOTE_MODES_MAIL_LIMITS_MAX_BYTES` | `20MB` | die größte Mail, mit kodiertem Anhang |
+| `KANZLEIBOTE_MODES_MAIL_LIMITS_MAX_ATTACHMENTS` | `10` | die meisten Anhänge je Mail |
+| `KANZLEIBOTE_MODES_MAIL_RETRY_ATTEMPTS` | `5` | wie oft eine Mail versucht wird |
+| `KANZLEIBOTE_MODES_MAIL_RETRY_BACKOFF` | `1m` | die Wartezeit nach dem ersten gescheiterten Versuch, nach jedem weiteren verdoppelt |
+| `KANZLEIBOTE_MODES_MAIL_POLL_INTERVAL` | `5s` | wie oft der Postausgang nach fälligen Mails sieht |
+
+Die beiden Grenzen sind, was Nutzer der Belegablage berichten, etwa 20 MB je Mail und etwa zehn Anhänge; der Hersteller hat sie nicht bestätigt. Eine Mail ist größer als ihr Beleg, weil der Anhang kodiert wird: Ein Beleg von etwa 15 MB ist das Meiste, was in 20 MB passt.
+
+Ein gemailter Eintrag, wie der Connector ihn meldet, sobald der Mailserver die Mail angenommen hat:
+
+![Ein gemailter Eintrag](../bilder/connector-mail-item.svg)
+
+Was der Mail-Modus nimmt und was er nicht kann:
+
+- **Nur PDF und TIFF.** Die Belegablage liest Anhänge dieser Typen; eine PDF-E-Rechnung mit eingebettetem XML ist ein PDF. Eine reine XML-Datei wird mit 415 `unsupported_type_for_mail` abgelehnt, eine Mail über der Grenze mit 413 `too_large_for_mail`. Ein ZIP aus PDF- und TIFF-Dateien wird entpackt, eine Mail je Beleg.
+- **Ein Beleg je Mail.** Mehrere Belege in einer Mail zu bündeln, wird noch nicht angeboten.
+- **Keine IDs, keine Verknüpfung mit Buchungen.** Ein gemailter Beleg trägt keine Beleg-ID, ist also mit keiner Buchung verknüpft; die Art `package` und ihre Beschreibungsdatei werden abgelehnt.
+- **Nur, was der Mailserver sagt.** Der Connector weiß, ob sein Mailserver eine Mail angenommen oder abgelehnt hat; ob die Mail die Belegablage erreicht hat, lässt sich in diesem Modus nicht wissen, und kein Zustand behauptet es.
+- **Dieselben Prüfungen vorher.** Typ nach Inhalt, Größe, Dateiname und Idempotenzschlüssel werden geprüft, bevor etwas gespeichert wird; ein wiederholter Aufruf sendet nie eine zweite Mail.
+- **Ein gespeicherter Postausgang.** Der Eintrag und eine Kopie jedes Belegs werden gespeichert, bevor der Aufruf zurückkehrt, nur für den Eigentümer lesbar, und die Kopie wird entfernt, sobald ihre Mail angenommen oder aufgegeben ist. Neue Versuche überstehen einen Neustart. Ein Versuch wird markiert, bevor seine Mail hinausgeht; hält der Connector währenddessen an, wird die Datei `interrupted` und nie erneut gesendet, weil unbekannt ist, ob der Server sie angenommen hat.
+- **Keine Adressen im Log.** Das Log nennt Eintrag, Dateiname, Unternehmen, Art und Ergebnis, nie eine Adresse oder einen Inhalt; Beschreibung und Health zeigen nie eine Adresse. Die `reply` einer abgelehnten Mail ist der eigene Text des Mailservers und kann die Upload-Adresse nennen; sie steht im Eintrag, weil der Aufrufer das Unternehmen selbst ist, und wird nie protokolliert.
+- **Versuche, die nicht fertig wurden.** Der Postausgang synchronisiert jede Kopie und ihren Ordner, bevor der Eintrag gespeichert wird, und die Markierung eines Versuchs, bevor die Mail hinausgeht. Ein Versuch, der beim nächsten Lauf des Postausgangs oder beim Start des Connectors noch markiert ist, wurde nicht fertig: Die Datei wird `interrupted` und nicht erneut gesendet. Die Wartezeit zwischen zwei Versuchen beträgt höchstens sechs Stunden. Eintrag, sein Platz im Index des Unternehmens und der Schlüssel werden vor der Markierung geschrieben, mit der der Postausgang ihn sendet; ein Start nach einem Anhalten dazwischen sendet den Eintrag, wenn sein Schlüssel geschrieben war, und markiert ihn sonst `not_sent` mit `error` `interrupted`, sodass ein Aufruf nie zu zwei Mails führt. Der Postausgang liest nur die Einträge, die noch eine Mail zu senden haben.
 
 ## Dateien übergeben
 
@@ -197,8 +285,13 @@ Jede Datei wird in `.kanzleibote/staging` auf demselben Dateisystem geschrieben 
 | `failed` | das Upload-Programm hat die Datei abgelehnt; `reason` und `code` tragen, was es protokolliert hat |
 | `gone` | die Datei hat den Ordner verlassen, und das Ergebnisprotokoll nennt kein Ergebnis für sie: Das Programm arbeitet vielleicht noch daran, oder jemand hat sie entfernt |
 | `not_placed` | der Connector konnte die Datei nicht schreiben; der Schlüssel bleibt für einen neuen Versuch frei |
+| `sending` | Mail-Modus: die Mail wartet auf ihren ersten oder einen weiteren Versuch |
+| `accepted` | Mail-Modus: der Mailserver hat die Mail angenommen, um `accepted_at`; ob sie die Belegablage erreicht hat, ist unbekannt |
+| `failed` (Mail) | Mail-Modus: der Mailserver hat die Mail abgelehnt, mit `reply_code` und `reply`; eine 5xx-Antwort sofort, eine 4xx-Antwort nach dem letzten Versuch |
+| `not_sent` | Mail-Modus: in allen Versuchen hat kein Mailserver geantwortet; `reason` sagt warum |
+| `interrupted` | Mail-Modus: der Connector hat während eines Versuchs angehalten; ob die Mail angenommen wurde, ist unbekannt, darum wird sie nicht erneut gesendet |
 
-Ein Eintrag hat den dringendsten Zustand seiner Dateien, in der Reihenfolge `not_placed`, `failed`, `waiting`, `gone`, `uploaded`.
+Jeder Eintrag nennt seinen `mode`. Ein Eintrag hat den dringendsten Zustand seiner Dateien, in der Reihenfolge `not_placed`, `not_sent`, `failed`, `interrupted`, `waiting`, `sending`, `gone`, `uploaded`, `accepted`.
 
 Was das Programm protokolliert, wie beobachtet:
 
@@ -239,7 +332,10 @@ Der Connector liest sie tolerant:
 
 `/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen weder vom Upload-Programm noch von einem Unternehmen ab. Die Komponente `links` prüft beim Start und danach höchstens einmal je Minute, ohne etwas in den überwachten Ordnern anzulegen, dass jeder Ordner jedes erlaubten Unternehmens auf demselben Gerät liegt wie der Staging-Ordner und für den Connector beschreibbar ist. Eine Belegart, deren Ordner durchfällt, wird mit 503 `folder_not_usable` abgelehnt, nachdem der Idempotenzschlüssel geprüft wurde, sodass die Wiederholung eines schon abgelegten Eintrags weiter ihr 200 bekommt; das Unternehmen zeigt die Ordner und Gründe unter `unusable_folders` in `GET /v1/companies/{company}` und `folders_usable: false` in `GET /v1`; seine anderen Belegarten und jedes andere Unternehmen arbeiten weiter. Dasselbe Gerät beweist nicht, dass ein Link geht, denn zwei Mounts eines Dateisystems verweigern ihn auch; die Ablage lehnt dann mit demselben Code ab, und der Eintrag ist `not_placed`.
 
-`/actuator/health` braucht das Token. Seine Komponente `watcher` ist oben, solange das Upload-Programm läuft, und zeigt den Prozess des Programms, die Anmeldung, wie der Desktop sie in `session.json` meldet (nie eine Zugangsinformation), den Einrichtungszustand des Desktops, die erlaubten Unternehmen mit Ordner mit ihren Arten und Ordnernamen und unter `missingCompanies` die erlaubten Unternehmen ohne Ordner:
+`/actuator/health` braucht das Token. Es hat zwei eigene Komponenten:
+
+- `delivery`, immer oben: die eingeschalteten `modes`; je erlaubtem Unternehmen und Art der Modus, der sie bedient, im Ordner-Modus mit Standort und Ordner und nie mit einer Adresse; unter `missingCompanies` die erlaubten Unternehmen, die weder ein Ordner-Standort noch die Mail-Konfiguration kennt; unter `conflictingCompanies` die Unternehmen, die auf zwei Ordner-Standorten gefunden wurden. Ein Problem eines Unternehmens blockiert nie ein anderes.
+- `watcher`, nur mit dem Ordner-Modus: je Ordner-Standort, ob sein Upload-Programm läuft (wenn der Connector den PID-Namensraum dieses Desktops teilt), die Anmeldung, wie der Desktop sie in `session.json` meldet (nie eine Zugangsinformation), und der Einrichtungszustand des Desktops. Sie ist unten, solange das Programm eines Standorts nicht läuft.
 
 ![Die Health-Antwort](../bilder/connector-health.svg)
 
@@ -274,6 +370,9 @@ Der Connector liest sie tolerant:
 | ein Eintrag ist `gone` und bleibt es | die Datei hat den Ordner ohne Zeile im kopierten Ergebnisprotokoll verlassen: prüfen, dass `KANZLEIBOTE_WATCHER_LOG_DIRECTORY` auf `log/` des Desktops zeigt und beide Container dieselbe Zeitzone haben |
 | `failed` mit Grund und Code | das Upload-Programm hat die Datei abgelehnt; der Grund ist der eigene Text des Programms. Die Ursache im Beleg oder in der Belegablage des Herstellers beheben und mit neuem Schlüssel erneut senden |
 | die Health-Komponente `watcher` ist `DOWN` | das Upload-Programm läuft nicht, oder der Connector teilt den PID-Namensraum des Desktops nicht |
+| ein Mail-Eintrag bleibt `sending` | der Mailserver hat mit 4xx oder gar nicht geantwortet; der Eintrag zeigt `reply_code`, `reply` oder `reason` und `next_attempt_at` |
+| ein Mail-Eintrag ist `failed` mit Antwortcode | der Mailserver hat die Mail abgelehnt; der Antworttext ist der des Servers |
+| ein Mail-Eintrag ist `interrupted` | der Connector hat beim Senden angehalten; in der Belegablage prüfen, ob der Beleg angekommen ist, bevor er mit neuem Schlüssel erneut gesendet wird |
 | der Connector startet nicht | das Log nennt die Einstellung: Token fehlt oder doppelt, ein erlaubtes Unternehmen, das kein `Berater-Mandant` ist, eine Basis außerhalb des Dokumentenordners |
 
 **Bekannte Fehler.** Eine abgelehnte Datei bleibt im überwachten Ordner, bis jemand sie entfernt, und das Programm zeigt für sie einen Fehlerdialog. Eine Zeile des Abschlussprotokolls in einer Form, die der Parser nicht kennt, wird übersprungen, und die Datei bleibt dann `waiting` oder `gone`.
@@ -282,7 +381,7 @@ Der Connector liest sie tolerant:
 
 ## Bilder dieser Seite
 
-Die Bilder entstehen aus einem echten Lauf des Jars mit erfundenen Daten, nie von Hand: `scripts/make_connector_pictures.sh` startet das Jar gegen einen temporären Ordner mit zwei erfundenen Unternehmen, macht die oben gezeigten Aufrufe und zeichnet die Antworten mit `scripts/render_terminal.py` nach `docs/bilder/connector-*.svg`. Es läuft in der Wurzel des Repositorys mit Java 25, curl und Python 3; ohne Argument baut es zuerst das Jar.
+Die Bilder entstehen aus einem echten Lauf des Jars mit erfundenen Daten, nie von Hand: `scripts/make_connector_pictures.sh` startet das Jar gegen einen temporären Ordner mit zwei erfundenen Unternehmen, eine Art des zweiten im Mail-Modus gegen einen kleinen eigenen SMTP-Server auf Loopback, macht die oben gezeigten Aufrufe und zeichnet die Antworten mit `scripts/render_terminal.py` nach `docs/bilder/connector-*.svg`. Es läuft in der Wurzel des Repositorys mit Java 25, curl und Python 3; ohne Argument baut es zuerst das Jar.
 
 ## Entwicklung
 
@@ -306,4 +405,6 @@ Der Native-Image-Builder ist auf 6 GB Heap begrenzt. Der CI-Workflow `connector.
 ## Nicht geprüft
 
 - **Die Ordnernamen aller Belegarten.** Gesehen sind bisher die sieben in der Tabelle; andere stehen unter `unknown_folders`.
+- **Der Mail-Modus gegen die echte Belegablage.** Der Connector wurde nur mit einem nachgebildeten Mailserver geprüft: TLS, Anmeldung, die Grenzen von etwa 20 MB und zehn Anhängen je Mail und wie die Belegablage die Anhänge liest, wurden nicht gegen den Dienst des Herstellers geprüft.
+- **Mehrere Ordner-Standorte von Ende zu Ende.** Nur ein Standort lief mit einem Desktop.
 - **Andere Endzustände.** Das Abschlussprotokoll eines echten Tages enthielt nur `FileDeletedOrMoved`, `JobDeletedOrMoved`, `JobCreationFailed` und `JobProtocolEntriesSuccess`; das Zustandsprotokoll, das der Connector nicht liest, zeigte `Undefined`, `WaitForUpload`, `Uploading`, `UploadSucceeded`, `FileDeletedOrMoved`, `JobCreating`, `JobCreated`, `JobFinalizing`, `JobFinalized` und `JobGetStatusSucceeded`. Kein anderer Fehler als `JobCreationFailed` wurde gesehen.

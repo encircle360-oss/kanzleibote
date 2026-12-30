@@ -2,13 +2,15 @@ openapi: 3.1.0
 info:
   title: Kanzleibote Connector
   version: '1'
-  summary: Places files in the folder that the user's own copy of an upload program watches.
+  summary: Delivers documents per company, to a watched folder or by e-mail to the store's upload address.
   description: |
-    The Kanzleibote Connector takes files over plain HTTP, checks them and places each one
-    atomically in a watched folder of the documents volume it shares with the desktop container.
-    The upload program in that container, run by the company itself with its own personal sign-in,
-    uploads them; the connector reports per file what the program's result log says about it.
-    The connector is no interface of the vendor's online services.
+    The Kanzleibote Connector takes files over plain HTTP for a company and kind and delivers them
+    in the mode its configuration sets for that company and kind; the call cannot choose the mode.
+    Folder mode places each file atomically in the folder that the user's own copy of the vendor's
+    upload program watches, and reports what the program's result log says about it. Mail mode
+    sends each document by e-mail to the upload address of the company's document store and
+    reports what the mail server said; whether a mail reached the store is not known. The
+    connector is no interface of the vendor's online services.
 
     Any system can use it: the body of a request is the file itself, the name goes in the query.
     The version of this description is the number of the interface, which `GET /v1` reports.
@@ -30,8 +32,8 @@ paths:
     get:
       tags: [interface]
       operationId: describe
-      summary: What the connector is, the number of its interface, the kinds and the allowed companies.
-      description: Names no folder; lists only allowed companies that have a folder.
+      summary: What the connector is, its interface number, modes, kinds and the allowed companies.
+      description: Names no folder and no address; lists only allowed companies, each kind with its mode.
       responses:
         '200':
           description: The description.
@@ -45,7 +47,7 @@ paths:
     get:
       tags: [companies]
       operationId: companies
-      summary: Every company folder of the upload program, allowed or not, with its kinds.
+      summary: Every company the connector knows, from folder sites and mail configuration, allowed or not.
       responses:
         '200':
           description: The companies, sorted by key.
@@ -65,7 +67,7 @@ paths:
     get:
       tags: [companies]
       operationId: company
-      summary: One company folder with its kinds and whether the company is allowed.
+      summary: One company with its kinds, their modes and whether the company is allowed.
       parameters:
         - $ref: '#/components/parameters/Company'
       responses:
@@ -83,7 +85,11 @@ paths:
     post:
       tags: [items]
       operationId: place
-      summary: Places one file, or the files of one ZIP, in the folder of a kind the company offers.
+      summary: Hands in one file, or the files of one ZIP, for a kind the company offers, in its configured mode.
+      description: >-
+        In mail mode only PDF and TIFF documents are taken (a ZIP of them is unpacked, one mail per
+        document); the package kind and XML files are refused, and a mail carries no document id and
+        no link to a booking.
       parameters:
         - $ref: '#/components/parameters/Company'
         - name: kind
@@ -124,13 +130,13 @@ paths:
               contentMediaType: application/octet-stream
       responses:
         '201':
-          description: The item was created and its files placed.
+          description: The item was created; its files are placed, or queued for mailing.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Item'
         '200':
-          description: The same request with the same key was placed before; nothing was placed again.
+          description: The same request with the same key came before; nothing is placed or mailed again.
           content:
             application/json:
               schema:
@@ -146,13 +152,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Refusal'
         '404':
-          description: unknown_company, or kind_not_offered when the company has no folder of that kind.
+          description: unknown_company, or kind_not_offered when neither a folder nor an address serves the kind.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Refusal'
         '409':
-          $ref: '#/components/responses/Refused'
+          description: >-
+            idempotency_conflict, name_in_use, company_on_two_sites, or kind_not_supported_by_store
+            for the package of a company on the current store version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
         '411':
           $ref: '#/components/responses/Refused'
         '413':
@@ -220,9 +232,10 @@ paths:
       summary: The health with the component watcher.
       description: >-
         The component `watcher` is up while the upload program runs. It shows the process, the
-        sign-in as the desktop reports it (never a credential), the desktop's setup state, the
-        allowed companies with their kinds and folder names, and the allowed companies without a
-        folder.
+        sign-in as the desktop reports it (never a credential) and the desktop's setup state, per
+        folder site; it exists with folder mode only. The component `delivery` lists the enabled
+        modes, per allowed company and kind its mode (with site and folder in folder mode, never an
+        address), the allowed companies nothing knows and the companies found on two sites.
       responses:
         '200':
           description: The health; the status may be DOWN while the program does not run.
@@ -306,25 +319,33 @@ components:
         Each takes a document (pdf, png, gif, jpg, jpeg, tif, tiff, xml) or a ZIP of such documents,
         which is unpacked. package is the company folder itself and takes a ZIP with document.xml
         at its root, placed unopened. A company offers only the kinds it has folders for.
+    Mode:
+      type: string
+      enum: [folder, mail]
     Company:
       type: object
-      required: [company, allowed, kinds, unknown_folders, unusable_folders]
+      required: [company, allowed, site, kinds, unknown_folders, unusable_folders]
       properties:
         company:
           type: string
         allowed:
           type: boolean
+        site:
+          type: [string, 'null']
+          description: The folder site holding the company folder; null without one.
         kinds:
           type: array
           items:
             type: object
-            required: [kind, folder]
+            required: [kind, mode]
             properties:
               kind:
                 $ref: '#/components/schemas/Kind'
+              mode:
+                $ref: '#/components/schemas/Mode'
               folder:
                 type: string
-                description: The display name of the folder, as the upload program named it.
+                description: Folder mode, the display name of the folder, as the upload program named it.
         unusable_folders:
           type: object
           description: >-
@@ -339,14 +360,19 @@ components:
             type: string
     State:
       type: string
-      enum: [not_placed, failed, placing, waiting, gone, uploaded]
+      enum: [not_placed, not_sent, failed, interrupted, placing, waiting, sending, gone, uploaded, accepted]
       description: |
-        - not_placed: the connector could not write the file; the key stays free for a retry.
-        - failed: the upload program refused the file; `reason` and `code` say why, as the program logged it.
-        - placing: the record is written and the file is being linked into the watched folder; a start settles it.
-        - waiting: the file is still in the watched folder, and the log names no result yet.
-        - gone: the file left the folder, and the log names no result for it.
-        - uploaded: the log names the upload's success, or the file leaving the folder through the program.
+        - not_placed (folder): the connector could not write the file; the key stays free for a retry.
+        - not_sent (mail): no mail server replied in all attempts; `reason` says why.
+        - failed: folder: the upload program refused the file, `reason` and `code` as it logged them;
+          mail: the mail server refused it, `reply_code` and `reply` as it answered.
+        - interrupted (mail): the connector stopped during an attempt; whether the mail was accepted is not known, it is not sent again.
+        - placing (folder): the record is written and the file is being linked into the watched folder; a start settles it.
+        - waiting (folder): the file is still in the watched folder, and the log names no result yet.
+        - sending (mail): the mail waits for its first or a further attempt.
+        - gone (folder): the file left the folder, and the log names no result for it.
+        - uploaded (folder): the log names the upload's success, or the file leaving the folder through the program.
+        - accepted (mail): the mail server accepted the mail; whether it reached the store is not known.
         An item has the most pressing state of its files, in this order.
     File:
       type: object
@@ -388,13 +414,30 @@ components:
               type: string
         reason:
           type: string
-          description: With failed, the text the program logged after details=.
+          description: Folder failed, the text the program logged after details=; mail not_sent or interrupted, why.
         code:
           type: string
-          description: With failed, the code the program logged after @@#, such as DCO01301.
+          description: Folder failed, the code the program logged after @@#, such as DCO01301.
+        attempts:
+          type: integer
+          description: Mail, the attempts made.
+        next_attempt_at:
+          type: string
+          format: date-time
+          description: Mail sending, when the next attempt is due.
+        accepted_at:
+          type: string
+          format: date-time
+          description: Mail accepted, when the server accepted the mail.
+        reply_code:
+          type: integer
+          description: Mail, the server's last reply code to a refusal, such as 550 or 451.
+        reply:
+          type: string
+          description: Mail, the server's last reply text to a refusal.
     Item:
       type: object
-      required: [id, company, kind, folder, created_at, state, files]
+      required: [id, company, kind, mode, created_at, state, files]
       properties:
         id:
           type: string
@@ -404,9 +447,14 @@ components:
           description: The company as adviser-client, such as 1001-1.
         kind:
           $ref: '#/components/schemas/Kind'
+        mode:
+          $ref: '#/components/schemas/Mode'
+        site:
+          type: string
+          description: Folder mode, the folder site.
         folder:
           type: string
-          description: The watched folder, relative to the documents root.
+          description: Folder mode, the watched folder relative to the site's documents folder.
         created_at:
           type: string
           format: date-time
@@ -417,14 +465,15 @@ components:
           description: >-
             With not_placed, why: name_in_use (a file of the same name appeared), interrupted (the
             connector stopped while placing, before any file was linked), folder_not_usable (a link
-            across two mounts), or the name of the I/O error.
+            across two mounts), or the name of the I/O error. With a mailed item not_sent, interrupted:
+            the connector stopped while queueing it, before its key was written.
         files:
           type: array
           items:
             $ref: '#/components/schemas/File'
     Description:
       type: object
-      required: [name, version, interface, states, limits, kinds, companies]
+      required: [name, version, interface, modes, states, limits, kinds, companies]
       properties:
         name:
           type: string
@@ -434,6 +483,10 @@ components:
         interface:
           type: integer
           const: 1
+        modes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Mode'
         states:
           type: array
           items:
@@ -448,6 +501,12 @@ components:
               type: integer
             max_filename_length:
               type: integer
+            max_mail_bytes:
+              type: integer
+              description: With mail mode, the largest mail, encoded; a configured default, not confirmed by the vendor.
+            max_mail_attachments:
+              type: integer
+              description: With mail mode, the most attachments per mail; a configured default, not confirmed by the vendor.
         kinds:
           type: array
           items:
@@ -462,9 +521,14 @@ components:
                   type: string
               zip:
                 type: string
+              mail_accepts:
+                type: array
+                description: The file extensions mail mode takes for the kind.
+                items:
+                  type: string
         companies:
           type: array
-          description: The allowed companies that have a folder, with the kinds they offer.
+          description: The allowed companies, with the kinds they offer and the mode of each.
           items:
             type: object
             required: [company, folders_usable, kinds]
@@ -477,7 +541,13 @@ components:
               kinds:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Kind'
+                  type: object
+                  required: [kind, mode]
+                  properties:
+                    kind:
+                      $ref: '#/components/schemas/Kind'
+                    mode:
+                      $ref: '#/components/schemas/Mode'
     Refusal:
       type: object
       required: [error, message]
@@ -490,9 +560,10 @@ components:
             - type: string
               enum: [bad_filename, bad_zip, company_not_allowed, content_mismatch, duplicate_entry,
                 empty, encrypted_zip, idempotency_conflict, idempotency_key_required, incomplete_body,
-                internal_error, kind_not_offered, length_required, missing_document_xml, name_in_use,
+                internal_error, kind_not_offered, kind_not_supported_by_store, company_on_two_sites, length_required, missing_document_xml, name_in_use,
                 nested_zip, not_found, too_large, too_many_entries, unauthorized, unknown_company,
-                unsupported_type, write_failed, zip_required, folder_not_usable]
+                unsupported_type, unsupported_type_for_mail, too_large_for_mail, write_failed, zip_required,
+                folder_not_usable]
             - type: string
               pattern: '^[a-z_0-9]+$'
         message:
