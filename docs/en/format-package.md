@@ -91,7 +91,7 @@ A warning does not stop the build: it says, for example, that a booking text was
 
 The document store accepts a document id only once and skips a document whose id it already knows. The state of the document ids (`document-ids.json`, or the file named by `--state`) is therefore the memory of which id was issued for which voucher:
 
-- **Keep one state per data set** (adviser and client number) and keep it safe, with your bookkeeping and in its backups. A state of another data set is refused.
+- **Keep one state per data set** (adviser and client number) and keep it safe, with your bookkeeping and in its backups. A state of another data set is refused. Several companies mean one input, one hand-over and one state each: the same voucher number in two companies gets two document ids, and a batch or package never holds vouchers of two companies.
 - **Never delete it and never start a new one** for a data set that already received documents: a voucher handed over again would get a new id and arrive a second time.
 - **A changed document** is refused: the store would skip the known id and the new content would never arrive. Restore the original file, or build with `--reissue-changed`, which issues a new id and keeps the old one under `superseded`; the old document stays in the store and is dealt with there.
 - `build` writes the new state only after the files were written; `check` and a refusal leave it as it was.

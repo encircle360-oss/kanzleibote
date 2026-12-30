@@ -1,4 +1,4 @@
-<!-- translated from docs/en/format-package.md sha256 a169d968749a6613a061f48c89ccac9ea57970a17588d60d636da84756c8bfa6 -->
+<!-- translated from docs/en/format-package.md sha256 070fd8ddc653665fe6f264f578550fe89096abc5a34951fa04f4fec69fccf3e2 -->
 # Das Formatpaket
 
 [English](../en/format-package.md)
@@ -92,7 +92,7 @@ Eine Warnung hält den Bau nicht auf: Sie sagt zum Beispiel, dass ein Buchungste
 
 Der Belegspeicher nimmt eine Beleg-ID nur einmal an und übergeht ein Dokument, dessen ID er schon kennt. Der Stand der Beleg-IDs (`document-ids.json` oder die mit `--state` genannte Datei) ist deshalb das Gedächtnis, welche ID für welchen Beleg vergeben wurde:
 
-- **Führen Sie einen Stand je Bestand** (Berater- und Mandantennummer) und bewahren Sie ihn sicher auf, bei Ihrer Buchhaltung und in deren Sicherungen. Ein Stand eines anderen Bestands wird abgewiesen.
+- **Führen Sie einen Stand je Bestand** (Berater- und Mandantennummer) und bewahren Sie ihn sicher auf, bei Ihrer Buchhaltung und in deren Sicherungen. Ein Stand eines anderen Bestands wird abgewiesen. Mehrere Unternehmen bedeuten je eine Eingabe, eine Übergabe und einen Stand: Dieselbe Belegnummer in zwei Unternehmen bekommt zwei Beleg-IDs, und ein Stapel oder Paket enthält nie Belege zweier Unternehmen.
 - **Löschen Sie ihn nie und beginnen Sie nie einen neuen** für einen Bestand, der schon Belege bekommen hat: Ein erneut übergebener Beleg bekäme eine neue ID und käme ein zweites Mal an.
 - **Ein geänderter Beleg** wird abgewiesen: Der Speicher überginge die bekannte ID, und der neue Inhalt käme nie an. Stellen Sie die ursprüngliche Datei wieder her oder bauen Sie mit `--reissue-changed`, das eine neue ID vergibt und die alte unter `superseded` behält; das alte Dokument bleibt im Speicher und wird dort behandelt.
 - `build` schreibt den neuen Stand erst, nachdem die Dateien geschrieben sind; `check` und eine Abweisung lassen ihn, wie er war.
