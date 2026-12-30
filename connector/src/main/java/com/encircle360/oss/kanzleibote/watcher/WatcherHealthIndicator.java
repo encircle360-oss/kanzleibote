@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
@@ -19,17 +18,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The health component {@code watcher}, with folder mode only: per folder site whether its upload
- * program runs (when the connector shares the desktop's PID namespace), whether a sign-in is stored
- * and an estimate of when it ends, and the desktop's setup state. Down while a site's program does
- * not run; a site without a process check shows only its status files. Liveness and readiness do
- * not depend on it.
+ * The health component {@code watcher}: with folder mode off only that, otherwise per folder site
+ * whether its upload program runs (when the connector shares the desktop's PID namespace), whether
+ * a sign-in is stored and an estimate of when it ends, and the desktop's setup state. Down while a
+ * site's program does not run; a site without a process check shows only its status files. Liveness
+ * and readiness do not depend on it.
  */
 @Component("watcher")
-@ConditionalOnProperty(
-    name = "kanzleibote.modes.folder.enabled",
-    havingValue = "true",
-    matchIfMissing = true)
 public class WatcherHealthIndicator implements HealthIndicator {
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -42,6 +37,9 @@ public class WatcherHealthIndicator implements HealthIndicator {
 
   @Override
   public Health health() {
+    if (sites.isEmpty()) {
+      return Health.up().withDetail("folder", "off").build();
+    }
     boolean up = true;
     Map<String, Object> details = new TreeMap<>();
     for (Site site : sites) {

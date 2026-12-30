@@ -2,6 +2,7 @@ package com.encircle360.oss.kanzleibote.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.encircle360.oss.kanzleibote.mail.MailDelivery;
 import com.encircle360.oss.kanzleibote.mail.Outbox;
 import com.encircle360.oss.kanzleibote.testing.FakeSmtp;
 import com.encircle360.oss.kanzleibote.testing.Samples;
@@ -74,7 +75,11 @@ class MailApiTest {
   @Value("${local.server.port}")
   int port;
 
-  @Autowired Outbox outbox;
+  @Autowired MailDelivery mail;
+
+  private Outbox outbox() {
+    return mail.outbox().orElseThrow();
+  }
 
   private final HttpClient client = HttpClient.newHttpClient();
 
@@ -83,7 +88,8 @@ class MailApiTest {
     JsonNode health = JSON.readTree(get("/actuator/health").body());
 
     assertThat(health.path("status").asString()).isEqualTo("UP");
-    assertThat(health.path("components").has("watcher")).isFalse();
+    assertThat(health.path("components").path("watcher").path("details").toString())
+        .isEqualTo("{\"folder\":\"off\"}");
     JsonNode delivery = health.path("components").path("delivery").path("details");
     assertThat(delivery.path("modes").toString()).isEqualTo("[\"mail\"]");
     assertThat(delivery.path("companies").path(B).path("invoice-in").toString())
@@ -116,14 +122,14 @@ class MailApiTest {
     assertThat(item.path("state").asString()).isEqualTo("sending");
     String id = item.path("id").asString();
 
-    outbox.process();
+    outbox().process();
     JsonNode sent = JSON.readTree(get("/v1/companies/" + A + "/items/" + id).body());
     assertThat(sent.path("state").asString()).isEqualTo("accepted");
     assertThat(sent.path("files").get(0).has("attempt_started_at")).isFalse();
 
     assertThat(post(A, "invoice-in", "ER-2026-0041.pdf", Samples.PDF, "mail-1").statusCode())
         .isEqualTo(200);
-    outbox.process();
+    outbox().process();
     assertThat(SMTP.accepted()).hasSize(before + 1);
     assertThat(get("/v1/companies/" + B + "/items/" + id).statusCode()).isEqualTo(404);
   }
@@ -140,7 +146,7 @@ class MailApiTest {
             .path("id")
             .asString();
 
-    outbox.process();
+    outbox().process();
 
     assertThat(a).isNotEqualTo(b);
     assertThat(SMTP.accepted()).hasSize(before + 2);
@@ -157,7 +163,7 @@ class MailApiTest {
             .path("id")
             .asString();
 
-    outbox.process();
+    outbox().process();
 
     JsonNode file =
         JSON.readTree(get("/v1/companies/" + B + "/items/" + id).body()).path("files").get(0);

@@ -273,15 +273,19 @@ class OutboxTest {
     OutboxSchedule.run(broken);
 
     queue(A, "k1", "a.pdf");
-    OutboxSchedule schedule = new OutboxSchedule(outbox(), Duration.ofMillis(20));
+    MailDelivery delivery = MailDelivery.running(outbox(), Duration.ofMillis(20));
     try {
       for (int i = 0; i < 200 && smtp.accepted().isEmpty(); i++) {
         Thread.sleep(25);
       }
     } finally {
-      schedule.destroy();
+      delivery.destroy();
     }
     assertThat(smtp.accepted()).hasSize(1);
+    assertThat(delivery.outbox()).isPresent();
+    MailDelivery off = MailDelivery.off();
+    off.destroy();
+    assertThat(off.outbox()).isEmpty();
   }
 
   @Test
