@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from kanzleibote_format.batch import BOOKING_TEXT_MAX, DOCUMENT_FIELD_1, EU_VAT_ID
 from kanzleibote_format.errors import HandoverRefused
-from kanzleibote_format.model import INPUT_FORMAT, month_end
+from kanzleibote_format.model import INPUT_FORMAT, TEST_PREFIX, month_end
 
 from kanzleibote import ledger_rows
 from kanzleibote.settings import Settings
@@ -59,6 +59,14 @@ def period_label(date_from: date, date_to: date) -> str:
 	if date_from.day == 1 and date_to == month_end(date_from):
 		return date_from.strftime("%Y-%m")
 	return f"{date_from:%Y%m%d}-{date_to:%Y%m%d}"
+
+
+def batch_description(label: str, purpose: str) -> str:
+	"""Header field 15; a test period's batch says so first, as the format package demands."""
+	description = f"Buchungsstapel {label}"
+	if purpose == "test":
+		description = f"{TEST_PREFIX} {description}"
+	return description[:30]
 
 
 def document_number(facts: VoucherFacts) -> str:
@@ -254,7 +262,7 @@ def handover_input(
 			"tax_accounts": sorted(settings.tax_accounts),
 			"store_version": settings.store_version,
 		},
-		"batch": {"description": f"Buchungsstapel {label}"[:30], "lock": settings.batch_lock},
+		"batch": {"description": batch_description(label, settings.purpose), "lock": settings.batch_lock},
 		"documents": {"state": settings.document_state},
 		"vouchers": voucher_inputs,
 		"bookings": bookings,

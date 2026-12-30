@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"kbshort001\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Invoices\", \"col\": 3}}, {\"id\": \"kbshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Purchase Invoices\", \"col\": 3}}, {\"id\": \"kbshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Journal Entries\", \"col\": 3}}, {\"id\": \"kbshort004\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payment Entries\", \"col\": 3}}, {\"id\": \"kbspace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"kbabout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Kanzleibote\", \"col\": 12}}]",
+ "content": "[{\"id\": \"kbshort101\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Handovers\", \"col\": 4}}, {\"id\": \"kbshort102\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Tax Adviser\", \"col\": 4}}, {\"id\": \"kbshort103\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Document IDs\", \"col\": 4}}, {\"id\": \"kbshort001\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Invoices\", \"col\": 3}}, {\"id\": \"kbshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Purchase Invoices\", \"col\": 3}}, {\"id\": \"kbshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Journal Entries\", \"col\": 3}}, {\"id\": \"kbshort004\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Payment Entries\", \"col\": 3}}, {\"id\": \"kbspace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"kbabout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"\\u00dcber Kanzleibote\", \"col\": 12}}]",
  "creation": "2026-12-30 12:00:00.000000",
  "custom_blocks": [
   {
@@ -39,10 +39,37 @@
   },
   {
    "role": "System Manager"
+  },
+  {
+   "role": "Kanzleibote Manager"
+  },
+  {
+   "role": "Kanzleibote User"
   }
  ],
  "sequence_id": 34.0,
  "shortcuts": [
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Handovers",
+   "link_to": "Handover",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Tax Adviser",
+   "link_to": "Tax Adviser Settings",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Document IDs",
+   "link_to": "Document Store ID",
+   "type": "DocType"
+  },
   {
    "color": "Grey",
    "doc_view": "List",

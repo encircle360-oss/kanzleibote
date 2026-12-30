@@ -1,0 +1,122 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "voucher_type",
+  "voucher_no",
+  "document_id",
+  "change_kind",
+  "row_count",
+  "amount",
+  "content_hash",
+  "release_kind",
+  "release_reason",
+  "released_by",
+  "released_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "voucher_type",
+   "fieldtype": "Link",
+   "label": "Voucher Type",
+   "options": "DocType",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "voucher_no",
+   "fieldtype": "Dynamic Link",
+   "label": "Voucher",
+   "options": "voucher_type",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "search_index": 1
+  },
+  {
+   "fieldname": "document_id",
+   "fieldtype": "Link",
+   "label": "Document ID",
+   "options": "Document Store ID",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "change_kind",
+   "fieldtype": "Select",
+   "label": "Change",
+   "options": "New\nRepeated\nLeft Out",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "row_count",
+   "fieldtype": "Int",
+   "label": "Rows",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "content_hash",
+   "fieldtype": "Small Text",
+   "label": "Content Hash",
+   "read_only": 1,
+   "description": "The SHA-256 of each file of the voucher, the document image first."
+  },
+  {
+   "fieldname": "release_kind",
+   "fieldtype": "Select",
+   "label": "Release",
+   "options": "\nWithout Image\nSettled Cancellation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "release_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason for the Release",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Releases the voucher: an invoice goes out without its image, a cancelled voucher is left out because its cancellation is settled at the tax office."
+  },
+  {
+   "fieldname": "released_by",
+   "fieldtype": "Link",
+   "label": "Released By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "released_at",
+   "fieldtype": "Datetime",
+   "label": "Released At",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kanzleibote",
+ "name": "Handover Voucher",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "description": "A voucher of a hand-over, or one that waits for a release before the hand-over can be built.",
+ "istable": 1
+}

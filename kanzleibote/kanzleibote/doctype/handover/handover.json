@@ -1,0 +1,330 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "purpose",
+  "corrects",
+  "column_break_period",
+  "date_from",
+  "date_to",
+  "period",
+  "build_section",
+  "build_status",
+  "built_at",
+  "built_by",
+  "column_break_build",
+  "voucher_count",
+  "booking_count",
+  "document_count",
+  "findings_html",
+  "vouchers_section",
+  "vouchers",
+  "files_section",
+  "files_html",
+  "files",
+  "accounting_period",
+  "record_section",
+  "store_version",
+  "format_version",
+  "ledger_rule_version",
+  "column_break_record",
+  "input_hash",
+  "fingerprint",
+  "findings",
+  "input_json",
+  "file_records",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Select",
+   "label": "Purpose",
+   "options": "Regular\nCorrection\nTest",
+   "default": "Regular",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Regular: the period's bookings. Test: a test period with ids of its own, whose vouchers are marked TEST. Correction: what changed after a submitted regular hand-over."
+  },
+  {
+   "fieldname": "corrects",
+   "fieldtype": "Link",
+   "label": "Corrects",
+   "options": "Handover",
+   "depends_on": "eval:doc.purpose==\"Correction\"",
+   "mandatory_depends_on": "eval:doc.purpose==\"Correction\""
+  },
+  {
+   "fieldname": "column_break_period",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "date_from",
+   "fieldtype": "Date",
+   "label": "From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "date_to",
+   "fieldtype": "Date",
+   "label": "To",
+   "reqd": 1
+  },
+  {
+   "fieldname": "period",
+   "fieldtype": "Data",
+   "label": "Period",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "build_section",
+   "fieldtype": "Section Break",
+   "label": "Build"
+  },
+  {
+   "fieldname": "build_status",
+   "fieldtype": "Select",
+   "label": "Build Status",
+   "options": "Not Built\nQueued\nRefused\nBuilt",
+   "default": "Not Built",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "built_at",
+   "fieldtype": "Datetime",
+   "label": "Built At",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "built_by",
+   "fieldtype": "Link",
+   "label": "Built By",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_build",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "voucher_count",
+   "fieldtype": "Int",
+   "label": "Vouchers",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "booking_count",
+   "fieldtype": "Int",
+   "label": "Booking Rows",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "document_count",
+   "fieldtype": "Int",
+   "label": "Documents",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "findings_html",
+   "fieldtype": "HTML",
+   "label": "Findings"
+  },
+  {
+   "fieldname": "vouchers_section",
+   "fieldtype": "Section Break",
+   "label": "Vouchers"
+  },
+  {
+   "fieldname": "vouchers",
+   "fieldtype": "Table",
+   "label": "Vouchers",
+   "options": "Handover Voucher",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "files_section",
+   "fieldtype": "Section Break",
+   "label": "Files",
+   "depends_on": "eval:doc.docstatus==1"
+  },
+  {
+   "fieldname": "files_html",
+   "fieldtype": "HTML",
+   "label": "Downloads"
+  },
+  {
+   "fieldname": "files",
+   "fieldtype": "Table",
+   "label": "Files",
+   "options": "Handover File",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "accounting_period",
+   "fieldtype": "Link",
+   "label": "Accounting Period",
+   "options": "Accounting Period",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "record_section",
+   "fieldtype": "Section Break",
+   "label": "Record",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "store_version",
+   "fieldtype": "Data",
+   "label": "Document Store Version",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "format_version",
+   "fieldtype": "Data",
+   "label": "Format Package Version",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "ledger_rule_version",
+   "fieldtype": "Data",
+   "label": "Ledger Rule Version",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_record",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "input_hash",
+   "fieldtype": "Data",
+   "label": "Input SHA-256",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "fingerprint",
+   "fieldtype": "Data",
+   "label": "Fingerprint",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "findings",
+   "fieldtype": "Long Text",
+   "label": "Findings Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "input_json",
+   "fieldtype": "Long Text",
+   "label": "Input",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "The neutral input the files were built from, exactly as the format package read it."
+  },
+  {
+   "fieldname": "file_records",
+   "fieldtype": "Long Text",
+   "label": "File Records",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "options": "Handover",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kanzleibote",
+ "name": "Handover",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "permlevel": 0,
+   "role": "Kanzleibote Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "delete": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "permlevel": 0,
+   "role": "Kanzleibote User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "delete": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "permlevel": 0,
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "delete": 1,
+   "report": 1,
+   "print": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "description": "What a company gives its tax office for one period: the vouchers, the booking batch and the document images, with the document ids issued for them.",
+ "is_submittable": 1,
+ "naming_rule": "By script",
+ "track_changes": 1
+}

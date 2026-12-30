@@ -28,6 +28,8 @@ from decimal import Decimal
 
 from kanzleibote.settings import GREEDY, KEY_40, Settings
 
+# Stored with every hand-over; it changes whenever the same ledger entries would give other rows.
+RULE_VERSION = "1"
 PARTY_TYPES = ("Customer", "Supplier")
 LIFT_AUTOMATIC = "40"
 PARTY_ACCOUNTS = {("Receivable", "Asset"), ("Payable", "Liability")}

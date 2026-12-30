@@ -9,9 +9,9 @@ license-files = ["LICENSE"]
 dynamic = ["version"]
 # frappe and erpnext are installed and managed by bench, see [tool.bench.frappe-dependencies]. The format package is
 # the folder format/ of this repository, at a commit until it has a release (docs/en/development.md, "The format
-# package as a dependency").
+# package as a dependency"), with lxml for the check of every document.xml against the vendor's schema.
 dependencies = [
-    "kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@3c591491a604382747ec479bd518851f3a085d0d#subdirectory=format",
+    "kanzleibote-format[schema] @ git+https://github.com/encircle360-oss/kanzleibote@3c591491a604382747ec479bd518851f3a085d0d#subdirectory=format",
 ]
 
 [project.urls]
@@ -74,6 +74,9 @@ testpaths = [
     "kanzleibote/tests/test_requirements.py",
     "kanzleibote/tests/test_ledger_rows.py",
     "kanzleibote/tests/test_vouchers.py",
+    "kanzleibote/tests/test_findings.py",
+    "kanzleibote/tests/test_registry.py",
+    "kanzleibote/tests/test_handover_rules.py",
 ]
 addopts = "--strict-markers"
 
@@ -85,6 +88,10 @@ source = [
     "kanzleibote.settings",
     "kanzleibote.ledger_rows",
     "kanzleibote.vouchers",
+    "kanzleibote.messages",
+    "kanzleibote.findings",
+    "kanzleibote.registry",
+    "kanzleibote.handover_rules",
 ]
 branch = true
 

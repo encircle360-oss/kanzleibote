@@ -1,0 +1,98 @@
+"""The refusals and warnings of a build as rows of a table, without Frappe: the voucher each one names, a code, the
+sentence and the way out the desk shows.
+
+The read side names a voucher at the start of its sentence as "<voucher type> <name>: ...", the format package as
+"voucher <id> (<number>): ...", where the id is the same "<voucher type> <name>"; a sentence about the whole period
+names no voucher. The code comes from the sentence, so that the desk can offer the way out that fits it there instead
+of the arguments of the functions the sentence was written for."""
+
+import re
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+
+from kanzleibote import messages
+
+REFUSAL = "refusal"
+WARNING = "warning"
+READ_SIDE = re.compile(r"^(?P<doctype>[A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*) (?P<name>\S+): (?P<text>.*)$", re.S)
+FORMAT_PACKAGE = re.compile(r"^voucher (?P<voucher>.+?) \((?P<number>[^()]*)\): (?P<text>.*)$", re.S)
+# Code, pattern of the sentence, way out on the desk ("" where the sentence names it).
+CODES = (
+	("released", r"released with the reason", ""),
+	("no_document_link", r"carry no document link|has no booking row", ""),
+	("no_image", r"has no document image|an invoice without a document image", messages.WAY_OUT_NO_IMAGE),
+	("cancelled_after_handover", r"is cancelled since", messages.WAY_OUT_CANCELLED_AFTER_HANDOVER),
+	(
+		"cancelled_across_periods",
+		r"only part of it, the original or its reversal",
+		messages.WAY_OUT_CANCELLED_ACROSS_PERIODS,
+	),
+	("immutable_ledger", r"the immutable ledger is off", messages.WAY_OUT_IMMUTABLE_LEDGER),
+	("schema_missing", r"cannot be checked against the vendor's schema", messages.WAY_OUT_SCHEMA),
+	("in_regular_handover", r"is in the submitted regular hand-over", messages.WAY_OUT_IN_REGULAR),
+	("changed", r"changed since the last build", messages.WAY_OUT_CHANGED),
+	("id_again", r"written by a build that did not confirm its files", messages.WAY_OUT_ID_AGAIN),
+	("settings", r"^settings: ", messages.WAY_OUT_SETTINGS),
+	("failed", re.escape(messages.BUILD_FAILED), messages.WAY_OUT_FAILED),
+	("correction", r"^correction hand-overs are not built yet", ""),
+	("no_stored_pdf", r"no stored PDF", ""),
+	("later_files", r"attached after its first hand-over", ""),
+	("file_left_out", r"; left out$", ""),
+	("nets_to_zero", r"net to zero", ""),
+	("bill_number", r"does not fit Belegfeld 1", ""),
+	("cancelled_left_out", r"cancelled within the period|settled outside the hand-over", ""),
+	("schema_skipped", r"was not checked against the vendor's schema", ""),
+)
+# The codes whose voucher a person releases with a reason on the hand-over, and how.
+WITHOUT_IMAGE = "Without Image"
+SETTLED_CANCELLATION = "Settled Cancellation"
+RELEASES = {
+	"no_image": WITHOUT_IMAGE,
+	"cancelled_after_handover": SETTLED_CANCELLATION,
+	"cancelled_across_periods": SETTLED_CANCELLATION,
+}
+
+
+@dataclass(frozen=True)
+class Finding:
+	voucher: str
+	level: str
+	code: str
+	text: str
+	way_out: str
+
+
+def code_of(text: str) -> tuple[str, str]:
+	for code, pattern, way_out in CODES:
+		if re.search(pattern, text):
+			return code, way_out
+	return "note", ""
+
+
+def parse(sentence: str, level: str) -> Finding:
+	"""One sentence of the read side, the format package or the app as a row."""
+	voucher, text = "", sentence
+	if match := FORMAT_PACKAGE.match(sentence):
+		voucher, text = match["voucher"], match["text"]
+	elif match := READ_SIDE.match(sentence):
+		voucher, text = f"{match['doctype']} {match['name']}", match["text"]
+	code, way_out = code_of(text)
+	return Finding(voucher, level, code, text, way_out)
+
+
+def table(problems: Iterable[str] = (), warnings: Iterable[str] = ()) -> list[dict]:
+	"""The rows of the table of findings, refusals first, each in the order given."""
+	rows = [parse(problem, REFUSAL) for problem in problems]
+	rows += [parse(warning, WARNING) for warning in warnings]
+	return [asdict(row) for row in rows]
+
+
+def release_candidates(rows: Iterable[dict]) -> list[tuple[str, str, str]]:
+	"""(voucher type, name, kind of release) of each voucher a refusal lets a person release with a reason, once."""
+	found: dict[str, tuple[str, str, str]] = {}
+	for row in rows:
+		kind = RELEASES.get(row["code"])
+		match = READ_SIDE.match(f"{row['voucher']}: x") if row["voucher"] else None
+		if kind and match and row["level"] == REFUSAL:
+			found.setdefault(row["voucher"], (match["doctype"], match["name"], kind))
+	return list(found.values())

@@ -1,0 +1,141 @@
+"""The methods behind the buttons of a hand-over. Each checks the role, that the person may act for the hand-over's
+company (User Permission on Company) and the permission on the hand-over itself before it does anything."""
+
+import io
+import zipfile
+
+import frappe
+from frappe import _
+from frappe.utils import now_datetime
+
+from kanzleibote import handover_rules, messages, registry
+from kanzleibote.kanzleibote.doctype.handover.handover import BUILT, QUEUED
+
+MANAGER = "Kanzleibote Manager"
+USER = "Kanzleibote User"
+SYSTEM_MANAGER = "System Manager"
+HANDOVER = "Handover"
+READY = "Ready"
+DOWNLOADED = "Downloaded"
+
+
+def guard(handover: str, ptype: str, manager: bool = False):
+	"""The hand-over, once the person has the role, may act for its company and has the permission ptype on it."""
+	roles = set(frappe.get_roles())
+	allowed = {MANAGER, SYSTEM_MANAGER} if manager else {MANAGER, USER, SYSTEM_MANAGER}
+	if not roles & allowed:
+		frappe.throw(_(messages.NO_MANAGER if manager else messages.NO_ROLE), frappe.PermissionError)
+	doc = frappe.get_doc(HANDOVER, handover)
+	# Select is the right every desk user has on Company; with a User Permission on Company it holds only for the
+	# companies the permission names.
+	frappe.has_permission("Company", "select", doc=doc.company, throw=True)
+	doc.check_permission(ptype)
+	return doc
+
+
+def job_id(kind: str, handover: str) -> str:
+	return f"kanzleibote-{kind}-{handover}"
+
+
+@frappe.whitelist(methods=["POST"])
+def build(handover: str) -> None:
+	doc = guard(handover, "write")
+	if doc.docstatus != 0:
+		frappe.throw(_(messages.NOT_DRAFT).format(doc.name))
+	from frappe.utils.background_jobs import is_job_enqueued
+
+	if is_job_enqueued(job_id("build", doc.name)):
+		frappe.throw(_(messages.ALREADY_QUEUED).format(doc.name))
+	doc.db_set("build_status", QUEUED, update_modified=False)
+	frappe.enqueue(
+		"kanzleibote.building.run_build",
+		queue="long",
+		job_id=job_id("build", doc.name),
+		deduplicate=True,
+		enqueue_after_commit=True,
+		name=doc.name,
+		company=doc.company,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def submit(handover: str) -> None:
+	doc = guard(handover, "submit")
+	if doc.docstatus != 0:
+		frappe.throw(_(messages.NOT_DRAFT).format(doc.name))
+	if doc.build_status != BUILT:
+		frappe.throw(_(messages.NOT_BUILT).format(doc.name))
+	frappe.enqueue(
+		"kanzleibote.building.run_submit",
+		queue="long",
+		job_id=job_id("submit", doc.name),
+		deduplicate=True,
+		enqueue_after_commit=True,
+		name=doc.name,
+		company=doc.company,
+	)
+
+
+def downloadable(doc, row: str | None) -> list:
+	if doc.docstatus != 1:
+		frappe.throw(_(messages.NOT_SUBMITTED).format(doc.name))
+	if row is None:
+		return [file for file in doc.files if file.route == handover_rules.DOWNLOAD]
+	found = [file for file in doc.files if file.name == row]
+	if not found:
+		frappe.throw(_(messages.FILE_NOT_OF_HANDOVER).format(doc.name), frappe.PermissionError)
+	if found[0].route != handover_rules.DOWNLOAD:
+		frappe.throw(_(messages.FILE_NOT_FOR_DOWNLOAD))
+	return found
+
+
+def content_of(file_row) -> bytes:
+	"""The bytes on the disk: File.get_content decodes text files, and the batch is no UTF-8."""
+	with open(frappe.get_doc("File", file_row.file).get_full_path(), "rb") as file:
+		return file.read()
+
+
+@frappe.whitelist(methods=["GET"])
+def download(handover: str, row: str | None = None) -> None:
+	"""One file of a submitted hand-over, or all files delivered by download as one ZIP file."""
+	doc = guard(handover, "read")
+	files = downloadable(doc, row)
+	if row is None:
+		buffer = io.BytesIO()
+		with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+			for file in files:
+				archive.writestr(file.file_name, content_of(file))
+		frappe.local.response.filename = f"{doc.name}.zip"
+		frappe.local.response.filecontent = buffer.getvalue()
+	else:
+		frappe.local.response.filename = files[0].file_name
+		frappe.local.response.filecontent = content_of(files[0])
+	frappe.local.response.type = "download"
+	for file in files:
+		if file.state == READY:
+			frappe.db.set_value(
+				"Handover File", file.name, {"state": DOWNLOADED, "checked_at": now_datetime()}
+			)
+	frappe.local.flags.commit = True
+
+
+@frappe.whitelist(methods=["POST"])
+def create_accounting_period(handover: str) -> str:
+	"""An Accounting Period that closes the period of a submitted regular hand-over, when the person asks for it."""
+	doc = guard(handover, "read", manager=True)
+	if doc.docstatus != 1 or doc.purpose != registry.REGULAR:
+		frappe.throw(_(messages.NO_ACCOUNTING_PERIOD_FOR))
+	if doc.accounting_period:
+		frappe.throw(_(messages.ACCOUNTING_PERIOD_EXISTS).format(doc.name, doc.accounting_period))
+	frappe.has_permission("Accounting Period", "create", throw=True)
+	period = frappe.get_doc(
+		{
+			"doctype": "Accounting Period",
+			"period_name": doc.name,
+			"company": doc.company,
+			"start_date": doc.date_from,
+			"end_date": doc.date_to,
+		}
+	).insert()
+	doc.db_set("accounting_period", period.name)
+	return _(messages.ACCOUNTING_PERIOD_CREATED).format(period.name, doc.date_from, doc.date_to, doc.company)

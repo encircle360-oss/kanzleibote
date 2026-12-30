@@ -14,3 +14,290 @@ Payment Entries,Zahlungen
 Kanzleibote needs ERPNext {0} or later; this site has ERPNext {1}. Update ERPNext first.,Kanzleibote braucht ERPNext {0} oder neuer; diese Site hat ERPNext {1}. Aktualisieren Sie zuerst ERPNext.
 Kanzleibote needs Frappe {0} or later; this site has Frappe {1}. Update Frappe first.,Kanzleibote braucht Frappe {0} oder neuer; diese Site hat Frappe {1}. Aktualisieren Sie zuerst Frappe.
 "Kanzleibote could not read the version of {0} on this site ({1}); it needs {0} {2} or later. Install a released version, or one whose version names its numbers.","Kanzleibote konnte die Version von {0} auf dieser Site nicht lesen ({1}); es braucht {0} {2} oder neuer. Installieren Sie eine veröffentlichte Version oder eine, deren Version ihre Nummern nennt."
+A cancelled hand-over stays as the record of what went out; it is not deleted.,"Eine stornierte Übergabe bleibt als Nachweis dessen, was übergeben wurde; sie wird nicht gelöscht."
+A correction names the submitted regular hand-over it corrects.,"Eine Korrektur nennt die gebuchte reguläre Übergabe, die sie korrigiert."
+A document id is never deleted: the document store keeps it for good.,Eine Belegkennung wird nie gelöscht: Die Belegablage behält sie für immer.
+A document id is never renamed: the document store knows it by its name.,Eine Belegkennung wird nie umbenannt: Die Belegablage kennt sie unter ihrem Namen.
+A document id of the vendor's document store: issued once for one voucher of one company and never given to another document.,Eine Belegkennung der Belegablage des Herstellers: einmal für einen Beleg eines Unternehmens vergeben und nie einem anderen Dokument gegeben.
+"A file of a submitted hand-over: the booking batch, a document package or a plain document.","Eine Datei einer gebuchten Übergabe: der Buchungsstapel, ein Belegpaket oder ein einzelner Beleg."
+A later change goes out as a correction hand-over; leave the voucher to the hand-over it is in.,"Eine spätere Änderung geht als Korrektur-Übergabe hinaus; lassen Sie den Beleg in der Übergabe, in der er ist."
+"A voucher of a hand-over, or one that waits for a release before the hand-over can be built.","Ein Beleg einer Übergabe oder einer, der auf eine Freigabe wartet, bevor die Übergabe erstellt werden kann."
+"A voucher without a party, bank or cash account is booked through this account.","Ein Beleg ohne Partei, Bank- oder Kassenkonto wird über dieses Konto gebucht."
+Account,Konto
+Account Length,Sachkontenlänge
+Account {0} belongs to another company than {1}.,Konto {0} gehört zu einem anderen Unternehmen als {1}.
+Account {0} has no account number; give it one in the chart of accounts.,Konto {0} hat keine Kontonummer; geben Sie ihm eine im Kontenplan.
+Account {0} is a group; choose an account that is booked on.,Konto {0} ist eine Gruppe; wählen Sie ein bebuchbares Konto.
+Accounting Period,Buchungszeitraum
+Accounting Period {0} closes {1} to {2} for {3}.,Buchungszeitraum {0} schließt {1} bis {2} für {3}.
+Accounts,Konten
+Adviser Number,Beraternummer
+Amended From,Geändert von
+Amount,Betrag
+An Accounting Period for {0} to {1} stops new and changed vouchers of the company in this period. Create it?,Ein Buchungszeitraum für {0} bis {1} sperrt neue und geänderte Belege des Unternehmens in diesem Zeitraum. Anlegen?
+An Accounting Period is offered for a submitted regular hand-over only.,Ein Buchungszeitraum wird nur für eine gebuchte reguläre Übergabe angeboten.
+An account of the company in one of the lists of the Tax Adviser Settings.,Ein Konto des Unternehmens in einer der Listen der Einstellungen Steuerkanzlei.
+Another System Delivers Them,Ein anderes System liefert sie
+"Attach the image to the voucher, or enter a reason in its row under Vouchers to release it without one; then build again.","Hängen Sie das Belegbild an den Beleg an oder geben Sie in seiner Zeile unter Belege einen Grund ein, um ihn ohne Bild freizugeben; erstellen Sie dann erneut."
+Automatic Accounts,Automatikkonten
+Batch,Buchungsstapel
+Booking Rows,Buchungszeilen
+Build,Erstellen
+Build Status,Erstellungsstatus
+Build again; the result of the last build is no longer current.,Erstellen Sie erneut; das Ergebnis der letzten Erstellung ist nicht mehr aktuell.
+Build hand-over {0} first; it can be submitted once the build went through.,"Erstellen Sie Übergabe {0} zuerst; sie kann gebucht werden, sobald die Erstellung durchgelaufen ist."
+Building and checking the files,Dateien erstellen und prüfen
+Building the hand-over,Übergabe wird erstellt
+Built,Erstellt
+Built At,Erstellt am
+Built By,Erstellt von
+Change,Änderung
+Chart,Kontenrahmen
+Clearing Account,Verrechnungskonto
+Client Number,Mandantennummer
+Code,Kennung
+Company,Unternehmen
+Company {0} has no Tax Adviser Settings yet; create them first.,Unternehmen {0} hat noch keine Einstellungen Steuerkanzlei; legen Sie sie zuerst an.
+Content Hash,Inhalts-Hash
+"Correct the Tax Adviser Settings of the company, then build again.",Korrigieren Sie die Einstellungen Steuerkanzlei des Unternehmens und erstellen Sie dann erneut.
+Correction,Korrektur
+"Correction hand-overs are not built yet: book the reversal at the tax office by hand, then enter a reason in the voucher's row under Vouchers to leave its entries out, and build again.","Korrektur-Übergaben gibt es noch nicht: Buchen Sie die Stornierung bei der Kanzlei von Hand, geben Sie dann in der Zeile des Belegs unter Belege einen Grund ein, um seine Buchungen auszulassen, und erstellen Sie erneut."
+Corrects,Korrigiert
+Cost Center,Kostenstelle
+Cost Centres,Kostenstellen
+Cost centre {0} belongs to another company than {1}.,Kostenstelle {0} gehört zu einem anderen Unternehmen als {1}.
+Cost centre {0} is mapped twice.,Kostenstelle {0} ist doppelt zugeordnet.
+Create Accounting Period,Buchungszeitraum anlegen
+Data Set,Datenbestand
+Delivered Elsewhere,Anderweitig geliefert
+Document ID,Belegkennung
+Document IDs,Belegkennungen
+Document Package,Belegpaket
+Document Store ID,Belegkennung
+Document Store Version,Version der Belegablage
+Documents,Belege mit Bild
+Download,Herunterladen
+Download All Files,Alle Dateien herunterladen
+Downloaded,Heruntergeladen
+Downloads,Downloads
+"Enter a reason in the voucher's row under Vouchers to leave out the voucher and its reversal, and build again.","Geben Sie in der Zeile des Belegs unter Belege einen Grund ein, um den Beleg und seine Stornierung auszulassen, und erstellen Sie erneut."
+File,Datei
+File Name,Dateiname
+File Records,Dateidatensätze
+Filed,Abgelegt
+Files,Dateien
+Findings,Befunde
+Findings Data,Befunddaten
+Fingerprint,Fingerabdruck
+Format Package Version,Version des Formatpakets
+From,Von
+Hand-over {0} has Accounting Period {1} already.,Übergabe {0} hat bereits den Buchungszeitraum {1}.
+Hand-over {0} is being built already.,Übergabe {0} wird bereits erstellt.
+Hand-over {0} is no draft.,Übergabe {0} ist kein Entwurf.
+Hand-over {0} is no submitted regular hand-over of company {1}.,Übergabe {0} ist keine gebuchte reguläre Übergabe des Unternehmens {1}.
+Hand-over {0} is not submitted; its files can be downloaded once it is.,"Übergabe {0} ist nicht gebucht; ihre Dateien lassen sich herunterladen, sobald sie es ist."
+Handed Over,Übergeben
+Handover,Übergabe
+Handover File,Übergabedatei
+Handover Voucher,Übergabebeleg
+Handovers,Übergaben
+How the booking batch reaches the tax office.,Wie der Buchungsstapel die Kanzlei erreicht.
+How the document package reaches the document store.,Wie das Belegpaket die Belegablage erreicht.
+How the documents of these vouchers reach the document store.,Wie die Belegbilder dieser Belege die Belegablage erreichen.
+In Order,Der Reihe nach
+"In Order pairs the entries of a voucher without centre in their order, with a warning.","Der Reihe nach paart die Buchungen eines Belegs ohne Mittelpunkt in ihrer Reihenfolge, mit einer Warnung."
+Inbox,Posteingang
+Incoming Invoices,Eingangsrechnungen
+Input,Eingabe
+Input SHA-256,SHA-256 der Eingabe
+Intra-Community Supply Accounts,Konten innergemeinschaftlicher Lieferungen
+Issue,Vergabe
+Issued,Vergeben
+Issued At,Vergeben am
+Issued By Hand-over,Vergeben durch Übergabe
+Kind,Art
+Last Check,Letzte Prüfung
+Ledger Rule Version,Version der Buchungsregel
+Left Out,Ausgelassen
+Level,Stufe
+Live Key,Eindeutiger Schlüssel
+Lock the Batch on Import,Stapel beim Import festschreiben
+New,Neu
+"New: the company's document store is on the vendor's new version, which takes no document package; the batch then carries no document links, the documents go as plain files and no document ids are issued.","Neu: Die Belegablage des Unternehmens läuft auf der neuen Version des Herstellers, die kein Belegpaket annimmt; der Stapel trägt dann keine Beleglinks, die Belege gehen als einzelne Dateien hinaus und es werden keine Belegkennungen vergeben."
+No file of the earlier attempt left the system; nothing needs to be checked.,Keine Datei des früheren Versuchs hat das System verlassen; es ist nichts zu prüfen.
+Not Built,Nicht erstellt
+Only a Kanzleibote Manager can do this.,Das kann nur ein Kanzleibote Manager.
+Only a Kanzleibote Manager or a Kanzleibote User can do this.,Das kann nur ein Kanzleibote Manager oder ein Kanzleibote User.
+Other Documents,Sonstige Belege
+Outgoing Invoices,Ausgangsrechnungen
+Package,Belegpaket
+Period,Zeitraum
+Plain Document,Einzelner Beleg
+Previous,Bisherige
+Purpose,Zweck
+Queued,In Warteschlange
+Reading the vouchers of the period,Belege des Zeitraums werden gelesen
+Ready,Bereit
+Reason for the Release,Grund der Freigabe
+Record,Nachweis
+Refusal,Ablehnung
+Refuse,Ablehnen
+Refused,Abgelehnt
+Regular,Regulär
+"Regular: the period's bookings. Test: a test period with ids of its own, whose vouchers are marked TEST. Correction: what changed after a submitted regular hand-over.","Regulär: die Buchungen des Zeitraums. Test: ein Testzeitraum mit eigenen Kennungen, dessen Belege mit TEST gekennzeichnet sind. Korrektur: was sich nach einer gebuchten regulären Übergabe geändert hat."
+Release,Freigabe
+Released At,Freigegeben am
+Released By,Freigegeben von
+"Releases the voucher: an invoice goes out without its image, a cancelled voucher is left out because its cancellation is settled at the tax office.","Gibt den Beleg frei: Eine Rechnung geht ohne ihr Bild hinaus, ein stornierter Beleg wird ausgelassen, weil seine Stornierung bei der Kanzlei erledigt ist."
+Repeated,Wiederholt
+Route,Weg
+Routes,Wege
+Rows,Zeilen
+Rows on Automatic Accounts,Zeilen auf Automatikkonten
+SHA-256,SHA-256
+SKR03,SKR03
+SKR04,SKR04
+Settled Cancellation,Erledigte Stornierung
+Size in Bytes,Größe in Bytes
+State,Status
+State of Delivered Documents,Status gelieferter Belege
+Storing the document ids,Belegkennungen werden gespeichert
+Storing the files,Dateien werden gespeichert
+Storing the result,Ergebnis wird gespeichert
+Submit,Buchen
+Submit stores a document id for each voucher with a document image and the files of the hand-over. A submitted hand-over is not changed any more. Submit now?,Buchen speichert eine Belegkennung für jeden Beleg mit Belegbild und die Dateien der Übergabe. Eine gebuchte Übergabe wird nicht mehr geändert. Jetzt buchen?
+"Submit the hand-over with its button Submit, which stores the document ids and the files.","Buchen Sie die Übergabe mit ihrer Schaltfläche Buchen, die die Belegkennungen und die Dateien speichert."
+Submitting the hand-over,Übergabe wird gebucht
+Superseded,Ersetzt
+Superseded By,Ersetzt durch
+Tax Accounts,Steuerkonten
+Tax Adviser,Steuerkanzlei
+Tax Adviser Account,Konto Steuerkanzlei
+Tax Adviser Cost Centre,Kostenstelle Steuerkanzlei
+Tax Adviser Settings,Einstellungen Steuerkanzlei
+Tax Key 40,Steuerschlüssel 40
+Tax Key 40 lifts the automatic function of such an account in each row that touches it.,"Steuerschlüssel 40 hebt die Automatik eines solchen Kontos in jeder Zeile auf, die es berührt."
+Tax Office,Steuerkanzlei
+Test,Test
+The Error Log of the site holds the details; build again once the cause is removed.,"Das Fehlerprotokoll der Site enthält die Einzelheiten; erstellen Sie erneut, sobald die Ursache behoben ist."
+"The SHA-256 of each file of the voucher, the document image first.","Der SHA-256 jeder Datei des Belegs, das Belegbild zuerst."
+"The SHA-256 of each file the id stands for, the document image first.","Der SHA-256 jeder Datei, für die die Kennung steht, das Belegbild zuerst."
+The Tax Adviser Settings of {0} are incomplete: {1},Die Einstellungen Steuerkanzlei von {0} sind unvollständig: {1}
+The accounts with an automatic tax function in the tax adviser's chart.,Die Konten mit Steuerautomatik im Kontenrahmen der Kanzlei.
+The code of a cost centre of the company at the tax office.,Die Kennung einer Kostenstelle des Unternehmens bei der Kanzlei.
+"The company's client number at the tax office, 1 to 99999.","Die Mandantennummer des Unternehmens bei der Kanzlei, 1 bis 99999."
+The cost centre's code at the tax office (KOST1): 1 to 8 letters and digits.,Die Kennung der Kostenstelle bei der Kanzlei (KOST1): 1 bis 8 Buchstaben und Ziffern.
+The hand-over is being built; this form reloads when it is done.,"Die Übergabe wird erstellt; dieses Formular lädt neu, wenn sie fertig ist."
+The input and output tax accounts; their rows carry the tax explicitly.,Die Vorsteuer- und Umsatzsteuerkonten; ihre Zeilen tragen die Steuer ausdrücklich.
+"The neutral input the files were built from, exactly as the format package read it.","Die neutrale Eingabe, aus der die Dateien erstellt wurden, genau so, wie das Formatpaket sie gelesen hat."
+"The number of digits of a general ledger account, 4 to 8; debtors and creditors have one more.","Die Stellenzahl eines Sachkontos, 4 bis 8; Debitoren und Kreditoren haben eine mehr."
+The numbers and choices of one company that the hand-over to its tax office needs and ERPNext does not keep.,"Die Nummern und Einstellungen eines Unternehmens, die die Übergabe an seine Kanzlei braucht und die ERPNext nicht führt."
+The period ends before it starts.,"Der Zeitraum endet, bevor er beginnt."
+The period overlaps with hand-over {0} of the same company.,Der Zeitraum überschneidet sich mit Übergabe {0} desselben Unternehmens.
+The rows of a sales invoice on these accounts carry the customer's VAT id.,Die Zeilen einer Ausgangsrechnung auf diesen Konten tragen die USt-IdNr. des Kunden.
+"The server has not fetched the vendor's schema yet: run bench kanzleibote-fetch-schema on it, then build again.",Der Server hat das Schema des Herstellers noch nicht geladen: Führen Sie dort bench kanzleibote-fetch-schema aus und erstellen Sie dann erneut.
+The settings belong to this company alone; a company without them builds no hand-over.,Die Einstellungen gehören allein zu diesem Unternehmen; ein Unternehmen ohne sie erstellt keine Übergabe.
+"The tax adviser's number, 1001 to 9999999.","Die Beraternummer der Kanzlei, 1001 bis 9999999."
+The tax office's program locks the imported bookings against changes.,Das Programm der Kanzlei schreibt die importierten Buchungen gegen Änderungen fest.
+This file does not belong to hand-over {0}.,Diese Datei gehört nicht zu Übergabe {0}.
+This file is not delivered by download.,Diese Datei wird nicht als Download geliefert.
+This site holds {0} hand-overs. Removing Kanzleibote deletes them and their document ids; set kanzleibote_remove_handovers in the site configuration to remove it anyway.,"Diese Site enthält {0} Übergaben. Das Entfernen von Kanzleibote löscht sie und ihre Belegkennungen; setzen Sie kanzleibote_remove_handovers in der Site-Konfiguration, um es trotzdem zu entfernen."
+Tick to confirm that another system delivers these documents; the hand-over leaves them out and their rows carry no document link.,"Ankreuzen, um zu bestätigen, dass ein anderes System diese Belege liefert; die Übergabe lässt sie aus und ihre Zeilen tragen keinen Beleglink."
+To,Bis
+"Turn on Enable Immutable Ledger in Accounts Settings, then build again.",Schalten Sie in den Buchhaltungseinstellungen das unveränderliche Hauptbuch ein und erstellen Sie dann erneut.
+Voucher,Beleg
+Voucher Type,Belegart
+Voucher Without Centre,Beleg ohne Mittelpunkt
+Vouchers,Belege
+Warning,Warnung
+Way Out,Ausweg
+What,Was
+"What a company gives its tax office for one period: the vouchers, the booking batch and the document images, with the document ids issued for them.","Was ein Unternehmen seiner Kanzlei für einen Zeitraum übergibt: die Belege, den Buchungsstapel und die Belegbilder, mit den dafür vergebenen Belegkennungen."
+Where a delivered document lands in the document store.,Wo ein gelieferter Beleg in der Belegablage landet.
+Without Image,Ohne Bild
+Without rows no cost centre goes out; with rows every cost centre booked on income or expense needs one.,Ohne Zeilen geht keine Kostenstelle hinaus; mit Zeilen braucht jede auf Erlöse oder Aufwand gebuchte Kostenstelle eine.
+"{0}: confirm that another system delivers these documents to the document store, or choose another route.","{0}: Bestätigen Sie, dass ein anderes System diese Belege an die Belegablage liefert, oder wählen Sie einen anderen Weg."
+Account,Konto,Tax Adviser Account
+Account Length,Sachkontenlänge,Tax Adviser Settings
+Accounting Period,Buchungszeitraum,Handover
+Accounts,Konten,Tax Adviser Settings
+Adviser Number,Beraternummer,Tax Adviser Settings
+Amended From,Geändert von,Handover
+Amount,Betrag,Handover Voucher
+Another System Delivers Them,Ein anderes System liefert sie,Tax Adviser Settings
+Automatic Accounts,Automatikkonten,Tax Adviser Settings
+Batch,Buchungsstapel,Tax Adviser Settings
+Booking Rows,Buchungszeilen,Handover
+Build,Erstellen,Handover
+Build Status,Erstellungsstatus,Handover
+Built At,Erstellt am,Handover
+Built By,Erstellt von,Handover
+Change,Änderung,Handover Voucher
+Chart,Kontenrahmen,Tax Adviser Settings
+Clearing Account,Verrechnungskonto,Tax Adviser Settings
+Client Number,Mandantennummer,Tax Adviser Settings
+Code,Kennung,Tax Adviser Cost Centre
+Company,Unternehmen,Document Store ID
+Company,Unternehmen,Handover
+Company,Unternehmen,Tax Adviser Settings
+Content Hash,Inhalts-Hash,Document Store ID
+Content Hash,Inhalts-Hash,Handover Voucher
+Corrects,Korrigiert,Handover
+Cost Center,Kostenstelle,Tax Adviser Cost Centre
+Cost Centres,Kostenstellen,Tax Adviser Settings
+Data Set,Datenbestand,Tax Adviser Settings
+Document ID,Belegkennung,Handover Voucher
+Document Package,Belegpaket,Tax Adviser Settings
+Document Store Version,Version der Belegablage,Handover
+Document Store Version,Version der Belegablage,Tax Adviser Settings
+Documents,Belege mit Bild,Handover
+Downloads,Downloads,Handover
+File,Datei,Handover File
+File Name,Dateiname,Handover File
+File Records,Dateidatensätze,Handover
+Files,Dateien,Handover
+Findings,Befunde,Handover
+Findings Data,Befunddaten,Handover
+Fingerprint,Fingerabdruck,Handover
+Format Package Version,Version des Formatpakets,Handover
+From,Von,Handover
+Incoming Invoices,Eingangsrechnungen,Tax Adviser Settings
+Input,Eingabe,Handover
+Input SHA-256,SHA-256 der Eingabe,Handover
+Intra-Community Supply Accounts,Konten innergemeinschaftlicher Lieferungen,Tax Adviser Settings
+Issue,Vergabe,Document Store ID
+Issued At,Vergeben am,Document Store ID
+Issued By Hand-over,Vergeben durch Übergabe,Document Store ID
+Kind,Art,Handover File
+Last Check,Letzte Prüfung,Handover File
+Ledger Rule Version,Version der Buchungsregel,Handover
+Live Key,Eindeutiger Schlüssel,Document Store ID
+Lock the Batch on Import,Stapel beim Import festschreiben,Tax Adviser Settings
+Other Documents,Sonstige Belege,Tax Adviser Settings
+Outgoing Invoices,Ausgangsrechnungen,Tax Adviser Settings
+Period,Zeitraum,Handover
+Purpose,Zweck,Document Store ID
+Purpose,Zweck,Handover
+Reason for the Release,Grund der Freigabe,Handover Voucher
+Record,Nachweis,Handover
+Release,Freigabe,Handover Voucher
+Released At,Freigegeben am,Handover Voucher
+Released By,Freigegeben von,Handover Voucher
+Route,Weg,Handover File
+Routes,Wege,Tax Adviser Settings
+Rows,Zeilen,Handover Voucher
+Rows on Automatic Accounts,Zeilen auf Automatikkonten,Tax Adviser Settings
+SHA-256,SHA-256,Handover File
+Size in Bytes,Größe in Bytes,Handover File
+State,Status,Document Store ID
+State,Status,Handover File
+State of Delivered Documents,Status gelieferter Belege,Tax Adviser Settings
+Superseded By,Ersetzt durch,Document Store ID
+Tax Accounts,Steuerkonten,Tax Adviser Settings
+To,Bis,Handover
+Voucher,Beleg,Document Store ID
+Voucher,Beleg,Handover Voucher
+Voucher Type,Belegart,Document Store ID
+Voucher Type,Belegart,Handover Voucher
+Voucher Without Centre,Beleg ohne Mittelpunkt,Tax Adviser Settings
+Vouchers,Belege,Handover
