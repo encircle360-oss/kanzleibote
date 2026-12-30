@@ -1,0 +1,16 @@
+# THE WINE VOLUME HOLDS THE USER'S SIGN-IN. After the sign-in, the upload program keeps its tokens in the Wine
+# prefix, protected only by a key that is the same in every Wine installation: whoever can read this volume, a
+# snapshot or a backup of it can use that sign-in until it expires or is revoked. Put it on an encrypted storage
+# class, keep it out of shared backups, and restrict who may read it (RBAC on the namespace, access to the nodes).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kanzleibote-wine
+  labels:
+    app.kubernetes.io/name: kanzleibote
+spec:
+  accessModes: [ReadWriteOnce]
+  # storageClassName: <an encrypted storage class>
+  resources:
+    requests:
+      storage: 5Gi

@@ -1,0 +1,73 @@
+# The desktop and the connector of Kanzleibote on one machine, for one company (docs/en/deployment.md).
+# Copy .env.example to .env next to this file, fill it in, then: docker compose up -d
+name: kanzleibote
+
+services:
+  desktop:
+    build:
+      context: ../../desktop
+      dockerfile: Containerfile
+    image: kanzleibote-desktop:local
+    init: true
+    environment:
+      # "yes" = the first start downloads the upload program (DATEV Belegtransfer) and Microsoft's .NET runtimes
+      # from their publishers and installs them silently; you thereby accept DATEV's terms
+      # (https://go.datev.de/agb) and Microsoft's .NET licence
+      # (https://github.com/dotnet/core/blob/main/license-information.md). Anything else downloads nothing.
+      DESKTOP_ACCEPT_VENDOR_TERMS: ${DESKTOP_ACCEPT_VENDOR_TERMS:-no}
+      DESKTOP_VIEW_PASSWORD: ${DESKTOP_VIEW_PASSWORD:?set DESKTOP_VIEW_PASSWORD (at least 12 characters)}
+      DESKTOP_VIEW_USER: ${DESKTOP_VIEW_USER:-desktop}
+      APP_AFTER_UPLOAD: ${APP_AFTER_UPLOAD:-archive}
+      APP_AUTO_UPLOAD: "off"
+    volumes:
+      # Holds the user's sign-in to the upload program: whoever can read it can use that sign-in.
+      - kanzleibote-wine:/data/wine
+      - kanzleibote-documents:/data/docs
+      - kanzleibote-status:/data/status
+    # The remote view, on the host's loopback only; reach it through an SSH tunnel.
+    ports:
+      - "127.0.0.1:6080:6080"
+    shm_size: 512m
+    mem_limit: 3g
+    networks: [kanzleibote]
+    restart: on-failure:3
+
+  connector:
+    build:
+      context: ../../connector
+      dockerfile: Containerfile
+    image: ghcr.io/encircle360-oss/kanzleibote-connector
+    depends_on: [desktop]
+    # Shares the desktop's PID namespace to see whether the program runs; restart it together with the desktop.
+    pid: "service:desktop"
+    environment:
+      KANZLEIBOTE_API_TOKEN: ${KANZLEIBOTE_API_TOKEN:?set KANZLEIBOTE_API_TOKEN (at least 32 characters)}
+      KANZLEIBOTE_WATCHER_STATUS: /watch/status
+      KANZLEIBOTE_WATCHER_LOG_DIRECTORY: /watch/status/log
+      SERVER_ADDRESS: 0.0.0.0
+    # Never the Wine volume: the desktop publishes what the connector may know in the status volume.
+    volumes:
+      - kanzleibote-documents:/data/docs
+      - kanzleibote-status:/watch/status:ro
+    ports:
+      - "127.0.0.1:8090:8090"
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    networks: [kanzleibote]
+    restart: unless-stopped
+
+volumes:
+  kanzleibote-wine:
+    name: kanzleibote-wine
+  kanzleibote-documents:
+    name: kanzleibote-documents
+  kanzleibote-status:
+    name: kanzleibote-status
+
+networks:
+  kanzleibote:
+    name: kanzleibote
