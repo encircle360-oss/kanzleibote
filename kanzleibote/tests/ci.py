@@ -14,6 +14,7 @@ BLOCK = "Über Kanzleibote"
 DOCTYPES = (
 	"Tax Adviser Settings",
 	"Tax Adviser Account",
+	"Tax Adviser Account Pair",
 	"Tax Adviser Cost Centre",
 	"Handover",
 	"Handover Voucher",

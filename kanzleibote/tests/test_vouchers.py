@@ -163,6 +163,7 @@ class SettingsTest(TestCase):
 				"pairing_fallback": "In Order",
 				"intra_community_accounts": ["8125"],
 				"cost_centers": {"Vertrieb - KBM": "100"},
+				"reverse_charge_pairs": {"1577": "1787"},
 			},
 			"test",
 		)
@@ -182,11 +183,13 @@ class SettingsTest(TestCase):
 		self.assertEqual(raw["tax_accounts"], ["1576", "1776"])
 		self.assertEqual(chosen.cost_centers, {"Vertrieb - KBM": "100"})
 		self.assertEqual(chosen.intra_community_accounts, frozenset({"8125"}))
+		self.assertEqual(chosen.reverse_charge_pairs, {"1577": "1787"})
 
 	def test_an_option_the_form_does_not_offer_is_refused_by_read(self):
 		raw = company_settings.from_record({**RAW, "store_version": "Neu", "pairing_fallback": None}, "real")
 		self.assertEqual(
-			(raw["store_version"], raw["clearing_account"], raw["cost_centers"]), ("Neu", "", {})
+			(raw["store_version"], raw["clearing_account"], raw["cost_centers"], raw["reverse_charge_pairs"]),
+			("Neu", "", {}, {}),
 		)
 		self.assertNotIn("pairing_fallback", raw)
 		with self.assertRaises(HandoverRefused) as refused:

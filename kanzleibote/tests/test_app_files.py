@@ -136,13 +136,21 @@ class DataModelTest(TestCase):
 				"Handover File",
 				"Handover Voucher",
 				"Tax Adviser Account",
+				"Tax Adviser Account Pair",
 				"Tax Adviser Cost Centre",
 				"Tax Adviser Settings",
 			],
 		)
 		children = {name for name, definition in definitions().items() if definition.get("istable")}
 		self.assertEqual(
-			children, {"Handover File", "Handover Voucher", "Tax Adviser Account", "Tax Adviser Cost Centre"}
+			children,
+			{
+				"Handover File",
+				"Handover Voucher",
+				"Tax Adviser Account",
+				"Tax Adviser Account Pair",
+				"Tax Adviser Cost Centre",
+			},
 		)
 
 	def test_every_doctype_with_records_of_its_own_links_one_company(self):
@@ -215,6 +223,15 @@ class DataModelTest(TestCase):
 		self.assertEqual(fields(definitions()["Tax Adviser Account"])["account"]["options"], "Account")
 		self.assertEqual(
 			fields(definitions()["Tax Adviser Cost Centre"])["cost_center"]["options"], "Cost Center"
+		)
+		pair = fields(definitions()["Tax Adviser Account Pair"])
+		self.assertEqual(
+			(pair["input_tax_account"]["options"], pair["output_tax_account"]["options"]),
+			("Account", "Account"),
+		)
+		self.assertEqual(
+			(settings["reverse_charge_pairs"]["fieldtype"], settings["reverse_charge_pairs"]["options"]),
+			("Table", "Tax Adviser Account Pair"),
 		)
 		self.assertEqual(definitions()["Tax Adviser Settings"]["autoname"], "field:company")
 

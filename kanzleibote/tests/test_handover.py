@@ -370,7 +370,9 @@ class CompaniesTest(HandoverTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			settings.save()
 		settings.reload()
-		self.assertEqual(settings.as_mapping("real")["tax_accounts"], sorted(site_data.TAX_ACCOUNTS))
+		mapping = settings.as_mapping("real")
+		self.assertEqual(mapping["tax_accounts"], sorted(site_data.TAX_ACCOUNTS))
+		self.assertEqual(mapping["reverse_charge_pairs"], {"1577": "1787"})
 
 
 class AccountingPeriodTest(HandoverTestCase):

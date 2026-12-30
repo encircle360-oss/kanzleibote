@@ -227,6 +227,9 @@ def tax_adviser_settings(company: str = COMPANY, client_number: int = 1):
 				"chart": "SKR03",
 				"tax_accounts": [{"account": account(number)} for number in TAX_ACCOUNTS],
 				"automatic_accounts": [{"account": account("8400")}],
+				"reverse_charge_pairs": [
+					{"input_tax_account": account("1577"), "output_tax_account": account("1787")}
+				],
 			}
 		).insert(ignore_permissions=True)
 

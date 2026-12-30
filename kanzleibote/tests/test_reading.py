@@ -511,26 +511,39 @@ class RefusalsTest(SiteTestCase):
 		invoice.reload()
 		invoice.cancel()
 		ref = f"Sales Invoice {invoice.name}"
-		state = {
-			"format": "kanzleibote-document-ids/2",
-			"client": "1001/1",
-			"purpose": "real",
-			"vouchers": {f"source:{ref}": {"guid": None, "sha256": [], "issued": "x", "period": "earlier"}},
-		}
+		records = {ref: {"period": "earlier", "handover": "KBM-EARLIER", "sha256": [], "document_id": None}}
 		first, last = str(get_first_day(earlier)), str(frappe.utils.get_last_day(earlier))
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, last, SETTINGS, state)
+			read(site_data.COMPANY, first, last, SETTINGS, lambda vouchers: records)
 		self.assertIn("this period holds its original entries", refused.exception.problems[0])
 		self.assertNotIn("its reversal is in this period", refused.exception.problems[0])
 
-	def test_a_state_key_without_source_is_not_used_when_a_voucher_of_the_same_kind_has_the_name(self):
-		from unittest.mock import patch
+	def test_a_record_of_another_voucher_type_with_the_same_name_is_not_this_vouchers(self):
+		"""A Journal Entry and a Payment Entry may share a name; the records of earlier hand-overs are asked for and
+		found by voucher type and name."""
+		day = today()
+		entry = site_data.journal_entry(day, [(account("4970"), 12.5, 0), (account("1200"), 0, 12.5)])
+		entry.reload()
+		entry.cancel()
+		asked = []
 
-		state = {"documents": {"other|ACC-JV-2026-00001": {"guid": "X", "period": "2026-11"}}}
-		with patch.object(frappe.db, "exists", return_value=False):
-			self.assertEqual(reading._state_entry(state, "Journal Entry", "ACC-JV-2026-00001")["guid"], "X")
-		with patch.object(frappe.db, "exists", return_value=True):
-			self.assertIsNone(reading._state_entry(state, "Journal Entry", "ACC-JV-2026-00001"))
+		def handed_over(vouchers):
+			asked.extend(vouchers)
+			return {
+				f"Payment Entry {entry.name}": {
+					"period": "2026-09",
+					"handover": "KBM-2026-09",
+					"sha256": [],
+					"document_id": None,
+				}
+			}
+
+		result = read(site_data.COMPANY, str(get_first_day(day)), day, SETTINGS, handed_over)
+		self.assertIn(("Journal Entry", entry.name), asked)
+		self.assertIn(
+			f"Journal Entry {entry.name}: cancelled within the period; it and its reversal are left out",
+			result.notes,
+		)
 
 	def test_a_voucher_cancelled_in_a_later_period_is_refused_in_its_own(self):
 		earlier = add_days(get_first_day(today()), -20)
