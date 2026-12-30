@@ -239,6 +239,13 @@ class DataModelTest(TestCase):
 		self.assertNotIn("Custom Field", json.dumps(hooks.fixtures))
 		self.assertFalse(list(APP.glob("**/custom_field*.json")))
 		self.assertEqual(
+			{doctype: events["on_trash"] for doctype, events in hooks.doc_events.items()},
+			dict.fromkeys(
+				("Journal Entry", "Payment Entry", "Purchase Invoice", "Sales Invoice"),
+				"kanzleibote.guards.voucher_on_trash",
+			),
+		)
+		self.assertEqual(
 			sorted(hooks.override_doctype_dashboards),
 			["Journal Entry", "Payment Entry", "Purchase Invoice", "Sales Invoice"],
 		)

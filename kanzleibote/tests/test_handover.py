@@ -95,6 +95,7 @@ class FlowTest(HandoverTestCase):
 		self.assertEqual({voucher["number"] for voucher in data["vouchers"]}, {invoice.name, purchase.name})
 		self.assertEqual(json.loads(doc.file_records), {os.path.abspath(image.get_full_path()): image.name})
 		self.assertTrue(doc.format_version and doc.ledger_rule_version and doc.input_hash and doc.fingerprint)
+		self.assertFalse(doc.files_created_at)
 		self.assertTrue(any(row["code"] == "released" for row in self.findings(doc)))
 		self.assertEqual(frappe.db.count("Document Store ID", {"company": site_data.COMPANY}), 0)
 
@@ -105,6 +106,7 @@ class FlowTest(HandoverTestCase):
 		self.assertEqual(self.enqueued[-1]["name"], doc.name)
 		doc = self.submit(doc)
 		self.assertEqual(doc.docstatus, 1)
+		self.assertTrue(doc.files_created_at)
 		(issued,) = frappe.get_all("Document Store ID", filters={"company": site_data.COMPANY}, fields=["*"])
 		self.assertEqual(
 			(issued.voucher_type, issued.voucher_no, issued.state, issued.issued_by, issued.purpose),
@@ -213,6 +215,16 @@ class FlowTest(HandoverTestCase):
 		self.assertNotIn(
 			invoice.name, {voucher["number"] for voucher in json.loads(doc.input_json)["vouchers"]}
 		)
+		doc = self.submit(doc)
+		# ERPNext refuses deleting a cancelled voucher while the immutable ledger is on; the app refuses it as well,
+		# for a site that turns the ledger off later.
+		with self.assertRaises(frappe.ValidationError):
+			frappe.delete_doc("Sales Invoice", invoice.name)
+		frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", 0)
+		with self.assertRaises(frappe.ValidationError) as refused:
+			frappe.delete_doc("Sales Invoice", invoice.name)
+		self.assertIn(doc.name, str(refused.exception))
+		self.assertTrue(frappe.db.exists("Sales Invoice", invoice.name))
 
 	def test_a_correction_is_refused_with_its_sentence(self):
 		purchase = site_data.purchase_invoice("2026-06-03", [site_data._tax("1576", rate=19)])
@@ -235,8 +247,26 @@ class FlowTest(HandoverTestCase):
 		self.assertEqual((doc.docstatus, doc.store_version), (1, "new"))
 		self.assertEqual(frappe.db.count("Document Store ID", {"company": site_data.COMPANY}), 0)
 		plain = {row.kind: row for row in doc.files}[handover_rules.PLAIN_DOCUMENT]
-		self.assertEqual((plain.file_name, plain.file), ("RE-2026-0901.pdf", image.name))
+		self.assertEqual((plain.file_name, plain.source_file), ("RE-2026-0901.pdf", image.name))
 		self.assertEqual(doc.vouchers[0].document_id, None)
+
+		# The hand-over keeps its own copy: what happens to the voucher's attachment does not change what went out.
+		copy = frappe.get_doc("File", plain.file)
+		self.assertNotEqual(copy.name, image.name)
+		self.assertEqual(
+			(copy.attached_to_doctype, copy.attached_to_name, copy.is_private), ("Handover", doc.name, 1)
+		)
+		frappe.db.delete("File", image.name)
+		api.download(doc.name, plain.name)
+		self.assertEqual(frappe.local.response.filename, "RE-2026-0901.pdf")
+
+		with open(copy.get_full_path(), "wb") as file:
+			file.write(site_data.minimal_pdf("Another document"))
+		with self.assertRaises(frappe.ValidationError) as refused:
+			api.download(doc.name, plain.name)
+		self.assertIn("RE-2026-0901.pdf", str(refused.exception))
+		with self.assertRaises(frappe.ValidationError):
+			api.download(doc.name)
 
 	def test_documents_another_system_delivers_leave_the_hand_over(self):
 		purchase = site_data.purchase_invoice("2026-08-03", [site_data._tax("1576", rate=19)])
@@ -277,6 +307,11 @@ class RegistryTest(HandoverTestCase):
 		with self.assertRaises(frappe.UniqueValidationError):
 			self.issue("22222222-2222-4222-8222-222222222222", entry.name)
 		first.state = registry.SUPERSEDED
+		with self.assertRaises(frappe.ValidationError):
+			first.save(ignore_permissions=True)
+		first.reload()
+		first.state = registry.SUPERSEDED
+		first.flags.supersede = True
 		first.save(ignore_permissions=True)
 		self.assertIsNone(frappe.db.get_value("Document Store ID", first.name, "live_key"))
 		self.issue("33333333-3333-4333-8333-333333333333", entry.name, registry.SUPERSEDED)
@@ -284,6 +319,31 @@ class RegistryTest(HandoverTestCase):
 		self.assertEqual(
 			frappe.db.count("Document Store ID", {"voucher_no": entry.name, "live_key": ["is", "set"]}), 1
 		)
+
+	def test_an_id_changes_only_from_issued_to_handed_over(self):
+		entry = site_data.journal_entry(
+			"2026-09-04", [(account("4970"), 12.5, 0), (account("1200"), 0, 12.5)]
+		)
+		issued = self.issue("77777777-7777-4777-8777-777777777771", entry.name)
+		for field, value in (
+			("content_hash", "bb"),
+			("voucher_no", "ACC-JV-OTHER"),
+			("company", site_data.SECOND_COMPANY),
+			("issued_by", "KBM-1999-01"),
+		):
+			with self.subTest(field=field):
+				changed = frappe.get_doc("Document Store ID", issued.name)
+				changed.set(field, value)
+				changed.flags.ignore_links = True
+				with self.assertRaises(frappe.ValidationError):
+					changed.save(ignore_permissions=True)
+		issued.reload()
+		issued.state = registry.HANDED_OVER
+		issued.save(ignore_permissions=True)
+		issued.reload()
+		issued.state = registry.ISSUED
+		with self.assertRaises(frappe.ValidationError):
+			issued.save(ignore_permissions=True)
 
 	def test_nobody_deletes_or_renames_an_id(self):
 		entry = site_data.journal_entry(
