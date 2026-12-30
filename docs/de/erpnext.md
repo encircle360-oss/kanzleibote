@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 7e877c5b2a2d5675763a330dc3cc5a3f62ec6c358f1d7820d1ab887590c8ce14 -->
+<!-- translated from docs/en/erpnext.md sha256 55c05f6d49505e62c0eaa03c5ec6986c8803069588110891c0f284e75829cc05 -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -9,7 +9,7 @@ Wie die Frappe-App die Eingabe einer Übergabe aus den eigenen Datensätzen von 
 
 1. Die Leseseite prüft die Einstellungen, findet das Wirtschaftsjahr und liest die Hauptbucheinträge des Zeitraums mit ihren Belegen, Kontonummern, Parteien und Belegbildern ([Was gelesen wird](#was-gelesen-wird)).
 2. Sie macht aus den Einträgen jedes Belegs Zeilen ([Von Hauptbucheinträgen zu Zeilen](#von-hauptbucheinträgen-zu-zeilen)) und setzt die neutrale Eingabe `kanzleibote-handover/1` zusammen; jedes Problem jedes Belegs wird gesammelt, und jedes Problem weist die ganze Übergabe ab ([Was abgewiesen wird](#was-abgewiesen-wird)).
-3. Das Formatpaket liest diese Eingabe, prüft sie noch einmal und baut die Dateien: das Belegpaket mit einer Beleg-ID je Beleg und den Buchungsstapel, oder für einen Bestand auf der neuen Version des Belegspeichers die einfachen Belegdateien ([Das Formatpaket](formatpaket.md)).
+3. Das Formatpaket liest diese Eingabe, prüft sie noch einmal und baut die Dateien: das Belegpaket mit einer Beleg-ID je Beleg und den Buchungsstapel, oder für einen Bestand auf der neuen Version des Belegspeichers den Stapel ohne Belegverknüpfungen und die nach der Rechnungsnummer benannten einfachen Belegdateien ([Das Formatpaket](formatpaket.md)).
 4. Der Aufrufer liefert die Dateien aus und bewahrt danach den neuen Stand der Beleg-IDs auf.
 
 Solange es keine Oberfläche gibt, lässt sich eine Übergabe in `bench --site <site> console` bauen, hier mit erfundenen Nummern:
@@ -110,12 +110,12 @@ Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu eine
 | `chart` | `SKR03` oder `SKR04` |
 | `automatic_accounts`, `tax_accounts` | Kontonummern des Kontenrahmens der Kanzlei, als Zeichenketten |
 | `automatic_accounts_mode` | `refuse` (Vorgabe) oder `key_40` |
-| `store_version` | `previous` (Vorgabe) oder `new`; mit `new` liefert `build` nur die einfachen Dateien |
+| `store_version` | `previous` (Vorgabe) oder `new`; mit `new` liefert `build` den Stapel ohne Belegverknüpfungen und die nach der Rechnungsnummer benannten einfachen Dateien, ohne Beleg-IDs |
 | `batch_lock`, `document_state`, `purpose` | Header-Feld 21, wie ein Dokument abgelegt wird, `real` oder `test` |
 
 **Vorgeschlagen, nicht gebaut:** ein Einstellungsdatensatz je Unternehmen (eine Zeile je Unternehmen auf einer Einstellungsseite der App, oder ein DocType „Kanzleibote Company Settings", benannt nach dem Unternehmen) mit diesen Werten, eine Untertabelle für die Automatik- und Steuerkonten mit je einem Link auf `Account`, und der Stand der Beleg-IDs je Bestand als eigener Datensatz mit einer Zeile je Beleg-ID, damit die vergebenen IDs mit dem Unternehmen in der Datenbank liegen. Als neue DocTypes brauchen sie die Zustimmung der Maintainer; bis dahin übergibt der Aufrufer die Werte und bewahrt den Stand auf.
 
 ## Nicht geprüft
 
-- Die Zeilen wurden auf einer Site in der CI gegen die Belege oben geprüft; eine Kanzlei hat sie noch nicht importiert.
+- Die Zeilen wurden auf einer Site in der CI gegen die Belege oben geprüft. Ein Stapel des Formatpakets mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege ([Übergabe](uebergabe.md#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)); ein aus dem Hauptbuch von ERPNext gebauter Stapel wurde noch nicht importiert, Steuerschlüssel ebenso wenig.
 - Zahlungen in anderer Währung, Kassenrechnungen, Rechnungen mit Ausbuchung oder Anzahlungsverrechnung und Rechnungsabgrenzung decken die Tests nicht ab; wo ihre Hauptbucheinträge nicht zum Bruttobetrag passen, werden sie abgewiesen.

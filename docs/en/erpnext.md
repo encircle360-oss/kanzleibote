@@ -8,7 +8,7 @@ How the Frappe app builds the input of a hand-over from ERPNext's own records: w
 
 1. The read side checks the settings, finds the fiscal year and reads the general ledger entries of the period with their vouchers, account numbers, parties and document images ([What is read](#what-is-read)).
 2. It turns the entries of each voucher into rows ([From ledger entries to rows](#from-ledger-entries-to-rows)) and assembles the neutral input `kanzleibote-handover/1`; every problem of every voucher is collected, and any problem refuses the whole hand-over ([What is refused](#what-is-refused)).
-3. The format package reads that input, checks it again and builds the files: the document package with a document id per voucher and the booking batch, or for a data set on the new store version the plain document files ([The format package](format-package.md)).
+3. The format package reads that input, checks it again and builds the files: the document package with a document id per voucher and the booking batch, or for a data set on the new store version the batch without document links and the plain document files named by invoice number ([The format package](format-package.md)).
 4. The caller delivers the files and keeps the new state of the document ids afterwards.
 
 Until there is a screen, a hand-over can be built in `bench --site <site> console`, with invented numbers here:
@@ -109,12 +109,12 @@ The hand-over needs numbers ERPNext does not keep. They belong to one ERPNext Co
 | `chart` | `SKR03` or `SKR04` |
 | `automatic_accounts`, `tax_accounts` | account numbers of the adviser's chart, as strings |
 | `automatic_accounts_mode` | `refuse` (default) or `key_40` |
-| `store_version` | `previous` (default) or `new`; with `new`, `build` gives the plain files alone |
+| `store_version` | `previous` (default) or `new`; with `new`, `build` gives the batch without document links and the plain files named by invoice number, and no document ids |
 | `batch_lock`, `document_state`, `purpose` | header field 21, how a document is filed, `real` or `test` |
 
 **Proposed, not built:** a settings record per company (one row per company in a single settings page of the app, or a DocType "Kanzleibote Company Settings" named by the company) holding these values, a child table for the automatic and tax accounts with a link to `Account` each, and the state of the document ids per data set as its own record with one row per document id, so that the issued ids live in the database with the company. They need the maintainer's approval as new DocTypes; until then the caller passes the values and keeps the state.
 
 ## Not verified
 
-- The rows were checked on a site in the CI against the vouchers above; they have not been imported by a tax office.
+- The rows were checked on a site in the CI against the vouchers above. A batch of the format package with links was imported at a tax office and opened its documents ([Hand-over](handover.md#observed-with-the-vendors-document-store-december-2026)); a batch built from ERPNext's ledger has not been imported yet, and neither have tax keys.
 - Payment entries in another currency, POS invoices, invoices with write-off or advance allocation, and deferred revenue are not covered by the tests; where their ledger entries do not balance against the gross amount, they are refused.

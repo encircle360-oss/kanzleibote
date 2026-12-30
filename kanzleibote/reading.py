@@ -242,12 +242,11 @@ def build(
 	document_ids: Mapping | None = None,
 	created_at=None,
 ) -> handover.Handover:
-	"""The hand-over itself: a package hand-over, or for a data set on the new store version the plain files. The
-	caller keeps the new state of the document ids (Handover.document_ids) once the files are delivered."""
+	"""The hand-over itself: the package and the batch, or for a data set on the new store version the batch without
+	links next to the plain files named by invoice number. The caller keeps the new state of the document ids
+	(Handover.document_ids, None for the new store version) once the files are delivered."""
 	result = read(company, date_from, date_to, settings, document_ids)
 	period = model.load(result.data)
 	period.warnings.extend(result.notes)
-	if period.company.store_version == "new":
-		return handover.build_plain(period)
 	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
 	return handover.build_package(period, ids, created_at=created_at)
