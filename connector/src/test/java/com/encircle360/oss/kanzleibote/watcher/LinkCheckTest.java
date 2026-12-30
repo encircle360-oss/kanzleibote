@@ -48,14 +48,17 @@ class LinkCheckTest {
   }
 
   @Test
-  void readyWhenEveryFolderOfEveryAllowedCompanyTakesALinkAndLeavesNothingBehind() {
+  void readyWhenEveryFolderOfEveryAllowedCompanyTakesALinkAndLeavesNothingBehind()
+      throws java.io.IOException {
     Health health = check.health();
 
     assertThat(health.getStatus()).isEqualTo(Status.UP);
     assertThat(health.getDetails().get("folders")).isEqualTo(6);
     assertThat(failed(health)).isEmpty();
-    assertThat(base.resolve(CompanyFolders.A).resolve("Kontoauszug").resolve(LinkCheck.PROBE))
-        .doesNotExist();
+    try (var created =
+        java.nio.file.Files.list(base.resolve(CompanyFolders.A).resolve("Kontoauszug"))) {
+      assertThat(created).isEmpty();
+    }
     check.run(null);
   }
 
@@ -66,7 +69,8 @@ class LinkCheckTest {
     try {
       Health health = check.health();
       assertThat(health.getStatus()).isEqualTo(Status.DOWN);
-      assertThat(failed(health)).containsEntry("1001-1/Kontoauszug", "AccessDeniedException");
+      assertThat(failed(health))
+          .containsEntry("1001-1/Kontoauszug", "not writable for the connector");
       check.run(null);
     } finally {
       statements.toFile().setWritable(true);
@@ -74,5 +78,17 @@ class LinkCheckTest {
     assertThat(check.health().getStatus()).isEqualTo(Status.DOWN);
     clock.advance(Duration.ofMinutes(1));
     assertThat(check.health().getStatus()).isEqualTo(Status.UP);
+  }
+
+  @Test
+  void aFolderOnAnotherDeviceOrOneThatCannotBeReadIsAProblem() {
+    Path staging = temp.resolve("docs");
+    Path folder = base.resolve(CompanyFolders.A);
+
+    assertThat(LinkCheck.problem(staging, folder, path -> path.equals(staging) ? 1L : 2L))
+        .isEqualTo("not on the file system of the staging folder");
+    assertThat(LinkCheck.problem(staging, temp.resolve("missing")))
+        .isEqualTo("NoSuchFileException");
+    assertThat(LinkCheck.problem(staging, folder)).isNull();
   }
 }
