@@ -3,8 +3,9 @@
 The connector never mounts the Wine prefix, where the user's sign-in to the upload program is stored (user.reg).
 This writer reads only the number and the write times of the credential entries there, never a value, and
 publishes them every 30 seconds as status/session.json, readable for the desktop's group, in which the
-connector runs under its own user id. It also copies the program's newest log files to
-status/log, from which the connector tells whether a file was taken or refused.
+connector runs under its own user id. It also copies the program's logs to
+status/log (final and state logs of the last three days), from which the connector tells whether a file was
+taken or refused.
 
 Usage: write-status.py <wine prefix> <status folder>; APP_LOG_DIRECTORY is the program's log folder relative to
 C:\\ in the prefix.
@@ -22,7 +23,10 @@ SECTION = re.compile(r"^\[Software\\\\Wine\\\\Credential Manager\\\\[^\]]+\]")
 TIME = re.compile(r"^#time=([0-9a-f]+)$")
 FILETIME_ORIGIN = datetime.datetime(1601, 1, 1, tzinfo=datetime.UTC)
 INTERVAL_SECONDS = 30
-LOGS_KEPT = 5
+# The program writes three logs per day, final<yyyymmdd>.log with the results, state<yyyymmdd>.log and
+# details<yyyymmdd>.log; the connector needs the first two.
+DAILY_LOG = re.compile(r"^(final|state)(\d{8})\.log$")
+DAYS_KEPT = 3
 
 
 def credential_times(user_reg):
@@ -70,18 +74,18 @@ def write(path, content):
 
 
 def copy_logs(source, target):
-	"""Mirrors the newest log files of the program from source into target, readable for the connector."""
+	"""Mirrors the final and state logs of the program's last three days from source into target, readable for the
+	connector."""
 	os.makedirs(target, exist_ok=True)
 	# The connector reads the status through the desktop's group.
 	os.chmod(target, 0o2750)  # noqa: S103
 	try:
-		logs = sorted(
-			(entry for entry in os.scandir(source) if entry.name.endswith(".log") and entry.is_file()),
-			key=lambda entry: entry.stat().st_mtime,
-			reverse=True,
-		)[:LOGS_KEPT]
+		daily = [(entry, DAILY_LOG.match(entry.name)) for entry in os.scandir(source) if entry.is_file()]
 	except OSError:
-		logs = []
+		daily = []
+	daily = [(entry, match[2]) for entry, match in daily if match]
+	days = sorted({day for _, day in daily}, reverse=True)[:DAYS_KEPT]
+	logs = [entry for entry, day in daily if day in days]
 	keep = {entry.name for entry in logs}
 	for entry in logs:
 		copy = os.path.join(target, entry.name)
