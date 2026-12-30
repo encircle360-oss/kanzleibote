@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 680b4601c5c4f0bb97696d77f52d31934ab9f5fa6172d0529cd19ee67fad5fd4 -->
+<!-- translated from CHANGELOG.md sha256 8ad711b2372183fcbc5af6785735380761f96b8f381cb8732280f07ae6ac4448 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,3 +10,4 @@ Alle nennenswerten Änderungen an Kanzleibote stehen in dieser Datei. Das Format
 ### Hinzugefügt
 
 - Das Repository mit seiner Lizenz, den READMEs auf Englisch und Deutsch mit dem, was Kanzleibote ist und was nicht, den Dokumentationsseiten Überblick, Entwicklung und Haftungsausschluss in beiden Sprachen, den Regeln für Beiträge, den Lintern und den Sicherheitsprüfungen.
+- Der Desktop: ein Container, der das Upload-Programm des Herstellers unter Wine ausführt, mit einer Fernansicht hinter einem Passwort und einem Status-Schreiber für den Connector; er enthält keine Dateien des Herstellers und lädt das Programm und die Laufzeiten von Microsoft, mit Signatur- und Hash-Prüfung, erst nach dem ausdrücklichen Annahmeschalter herunter. Eine Compose-Datei für eine Maschine, ein Kubernetes-Beispiel mit einem Pod, die Seiten Desktop, Anmeldung und Bereitstellung und ein CI-Workflow, der das Image baut und die Beispiele prüft.

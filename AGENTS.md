@@ -9,6 +9,7 @@ Coding agents may work on this project, for maintainers and contributors alike. 
 - **Tests:** the app's tests without a bench run with `pytest --cov`; the tests on a site run with a bench, which the CI provides. The connector's tests run with `./gradlew check` in `connector/`. Do not build a bench or a native image locally when memory is short.
 - **Languages:** code, comments, commit messages and pull requests are English. The user interface has English source texts and a complete German translation. The documentation is English with a German mirror; `test_docs.py` fails when they drift apart.
 - **Commits:** English, imperative, lower case, without prefixes and without trailers, completing "If applied, this commit will …".
+- **Desktop and deployment:** `desktop/` is the Wine container for the upload program, `deploy/` holds the compose file and the Kubernetes example; `test_desktop.py` and `.github/workflows/desktop.yml` check them. Never start the desktop with `DESKTOP_ACCEPT_VENDOR_TERMS=yes` in a test or in the CI, and never give the connector the Wine volume.
 
 ## Guard rails
 

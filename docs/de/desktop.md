@@ -1,0 +1,146 @@
+<!-- translated from docs/en/desktop.md sha256 56039a7cb7b7f8cebc569800a7b6c5ca7fb181e1cfeaf2171f7d03d3622c3217 -->
+# Desktop
+
+[English](../en/desktop.md)
+
+Der Desktop in `desktop/` ist der Container, in dem ein Unternehmen das kostenlose Windows-Upload-Programm des Herstellers, DATEV Belegtransfer, unter Wine betreibt. Er hat einen virtuellen Bildschirm, eine Fernansicht im Browser für die Person, die sich anmeldet, und Firefox für die Browser-Anmeldung des Herstellers. Neben ihm läuft Kanzleibote Connector, der Belege in einen Ordner legt, den die eigene Installation des Upload-Programms des Nutzers überwacht. Desktop und Connector stehen für sich: Jedes System liefert Dateien über die schlichte HTTP-Schnittstelle des Connectors ein ([Connector](connector.md)), und jedes Ziel dort ist einem Ordner eines Unternehmens (Mandanten) im Upload-Programm zugeordnet. Keiner von beiden ist eine Schnittstelle der Online-Dienste des Herstellers oder zu ihnen. Jeder Nutzer betreibt sie für sein eigenes Unternehmen mit seiner eigenen persönlichen Anmeldung, nicht als Dienst für andere.
+
+Wie beide zusammen gestartet werden, steht auf der Seite [Bereitstellung](bereitstellung.md); die Anmeldung selbst, Schritt für Schritt, auf der Seite [Anmeldung](anmeldung.md).
+
+Das Upload-Programm wird von seinem Hersteller unter Wine oder Linux nicht unterstützt, und der Hersteller kann es jederzeit so ändern, dass der Desktop nicht mehr funktioniert. Prüfen Sie bei der Kanzlei, dass jede Übergabe angekommen ist, bevor Sie sich darauf verlassen.
+
+## Sicherheit: Wer das Wine-Volume lesen kann, kann die Anmeldung nutzen
+
+**Nach der Anmeldung hält das Programm seine Tokens, auch das Refresh-Token, über den Windows-Anmeldeinformationsspeicher. Wine legt sie in `user.reg` im Wine-Präfix auf dem Volume `kanzleibote-wine` ab, geschützt nur durch einen Schlüssel, der in jeder Wine-Installation derselbe ist. Wer dieses Volume, einen Snapshot oder eine Sicherung davon lesen kann, kann die Anmeldung nutzen, bis sie abläuft oder widerrufen wird.** Behandeln Sie das Volume wie ein Passwort:
+
+- Das Wine-Präfix hat den Modus `700`, seine Registry-Dateien den Modus `600`, Eigentümer ist der Benutzer des Desktops (uid 1000); der Desktop setzt das bei jedem Start.
+- Legen Sie das Volume auf verschlüsselten Speicher, halten Sie es aus geteilten oder unverschlüsselten Sicherungen heraus, und beschränken Sie den Zugang zum Host (root, die Gruppe `docker`) oder zum Namespace und seinen Nodes auf die Personen, die die Anmeldung nutzen dürfen.
+- Der Connector bindet das Wine-Volume nie ein. Der Desktop schreibt, was der Connector wissen darf, in ein eigenes Volume, `kanzleibote-status`: den Stand der Einrichtung, Anzahl und Schreibzeit der Anmeldeeinträge (nie ihre Werte) und Kopien der neuesten Protokolldateien des Programms.
+- Der Connector läuft unter derselben Benutzer-ID wie der Desktop und teilt seinen Prozess-Namespace, damit er sieht, ob das Programm läuft. Linux lässt einen Prozess desselben Benutzers über `/proc/<pid>/` die Dateien und die Umgebung der Prozesse des Desktops lesen, das Wine-Präfix und das Passwort der Fernansicht eingeschlossen, auch ohne Capabilities. Die Trennung hält das Wine-Volume aus den Einhängepunkten des Connectors heraus, ist aber keine harte Grenze: Betreiben Sie nur ein Connector-Image, dem Sie so sehr vertrauen wie dem Desktop.
+- Um die Anmeldung endgültig zu beenden: im Programm abmelden oder die Sitzung in den Kontoeinstellungen des Herstellers widerrufen, dann das Volume löschen.
+
+## Was im Image ist
+
+Debian trixie (per Digest festgelegt), Wine von WineHQ auf einen Build festgelegt, Xvfb, openbox, x11vnc, noVNC mit websockify, Firefox ESR, freie Schriften, supervisord, `osslsigncode` zum Prüfen von Signaturen und die Skripte aus `desktop/rootfs`. **Das Image enthält keine Datei des Herstellers und keine von Microsoft**: weder das Upload-Programm noch die .NET-Laufzeiten, die es braucht. Veröffentlichen Sie nie ein Volume oder ein Image, in das das Programm installiert wurde.
+
+| Skript | Was es tut |
+|---|---|
+| `desktop-entrypoint` | prüft den Annahmeschalter, führt die Einrichtung beim ersten Start einmal aus und startet dann supervisord |
+| `desktop-setup` | lädt die Laufzeiten und das Programm herunter, prüft sie und installiert sie in das Wine-Präfix |
+| `setup-fonts.sh` | kopiert freie Schriften nach `C:\windows\Fonts` (siehe [Bekannte Fehler unter Wine](#bekannte-fehler-unter-wine)) |
+| `desktop-configure-app` | schreibt die Ordnereinstellungen des Programms vor seinem ersten Start |
+| `desktop-run-app` | startet das Programm auf dem virtuellen Bildschirm |
+| `desktop-browser` | der Browser von Wine: öffnet die Anmeldeseite in Firefox und vermerkt, wo sie begann, ohne Abfragewerte |
+| `write-status.py` | schreibt alle 30 Sekunden den Status für den Connector |
+| `view_auth.py` | die Passwortprüfung der Fernansicht |
+
+## Bauen
+
+```sh
+docker build -f desktop/Containerfile -t kanzleibote-desktop:local desktop
+```
+
+Das Image ist etwa 4,8 GB groß. Wine ist auf den Build festgelegt, mit dem der Desktop betrieben wurde, `WINE_VERSION=11.0.0.0~trixie-1` (Pakete `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). Um ihn zu wechseln, die Versionen auflisten und mit einer anderen bauen:
+
+```sh
+docker run --rm --entrypoint bash kanzleibote-desktop:local -c 'apt-get update -qq 2>/dev/null; apt-cache madison winehq-stable'
+docker build --build-arg WINE_VERSION=<version> -f desktop/Containerfile -t kanzleibote-desktop:local desktop
+```
+
+Der erste Befehl läuft als unprivilegierter Benutzer und kann die Paketlisten womöglich nicht aktualisieren; dann mit `--user 0` ausführen. Nach einem Wechsel den ersten Start mit einem frischen Wine-Volume wiederholen und die Fenster des Programms ansehen, bevor Sie sich auf den neuen Build verlassen.
+
+## Erster Start und der Annahmeschalter
+
+Ohne `DESKTOP_ACCEPT_VENDOR_TERMS=yes` lädt der Desktop nichts herunter. Er gibt aus, was fehlt, woher er es laden würde und welche Bedingungen gelten, schreibt `{"state": "not-accepted"}` in `setup.json` im Status-Volume und wartet; sein Status-Schreiber läuft weiter, damit der Connector den Stand melden kann.
+
+**Mit `DESKTOP_ACCEPT_VENDOR_TERMS=yes` nehmen Sie die Bedingungen des Herstellers und von Microsoft an.** Der erste Start lädt dann das Upload-Programm von `download.datev.de` und die Microsoft-.NET-Laufzeiten von `builds.dotnet.microsoft.com` herunter und installiert sie still in das Wine-Volume. Die stille Installation überspringt den Zustimmungsschritt des Installationsprogramms; mit dem Schalter nehmen Sie deshalb an:
+
+- die Nutzungsbedingungen der DATEV, [go.datev.de/agb](https://go.datev.de/agb) (allgemeine Bedingungen einschließlich der besonderen Bedingungen für Software);
+- die Lizenz von Microsoft für die .NET-Laufzeiten unter Windows, [dotnet/core license-information.md](https://github.com/dotnet/core/blob/main/license-information.md).
+
+Sie brauchen Ihren eigenen Vertrag mit dem Hersteller und Ihre eigene persönliche Anmeldung. Die .NET-Laufzeiten sind ebenfalls nicht im Image, weil Microsoft ihre Windows-Builds unter der ".NET Library License" lizenziert, nicht unter MIT; sie werden wie das Programm beim ersten Start geholt.
+
+Mit gesetztem Schalter läuft `desktop-setup` einmal, auf dem Volume:
+
+| Schritt | Quelle (Vorgabe) | Prüfung |
+|---|---|---|
+| .NET Desktop Runtime 10.0.16 | `builds.dotnet.microsoft.com` | signierter Digest und Signierer `O=Microsoft Corporation`, festgelegter SHA-512 aus den Release-Metadaten von Microsoft (Pflicht); die Code-Signing-Wurzeln von Microsoft sind nicht im CA-Speicher von Debian, daher wird die Kette nicht geprüft |
+| ASP.NET Core Runtime 10.0.16 | `builds.dotnet.microsoft.com` | ebenso |
+| DATEV Belegtransfer 5.51 (`belegtransfer551.exe`) | `download.datev.de/download/bedi/belegtransfer551.exe` | vollständige Authenticode-Kette und Signierer `CN=DATEV eG`, festgelegter SHA-256 |
+
+Danach legt es ein 64-Bit-Wine-Präfix an, installiert beide Laufzeiten mit `/install /quiet /norestart`, kopiert die Schriften, installiert das Programm mit `/quiet /norestart`, trägt Firefox als Browser von Wine ein und schreibt `desktop-setup.json` in das Präfix. Scheitert ein Download, eine Signatur- oder eine Hash-Prüfung, beendet sich der Container mit dem Grund, und nichts wird installiert. Der erste Start dauert etwa zwei Minuten.
+
+Jede URL und jeder Hash lässt sich in der Umgebung setzen: `APP_INSTALLER_URL`, `APP_INSTALLER_SHA256` (leer heißt: nur die Signiererprüfung), `APP_INSTALLER_SIGNER`, `DOTNET_DESKTOP_URL`, `DOTNET_DESKTOP_SHA512`, `DOTNET_ASPNET_URL`, `DOTNET_ASPNET_SHA512`. Eine neuere Version des Programms braucht eine neue URL und einen neuen Hash.
+
+## Ordnereinstellungen per Skript
+
+Das Programm hält seine Konfiguration als JSON in seinem Einstellungsordner im Präfix (`APP_DATA_DIRECTORY`). Vor dem ersten Start des Programms schreibt `desktop-configure-app` die Schlüssel, die ihm gehören, und lässt jeden anderen Schlüssel so, wie das Programm ihn geschrieben hat:
+
+| Datei | Vom Skript geschrieben | Dem Programm überlassen |
+|---|---|---|
+| `settings.json` | Basisordner `D:\belege`, Ablageordner `D:\archiv`, was nach einem Upload geschieht | alles andere |
+| `DirListWinProps.json` | automatisches Hochladen bei der Anmeldung aus, Fenster maximiert, der Neuigkeiten-Dialog der Version 5.51 als gelesen markiert | alles andere |
+| `repo.json` | nichts | die Mandantenordner und ihre Unterordner je Belegtyp, im Programm nach der Anmeldung angelegt |
+
+`D:` ist das Dokumenten-Volume (`/data/docs`). Umgebung: `APP_AFTER_UPLOAD` = `archive` (Vorgabe) | `delete` | `delete-after-days`, `APP_DELETE_DAYS` (14), `APP_AUTO_UPLOAD` (`off`). Das Programm schreibt diese Dateien neu, während es läuft; um sie später zu ändern, es zuerst anhalten (`supervisorctl -c /etc/desktop/supervisord.conf stop app` im Container), `desktop-configure-app` ausführen und `app` wieder starten.
+
+## Die Fernansicht
+
+noVNC auf Port 6080, hinter HTTP-Basic-Authentifizierung: Benutzer `desktop` (oder `DESKTOP_VIEW_USER`) und `DESKTOP_VIEW_PASSWORD`, mindestens 12 Zeichen, in konstanter Zeit verglichen und nie auf einer Befehlszeile. x11vnc selbst lauscht nur im Container. Die Compose-Datei veröffentlicht Port 6080 nur auf dem Loopback des Hosts; das Kubernetes-Beispiel veröffentlicht ihn gar nicht ([Bereitstellung](bereitstellung.md)). Erreichen Sie sie über einen SSH-Tunnel oder `kubectl port-forward`, nie über eine öffentliche Adresse.
+
+## Was einen Neustart überdauert
+
+- **Wine-Volume** (`/data/wine`): das Präfix mit den Laufzeiten, dem Programm, seinen Einstellungen und Protokollen und seiner gespeicherten Anmeldung. Ein Neustart installiert nichts erneut.
+- **Dokumenten-Volume** (`/data/docs`): die überwachten Ordner, die Ablage und die Aufzeichnungen des Connectors.
+- **Status-Volume** (`/data/status`): vom Desktop bei jedem Start und alle 30 Sekunden neu geschrieben; nichts darin muss aufbewahrt werden.
+- Nicht aufbewahrt: das Profil von Firefox, das nach der Anmeldung nicht gebraucht wird, und `/tmp` des Containers.
+
+Das Programm lädt nur hoch, solange es läuft; supervisord startet es wieder, wenn es sich beendet. Es sucht bei jedem Start nach neuen Versionen.
+
+## Status für den Connector
+
+Der Desktop schreibt in das Status-Volume, lesbar für den Connector:
+
+| Datei | Inhalt |
+|---|---|
+| `setup.json` | der Stand der Einrichtung beim ersten Start: `not-accepted`, `installing`, `installed` oder `failed`, mit einer Meldung |
+| `session.json` | `credentialEntries` und `credentialWrittenAt` der gespeicherten Anmeldung des Programms, nie ein Wert, und `updatedAt` |
+| `log/` | Kopien der fünf neuesten Protokolldateien des Programms, aus denen der Connector erkennt, ob eine Datei hochgeladen oder abgewiesen wurde |
+
+## Bekannte Fehler unter Wine
+
+- **WPF braucht Schriften in `C:\windows\Fonts`.** In einem frischen Präfix ist dieser Ordner leer, und das Programm bricht an seinem ersten Fenster ab (`FontFamily.get_FirstFontFamily`). `setup-fonts.sh` kopiert Tahoma von Wine und die Schriften Liberation und DejaVu von Debian dorthin und trägt sie ein.
+- Das Programm zeigt bei jedem Start die Meldung „Betriebssystem nicht unterstützt", mit Wine auf Windows 10 wie auf Windows 11. Sie lässt sich schließen.
+- Das Programm protokolliert eine `ActiveDirectoryOperationException` (`0x8007232b`, keine Domäne) und arbeitet weiter.
+- Das eigene Fenster des Installationsprogramms braucht eine Person; `/quiet` installiert sein Paket für den Benutzer ohne es und protokolliert harmlose `0x80070006`-Pipe-Fehler für seinen erhöhten Teil.
+- Wine hält Anmeldeinformationen mit einem festen Schlüssel statt mit DPAPI, siehe [Sicherheit](#sicherheit-wer-das-wine-volume-lesen-kann-kann-die-anmeldung-nutzen).
+
+## Ausweg: ein Windows-Gast
+
+Hört das Programm unter Wine auf zu funktionieren (ein erzwungenes Update, ein Fehler bei Anmeldung oder Upload), kann der Connector unverändert neben einer virtuellen Windows-Maschine bleiben:
+
+- ein Windows-11-Gast (KVM/libvirt) mit dem auf unterstützte Weise installierten Programm und einem Benutzer, der es bei der Anmeldung startet;
+- der Dokumentenordner in den Gast freigegeben (virtiofs oder SMB vom Host) unter einem festen Laufwerksbuchstaben und als Basis- und Ablageordner des Programms gewählt, während der Connector weiter in denselben Ordner des Hosts schreibt;
+- statt des geteilten Prozess-Namespace eine geplante Aufgabe im Gast, die eine Lebenszeichen-Datei in die Freigabe schreibt, und das Protokoll des Programms über die Freigabe gelesen;
+- die Anmeldung über die Konsole des Gasts (SPICE oder VNC auf Loopback) statt über noVNC.
+
+Das braucht eine Windows-Lizenz und mehr Ressourcen, etwa 4 GB Arbeitsspeicher und 40 GB Platte. Es ist nicht gebaut worden.
+
+## Beobachtet
+
+Beobachtet mit Version 5.51 des Programms und Wine 11.0 (Dezember 2026):
+
+- die Anmeldung mit der Telefon-App des Herstellers wird in Firefox im Container abgeschlossen;
+- einfache Belegdateien und, auf einem Bestand mit der vorigen Version des Belegspeichers des Herstellers, das XML-Paket werden unbeaufsichtigt binnen Sekunden hochgeladen, sobald das Programm angemeldet und sein automatisches Hochladen eingeschaltet ist;
+- die Anmeldung übersteht Neustarts des Programms und der Container sowie das Neuanlegen der Container;
+- auf einem Bestand mit der neuen Version des Belegspeichers des Herstellers wird das XML-Paket abgewiesen (Fehler `DCO01301`), während einfache Dateien hochgeladen werden.
+
+## Nicht geprüft
+
+- **Erzwungene Updates** des Programms unter Wine.
+- **Wie lange die Anmeldung** ohne neue hält; der Hersteller nennt 30 Tage.
+- **Das Kubernetes-Beispiel** ist in keinem Cluster gelaufen; seine Manifeste sind nur gegen die Kubernetes-Schemata geprüft. Der Desktop ist mit dem Programm nicht unter den Sicherheitseinstellungen dieses Beispiels gelaufen (keine Capabilities, keine Rechteausweitung).
+- **Welche Netzziele das Programm** außer HTTPS braucht.
+- **Ein anderer Wine-Build** als der festgelegte.
+- **Der oben beschriebene Windows-Gast.**
+- **Die Bedingungen des Herstellers** für den Betrieb des Programms in einem Container unter Wine; siehe [Haftungsausschluss](haftungsausschluss.md).

@@ -43,6 +43,8 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 
 **Status: in development, not yet fit for use.** This repository holds the scaffolding: licence, documentation, contribution rules, linters and the security checks. The connector, the desktop, the core of the app and the Frappe side follow in their own pull requests.
 
+- **Desktop and deployment examples:** the desktop container for the upload program (no vendor files; downloads only after the acceptance switch), a compose file for one machine and a Kubernetes example with one pod ([Desktop](docs/en/desktop.md), [Deployment](docs/en/deployment.md)). Built and checked in the CI without the vendor's program; the Kubernetes example has not run in a cluster.
+
 ## Requirements
 
 - Frappe 16 and ERPNext 16. Only the current major version is supported.

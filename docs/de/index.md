@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 b5e5bcd95a66a57e24a023929dbdf92e030a965476c9d243fd5fb644865e7ae0 -->
+<!-- translated from docs/en/index.md sha256 4a55c34074e0b41ae26aa633cff70cd7b780a3662bdd481a1920c710e4dff6f3 -->
 # Dokumentation von Kanzleibote
 
 [English](../en/index.md)
@@ -34,4 +34,7 @@ Kanzleibote ist unabhängig von der DATEV eG und enthält keine Datei von DATEV:
 ## Seiten
 
 - [Entwicklung](entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt
+- [Desktop](desktop.md): der Container für das Upload-Programm, sein Annahmeschalter und die Sicherheit seines Wine-Volumes
+- [Anmeldung](anmeldung.md): die Anmeldung am Upload-Programm, Schritt für Schritt
+- [Bereitstellung](bereitstellung.md): die Compose-Datei für eine Maschine und das Kubernetes-Beispiel
 - [Haftungsausschluss](haftungsausschluss.md): keine Gewährleistung, keine Steuerberatung, die Bedingungen des Herstellers und die Verantwortung für jede Übergabe
