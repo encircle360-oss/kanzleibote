@@ -28,6 +28,10 @@ class SchemaUnavailable(Exception):
 	"""The schema could not be fetched or is not in the cache."""
 
 
+class SchemaUnreachable(SchemaUnavailable):
+	"""The address could not be read at all, an outage rather than a changed schema."""
+
+
 def cache_dir() -> Path:
 	configured = os.environ.get(DIRECTORY_ENV)
 	return Path(configured) if configured else Path.home() / ".cache" / "kanzleibote" / "xsd"
@@ -43,7 +47,7 @@ def fetch(url: str = URL, expected_sha256: str | None = SHA256, target: Path | N
 		with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 -- checked above
 			data = response.read()
 	except OSError as exc:
-		raise SchemaUnavailable(f"{url}: cannot be fetched: {exc}") from exc
+		raise SchemaUnreachable(f"{url}: cannot be fetched: {exc}") from exc
 	found = hashlib.sha256(data).hexdigest()
 	if expected_sha256 and found != expected_sha256:
 		raise SchemaUnavailable(

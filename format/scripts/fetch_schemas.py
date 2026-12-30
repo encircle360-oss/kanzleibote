@@ -5,6 +5,9 @@ committed. Run this once per machine (the CI runs it before the tests); the pack
 $KANZLEIBOTE_XSD_DIR or in ~/.cache/kanzleibote/xsd.
 
 Usage: python scripts/fetch_schemas.py [--target DIR] [--url URL] [--sha256 HEX]
+
+Exit code 0: fetched; 3: the address could not be read (an outage; the tests that need the schema are skipped);
+1: the download is not what is pinned (another SHA-256, no ZIP, a file missing), which means the vendor changed it.
 """
 
 import argparse
@@ -12,6 +15,8 @@ import sys
 from pathlib import Path
 
 from kanzleibote_format import schema
+
+UNREACHABLE = 3
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
 	arguments = parser.parse_args(argv)
 	try:
 		written = schema.fetch(arguments.url, arguments.sha256 or None, arguments.target)
+	except schema.SchemaUnreachable as exc:
+		print(exc, file=sys.stderr)
+		return UNREACHABLE
 	except schema.SchemaUnavailable as exc:
 		print(exc, file=sys.stderr)
 		return 1
