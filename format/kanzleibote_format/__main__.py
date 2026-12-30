@@ -192,8 +192,15 @@ def _build(arguments) -> int:
 	with document_ids.locked(state, arguments.wait):
 		ids = document_ids.load_file(state, period.company.client, period.purpose)
 		result = handover.build_package(period, ids, **options)
-		document_ids.save_file(result.document_ids, state)
-		paths = handover.write(result, arguments.out, state)
+		handover.check_folder(result, arguments.out, state)
+		try:
+			document_ids.save_file(result.document_ids, state)
+			paths = handover.write(result, arguments.out, state)
+		except HandoverRefused, OSError:
+			# A state this run started is no state of a data set until its files are written.
+			if arguments.new_state:
+				state.unlink(missing_ok=True)
+			raise
 		document_ids.save_file(result.document_ids.confirmed(), state)
 	_print(result, paths, state, True)
 	return 0

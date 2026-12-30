@@ -214,6 +214,12 @@ def _check_manifest(manifest: dict, handover: Handover, directory: Path, state: 
 		raise HandoverRefused(problems)
 
 
+def check_folder(handover: Handover, directory: Path, state: Path | None = None) -> None:
+	"""Refuse before anything is saved when the folder holds the files of another data set or another state."""
+	directory = Path(directory)
+	_check_manifest(_read_manifest(directory), handover, directory, state)
+
+
 def write(handover: Handover, directory: Path, state: Path | None = None) -> list[Path]:
 	"""Write the files into directory. They are written into a hidden folder beside it first, on the same file system,
 	and moved in one by one once every one is there, so that a failure while writing leaves nothing in the folder; a
