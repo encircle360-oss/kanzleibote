@@ -14,6 +14,7 @@ from kanzleibote import messages, registry
 from kanzleibote.findings import SETTLED_CANCELLATION, WITHOUT_IMAGE
 
 DOWNLOAD = "Download"
+CONNECTOR = "Connector"
 ELSEWHERE = "Delivered Elsewhere"
 BATCH = "Batch"
 PACKAGE = "Package"

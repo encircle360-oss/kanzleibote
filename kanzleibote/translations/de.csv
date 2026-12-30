@@ -312,3 +312,48 @@ Output Tax Account,Umsatzsteuerkonto,Tax Adviser Account Pair
 Reverse Charge Pairs,Paare der Steuerschuldumkehr,Tax Adviser Settings
 Currency,Währung
 Currency,Währung,Handover
+Accepted,Angenommen
+"Adviser number and client number joined by a hyphen, as the connector names the company.","Beraternummer und Mandantennummer, durch einen Bindestrich verbunden, wie der Connector das Unternehmen nennt."
+Check Delivery,Lieferung prüfen
+"Check the address and token in Kanzleibote Settings and the companies and kinds the connector allows, or choose another route in the Tax Adviser Settings; then build again.","Prüfen Sie Adresse und Token in den Kanzleibote-Einstellungen und die Unternehmen und Arten, die der Connector erlaubt, oder wählen Sie in den Einstellungen Steuerkanzlei einen anderen Weg; erstellen Sie dann erneut."
+Company at the Connector,Unternehmen beim Connector
+Connector,Connector
+Connector Address,Adresse des Connectors
+Connector Token,Token des Connectors
+"Correct the cause the connector or the vendor's program names, then deliver again.","Beheben Sie die Ursache, die der Connector oder das Programm des Herstellers nennt, und liefern Sie dann erneut."
+Deliver to the Connector,An den Connector liefern
+Failed,Fehlgeschlagen
+Gone,Verschwunden
+Idempotency Key,Idempotenzschlüssel
+Interrupted,Unterbrochen
+Item at the Connector,Vorgang beim Connector
+Kanzleibote Settings,Kanzleibote-Einstellungen
+Kanzleibote: the delivery of hand-over {0} stopped,Kanzleibote: Die Lieferung der Übergabe {0} wurde abgebrochen
+Mode,Modus
+Not Placed,Nicht abgelegt
+Not Sent,Nicht gesendet
+Placing,Wird abgelegt
+Reason,Grund
+Sending,Wird gesendet
+The address and token of the Kanzleibote Connector of the site.,Adresse und Token des Kanzleibote Connectors der Site.
+"The address of the Kanzleibote Connector, such as http://127.0.0.1:8090; one connector serves every company of the site.","Die Adresse des Kanzleibote Connectors, etwa http://127.0.0.1:8090; ein Connector bedient jedes Unternehmen der Site."
+The bearer token of the connector; it is stored encrypted and shown nowhere.,Das Bearer-Token des Connectors; es wird verschlüsselt gespeichert und nirgends angezeigt.
+The company's document store takes no package: set its document store version to New and build a new hand-over.,Die Belegablage des Unternehmens nimmt kein Belegpaket an: Stellen Sie ihre Version auf Neu und erstellen Sie eine neue Übergabe.
+The connector cannot be reached: check its address and token in Kanzleibote Settings; the next check tries again.,Der Connector ist nicht erreichbar: Prüfen Sie Adresse und Token in den Kanzleibote-Einstellungen; die nächste Prüfung versucht es erneut.
+"The connector does not serve this company or kind: set it up there, or choose another route in the Tax Adviser Settings.",Der Connector bedient dieses Unternehmen oder diese Art nicht: Richten Sie es dort ein oder wählen Sie in den Einstellungen Steuerkanzlei einen anderen Weg.
+"The connector does not serve this company: allow it in the connector's configuration, then deliver again.",Der Connector bedient dieses Unternehmen nicht: Erlauben Sie es in der Konfiguration des Connectors und liefern Sie dann erneut.
+"The connector offers no folder or address for this kind: set it up there, or choose another route in the Tax Adviser Settings.",Der Connector bietet für diese Art keinen Ordner und keine Adresse: Richten Sie es dort ein oder wählen Sie in den Einstellungen Steuerkanzlei einen anderen Weg.
+The files of hand-over {0} go to the connector in the background.,Die Dateien der Übergabe {0} gehen im Hintergrund an den Connector.
+Uploaded,Hochgeladen
+Waiting,Wartet
+folder,Ordner
+mail,E-Mail
+Code,Kennung,Handover File
+Company at the Connector,Unternehmen beim Connector,Tax Adviser Settings
+Connector,Connector,Handover File
+Connector Address,Adresse des Connectors,Kanzleibote Settings
+Connector Token,Token des Connectors,Kanzleibote Settings
+Idempotency Key,Idempotenzschlüssel,Handover File
+Item at the Connector,Vorgang beim Connector,Handover File
+Mode,Modus,Handover File
+Reason,Grund,Handover File

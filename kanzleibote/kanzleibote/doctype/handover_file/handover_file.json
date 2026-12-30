@@ -12,7 +12,14 @@
   "size",
   "file_hash",
   "file",
-  "checked_at"
+  "checked_at",
+  "connector_section",
+  "connector_item_id",
+  "mode",
+  "idempotency_key",
+  "column_break_connector",
+  "reason",
+  "code"
  ],
  "fields": [
   {
@@ -36,7 +43,7 @@
    "fieldname": "route",
    "fieldtype": "Select",
    "label": "Route",
-   "options": "Download",
+   "options": "Download\nConnector",
    "read_only": 1,
    "in_list_view": 1,
    "columns": 1
@@ -45,7 +52,7 @@
    "fieldname": "state",
    "fieldtype": "Select",
    "label": "State",
-   "options": "Ready\nDownloaded",
+   "options": "Ready\nDownloaded\nRefused\nPlacing\nWaiting\nSending\nGone\nUploaded\nAccepted\nFailed\nNot Placed\nNot Sent\nInterrupted",
    "read_only": 1,
    "allow_on_submit": 1,
    "in_list_view": 1,
@@ -76,6 +83,51 @@
    "fieldname": "checked_at",
    "fieldtype": "Datetime",
    "label": "Last Check",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "connector_section",
+   "fieldtype": "Section Break",
+   "label": "Connector"
+  },
+  {
+   "fieldname": "connector_item_id",
+   "fieldtype": "Data",
+   "label": "Item at the Connector",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "mode",
+   "fieldtype": "Select",
+   "label": "Mode",
+   "options": "\nfolder\nmail",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "idempotency_key",
+   "fieldtype": "Data",
+   "label": "Idempotency Key",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "column_break_connector",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Code",
    "read_only": 1,
    "allow_on_submit": 1
   }

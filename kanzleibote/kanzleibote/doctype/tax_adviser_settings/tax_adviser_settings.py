@@ -20,6 +20,7 @@ ROUTED_KINDS = {
 
 class TaxAdviserSettings(Document):
 	def validate(self):
+		self.connector_company = f"{self.adviser_number}-{self.client_number}"
 		self.check_accounts()
 		self.check_cost_centres()
 		for kind, label in ROUTED_KINDS.items():
