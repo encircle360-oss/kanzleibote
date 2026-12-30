@@ -7,8 +7,12 @@ readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 dynamic = ["version"]
-# frappe and erpnext are installed and managed by bench, see [tool.bench.frappe-dependencies].
-dependencies = []
+# frappe and erpnext are installed and managed by bench, see [tool.bench.frappe-dependencies]. The format package is
+# the folder format/ of this repository, at a commit until it has a release (docs/en/development.md, "The format
+# package as a dependency").
+dependencies = [
+    "kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@9404cc402ad3c7a380d7a5de253f9851e77c92a4#subdirectory=format",
+]
 
 [project.urls]
 Homepage = "https://github.com/encircle360-oss/kanzleibote"
@@ -20,8 +24,8 @@ requires = ["flit_core >=3.12,<5"]
 build-backend = "flit_core.buildapi"
 
 [tool.bench.frappe-dependencies]
-frappe = ">=16.0.0,<17.0.0"
-erpnext = ">=16.0.0,<17.0.0"
+frappe = ">=16.52.0,<17.0.0"
+erpnext = ">=16.52.0,<17.0.0"
 
 [tool.ruff]
 line-length = 110
@@ -48,8 +52,11 @@ ignore = [
 ]
 typing-modules = ["frappe.types.DF"]
 
+[tool.ruff.lint.isort]
+known-third-party = ["kanzleibote_format"]
+
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**/*.py" = ["S101"] # assert is fine in tests
+"**/tests/**/*.py" = ["S101", "S314"] # assert is fine in tests, and they parse the app's own SVG
 
 [tool.ruff.format]
 quote-style = "double"
@@ -59,6 +66,28 @@ docstring-code-format = true
 [tool.pytest.ini_options]
 # Only the modules without Frappe run without a bench; the Frappe tests run with `bench run-tests`.
 testpaths = [
+    "kanzleibote/tests/test_about_files.py",
+    "kanzleibote/tests/test_app_files.py",
+    "kanzleibote/tests/test_menu.py",
+    "kanzleibote/tests/test_translations.py",
     "kanzleibote/tests/test_docs.py",
+    "kanzleibote/tests/test_requirements.py",
+    "kanzleibote/tests/test_ledger_rows.py",
+    "kanzleibote/tests/test_vouchers.py",
 ]
 addopts = "--strict-markers"
+
+[tool.coverage.run]
+# The modules without a Frappe import, which the tests without a bench reach completely.
+source = [
+    "kanzleibote.about",
+    "kanzleibote.requirements",
+    "kanzleibote.settings",
+    "kanzleibote.ledger_rows",
+    "kanzleibote.vouchers",
+]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
