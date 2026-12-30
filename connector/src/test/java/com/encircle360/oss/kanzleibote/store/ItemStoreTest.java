@@ -668,15 +668,15 @@ class ItemStoreTest {
 
   @Test
   void aFailedWriteWhoseRecordCannotBeSavedLeavesEverythingForTheNextStart() throws IOException {
+    Path items = records.resolve("items");
     store.linker =
         (target, source) -> {
           if (target.getFileName().toString().equals("c.pdf")) {
+            items.toFile().setWritable(false);
             throw new IOException("invented failure");
           }
           Files.createLink(target, source);
         };
-    Path items = records.resolve("items");
-    items.toFile().setWritable(false);
     try {
       assertThatThrownBy(() ->
               store.place(
