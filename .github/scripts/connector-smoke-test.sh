@@ -3,15 +3,16 @@
 #
 #   connector-smoke-test.sh <image>
 #     the container image, hardened (read-only root file system, tmpfs on /tmp only, no
-#     capabilities, no new privileges) as the user 1001 in the group 1000, with the token in a
-#     mounted file;
+#     capabilities, no new privileges) as the user 1001, with the token in a mounted file. The group
+#     of the user running the test stands in for the group of the desktop user, so that the test can
+#     read and remove what the connector writes; the image itself must name 1001:1000;
 #   connector-smoke-test.sh --program <file>
 #     the native program, or the executable jar (*.jar) with the java on the PATH, directly on this
 #     machine, with the token in the environment.
 #
 # It checks the start banner, the open probes, that everything else needs the token, the
 # description under GET /v1, that a PDF lands complete in the mapped folder of a temporary
-# documents root with the mode 0660, that a repeated call creates no second copy, that a refusal in
+# documents root with the mode 0660 and the group of the connector, that a repeated call creates no second copy, that a refusal in
 # the result log (written in Windows-1252) shows as failed with its code, that the token never
 # appears in the log, and that the connector refuses to start without a token.
 set -euo pipefail
@@ -52,9 +53,10 @@ logs() {
   if [[ $mode == image ]]; then docker logs "$container" 2>&1; else cat "$work/service.log"; fi
 }
 
-command_for() {
-  if [[ $program == *.jar ]]; then echo java -jar "$program"; else echo "$program"; fi
-}
+command=()
+if [[ $mode == program ]]; then
+  if [[ $program == *.jar ]]; then command=(java -jar "$program"); else command=("$program"); fi
+fi
 
 docs="$work/docs"
 folder="belege/1001-1 Muster/Rechnungseingang"
@@ -64,18 +66,20 @@ printf '%%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%%%EOF\n' > "$work/inv
 printf '%s\n' "$token" > "$work/secrets/token"
 chmod -R a+rwX "$work"
 
+group=$(id -g)
 if [[ $mode == image ]]; then
+  user=$(docker image inspect --format '{{.Config.User}}' "$image")
+  [[ $user == 1001:1000 ]] || fail "the image runs as $user, not as 1001:1000"
   docker run --detach --name "$container" --network host --read-only --tmpfs /tmp \
-    --cap-drop ALL --security-opt no-new-privileges --user 1001:1000 \
+    --cap-drop ALL --security-opt no-new-privileges --user "1001:$group" \
     --env KANZLEIBOTE_API_TOKEN_FILE=/run/secrets/token --env SERVER_PORT="$port" \
     --env KANZLEIBOTE_WATCHER_LOG_DIRECTORY=/data/status/log --env KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
     --volume "$docs:/data/docs" --volume "$work/status:/data/status:ro" \
     --volume "$work/secrets:/run/secrets:ro" "$image" > /dev/null
 else
-  # shellcheck disable=SC2046
   KANZLEIBOTE_API_TOKEN="$token" SERVER_PORT="$port" KANZLEIBOTE_ROOT="$docs" \
     KANZLEIBOTE_WATCHER_LOG_DIRECTORY="$work/status/log" KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
-    $(command_for) > "$work/service.log" 2>&1 &
+    "${command[@]}" > "$work/service.log" 2>&1 &
   pid=$!
 fi
 
@@ -108,6 +112,7 @@ status=$(hand_in)
 placed="$docs/$folder/invoice.pdf"
 cmp -s "$work/invoice.pdf" "$placed" || fail "the file did not land complete in the watched folder"
 [[ $(stat -c %a "$placed") == 660 ]] || fail "the placed file has the mode $(stat -c %a "$placed"), not 660"
+[[ $(stat -c %g "$placed") == "$group" ]] || fail "the placed file has the group $(stat -c %g "$placed"), not $group"
 grep -q '"state" *: *"waiting"' "$work/answer.json" || fail "the item is not waiting: $(cat "$work/answer.json")"
 id=$(grep -o '"id" *: *"[0-9a-f]*"' "$work/answer.json" | grep -o '[0-9a-f]\{32\}')
 
@@ -135,14 +140,13 @@ if [[ $mode == image ]]; then
   docker rm -f "$container" > /dev/null
   started=0
   docker run --name "$container" --network none --read-only --tmpfs /tmp --cap-drop ALL \
-    --user 1001:1000 --volume "$docs:/data/docs" "$image" > "$work/empty.log" 2>&1 || started=$?
+    --user "1001:$group" --volume "$docs:/data/docs" "$image" > "$work/empty.log" 2>&1 || started=$?
 else
   kill "$pid"
   wait "$pid" 2> /dev/null || true
   pid=""
   started=0
-  # shellcheck disable=SC2046
-  SERVER_PORT="$port" KANZLEIBOTE_ROOT="$docs" $(command_for) > "$work/empty.log" 2>&1 || started=$?
+  SERVER_PORT="$port" KANZLEIBOTE_ROOT="$docs" "${command[@]}" > "$work/empty.log" 2>&1 || started=$?
 fi
 [[ $started != 0 ]] || fail "the connector started without a token"
 grep -q 'KANZLEIBOTE_API_TOKEN or KANZLEIBOTE_API_TOKEN_FILE must be set' "$work/empty.log" || {
