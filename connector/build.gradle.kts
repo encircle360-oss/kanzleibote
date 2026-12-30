@@ -57,6 +57,9 @@ listOf("compileJava", "compileTestJava").forEach { name ->
 tasks.test {
     useJUnitPlatform()
     systemProperty("java.net.preferIPv4Stack", "true")
+    // OpenApiTest compares the description of the interface with the code.
+    inputs.file("openapi.yaml")
+    systemProperty("kanzleibote.openapi", file("openapi.yaml").absolutePath)
     finalizedBy(tasks.jacocoTestReport)
 }
 

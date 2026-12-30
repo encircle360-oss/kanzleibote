@@ -1,0 +1,356 @@
+openapi: 3.1.0
+info:
+  title: Kanzleibote Connector
+  version: '1'
+  summary: Places files in the folder that the user's own copy of an upload program watches.
+  description: |
+    The Kanzleibote Connector takes files over plain HTTP, checks them and places each one
+    atomically in a watched folder of the documents volume it shares with the desktop container.
+    The upload program in that container, run by the company itself with its own personal sign-in,
+    uploads them; the connector reports per file what the program's result log says about it.
+    The connector is no interface of the vendor's online services.
+
+    Any system can use it: the body of a request is the file itself, the name goes in the query.
+    The version of this description is the number of the interface, which `GET /v1` reports.
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+servers:
+  - url: http://127.0.0.1:8090
+    description: The default address; the connector listens on loopback unless configured otherwise.
+security:
+  - bearer: []
+tags:
+  - name: interface
+  - name: items
+  - name: health
+paths:
+  /v1:
+    get:
+      tags: [interface]
+      operationId: describe
+      summary: What the connector is, the number of its interface and the targets it offers.
+      description: Names no folder and no client; a target is `ready` when it is mapped and usable.
+      responses:
+        '200':
+          description: The description.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Description'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/items/{target}:
+    post:
+      tags: [items]
+      operationId: place
+      summary: Places one file, or the files of one ZIP, in the watched folder of a target.
+      parameters:
+        - $ref: '#/components/parameters/Target'
+        - name: filename
+          in: query
+          required: true
+          description: The file name, URL-encoded; no folder, at most 180 characters.
+          schema:
+            type: string
+            maxLength: 180
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: >-
+            Chosen by the caller. The same key with the same request returns the same item with
+            200 and places nothing again; with another request it is refused with 409.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9._:-]{1,128}$'
+        - name: Content-Length
+          in: header
+          required: true
+          description: The length of the body; a body without it is refused with 411.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20971520
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        '201':
+          description: The item was created and its files placed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '200':
+          description: The same request with the same key was placed before; nothing was placed again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '400':
+          $ref: '#/components/responses/Refused'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Refused'
+        '409':
+          $ref: '#/components/responses/Refused'
+        '411':
+          $ref: '#/components/responses/Refused'
+        '413':
+          $ref: '#/components/responses/Refused'
+        '415':
+          $ref: '#/components/responses/Refused'
+        '500':
+          $ref: '#/components/responses/Refused'
+        '503':
+          $ref: '#/components/responses/Refused'
+  /v1/items/{id}:
+    get:
+      tags: [items]
+      operationId: item
+      summary: The item with the state of each file, derived when it is read.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{32}$'
+      responses:
+        '200':
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Refused'
+  /v1/items:
+    get:
+      tags: [items]
+      operationId: items
+      summary: The 100 most recent items.
+      responses:
+        '200':
+          description: The items, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Item'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /actuator/health:
+    get:
+      tags: [health]
+      operationId: health
+      summary: The health with the component watcher.
+      description: >-
+        The component `watcher` is up while the upload program runs. It shows the process, the
+        sign-in as the desktop reports it (never a credential), the desktop's setup state, the
+        usable targets with folder and client and the entries of targets.json that cannot be used.
+      responses:
+        '200':
+          description: The health; the status may be DOWN while the program does not run.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: The health while a component is down.
+          content:
+            application/json:
+              schema:
+                type: object
+  /actuator/health/liveness:
+    get:
+      tags: [health]
+      operationId: liveness
+      summary: Liveness probe; needs no token.
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Probe'
+  /actuator/health/readiness:
+    get:
+      tags: [health]
+      operationId: readiness
+      summary: Readiness probe; needs no token.
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Probe'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: The token of KANZLEIBOTE_API_TOKEN or KANZLEIBOTE_API_TOKEN_FILE, at least 32 characters.
+  parameters:
+    Target:
+      name: target
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/TargetName'
+  responses:
+    Unauthorized:
+      description: The bearer token is missing or wrong.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Refusal'
+    Refused:
+      description: The request was refused; nothing reached a watched folder.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Refusal'
+    Probe:
+      description: The probe is up.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                const: UP
+  schemas:
+    TargetName:
+      type: string
+      enum: [invoice-in, invoice-out, cash, other, xml]
+      description: >-
+        invoice-in, invoice-out, cash and other take a document (pdf, png, gif, jpg, jpeg, tif,
+        tiff, xml) or a ZIP of such documents, which is unpacked; xml takes a ZIP with
+        document.xml at its root, which is placed unopened.
+    State:
+      type: string
+      enum: [not_placed, failed, waiting, gone, uploaded]
+      description: |
+        - not_placed: the connector could not write the file; the key stays free for a retry.
+        - failed: the upload program refused the file; `reason` and `code` say why, as the program logged it.
+        - waiting: the file is still in the watched folder, and the log names no result yet.
+        - gone: the file left the folder, and the log names no result for it.
+        - uploaded: the log names the upload's success, or the file leaving the folder through the program.
+        An item has the most pressing state of its files, in this order.
+    File:
+      type: object
+      required: [name, size, sha256, state]
+      properties:
+        name:
+          type: string
+        size:
+          type: integer
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        state:
+          $ref: '#/components/schemas/State'
+        observed_at:
+          type: string
+          format: date-time
+          description: When the connector last saw the state change.
+        result_at:
+          type: string
+          format: date-time
+          description: The time of the log entry the state comes from.
+        reason:
+          type: string
+          description: With failed, the text the program logged after details=.
+        code:
+          type: string
+          description: With failed, the code the program logged after @@#, such as DCO01301.
+    Item:
+      type: object
+      required: [id, target, folder, client, created_at, state, files]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        target:
+          $ref: '#/components/schemas/TargetName'
+        folder:
+          type: string
+          description: The watched folder, relative to the documents root.
+        client:
+          type: string
+          description: The client of the target as adviser-client, such as 1001-1.
+        created_at:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/State'
+        error:
+          type: string
+          description: With not_placed, the kind of error that stopped the write.
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/File'
+    Description:
+      type: object
+      required: [name, version, interface, states, limits, targets]
+      properties:
+        name:
+          type: string
+          const: Kanzleibote Connector
+        version:
+          type: string
+        interface:
+          type: integer
+          const: 1
+        states:
+          type: array
+          items:
+            $ref: '#/components/schemas/State'
+        limits:
+          type: object
+          required: [max_file_bytes, max_zip_entries, max_filename_length]
+          properties:
+            max_file_bytes:
+              type: integer
+            max_zip_entries:
+              type: integer
+            max_filename_length:
+              type: integer
+        targets:
+          type: array
+          items:
+            type: object
+            required: [name, ready, accepts, zip]
+            properties:
+              name:
+                $ref: '#/components/schemas/TargetName'
+              ready:
+                type: boolean
+              accepts:
+                type: array
+                items:
+                  type: string
+              zip:
+                type: string
+    Refusal:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: A stable code, such as name_in_use or target_not_configured.
+        message:
+          type: string
