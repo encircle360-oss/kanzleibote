@@ -574,6 +574,25 @@ class SignatureCheckTest(TestCase):
 		differing = matching + signature(1, subject, verified="failed", digests=("AB12", "CD34"))
 		self.assertNotEqual(check_signature(differing, "digest", 1, "O=Example Corporation").returncode, 0)
 
+	def test_a_revocation_list_that_could_not_be_fetched_is_named_as_such(self):
+		subject = "/C=DE/O=Example eG/CN=Example eG"
+		for line in (
+			"HTTP failure: Failed to get data from http://crl.example.invalid/ca.crl\n",
+			"Error: Faild to get CRL from http://crl.example.invalid/ca.crl\n",
+		):
+			output = line + signature(0, subject) + "Timestamp Server Signature verification: failed\n"
+			result = check_signature(output, "chain", status=1)
+			with self.subTest(line=line.split(":")[0]):
+				self.assertNotEqual(result.returncode, 0)
+				self.assertIn("the revocation list could not be fetched", result.stderr)
+				self.assertIn("port 80", result.stderr)
+
+	def test_a_signature_that_does_not_verify_is_not_blamed_on_the_network(self):
+		output = signature(0, "/C=DE/O=Example eG/CN=Example eG", verified="failed")
+		result = check_signature(output, "chain", status=1)
+		self.assertNotEqual(result.returncode, 0)
+		self.assertNotIn("revocation list", result.stderr)
+
 	def test_no_signature_fails(self):
 		self.assertNotEqual(check_signature("Succeeded\n", "chain").returncode, 0)
 
@@ -762,3 +781,28 @@ class RecordsAndTimeZoneTest(TestCase):
 		for sites in site_files:
 			for site in sites["kanzleibote"]["modes"]["folder"]["sites"]:
 				self.assertTrue(site["log-time-zone"])
+
+
+class RevocationListTest(TestCase):
+	"""The set-up checks the installer's certificates against the authorities' revocation lists, which are fetched
+	over plain HTTP; the desktops' network policies let that out."""
+
+	def test_each_desktop_may_fetch_revocation_lists_over_http(self):
+		policies = [
+			d
+			for folder in (KUBERNETES, TWO_DESKTOPS)
+			for d in kubernetes_documents(folder)
+			if d["kind"] == "NetworkPolicy"
+		]
+		self.assertEqual(len(policies), 2)
+		for policy in policies:
+			rules = [
+				rule
+				for rule in policy["spec"]["egress"]
+				if {"protocol": "TCP", "port": 80} in rule.get("ports", [])
+			]
+			blocks = {
+				peer["ipBlock"]["cidr"] for rule in rules for peer in rule.get("to", []) if "ipBlock" in peer
+			}
+			with self.subTest(policy=policy["metadata"]["name"]):
+				self.assertEqual(blocks, {"0.0.0.0/0", "::/0"})
