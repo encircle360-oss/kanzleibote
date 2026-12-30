@@ -21,6 +21,9 @@ port=18090
 token="smoke-$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 work=$(mktemp -d)
 container=kanzleibote-connector-smoke-$$
+# A fresh named volume for the records, as compose creates one: it takes owner and mode from the
+# image, so the connector's user can write it.
+records_volume=kanzleibote-connector-smoke-records-$$
 pid=""
 
 fail() {
@@ -41,6 +44,7 @@ fi
 cleanup() {
   if [[ $mode == image ]]; then
     docker rm -f "$container" > /dev/null 2>&1 || true
+    docker volume rm "$records_volume" > /dev/null 2>&1 || true
   elif [[ -n $pid ]]; then
     kill "$pid" 2> /dev/null || true
     wait "$pid" 2> /dev/null || true
@@ -77,7 +81,7 @@ if [[ $mode == image ]]; then
     --env KANZLEIBOTE_COMPANIES_ALLOWED=1001-1 \
     --env KANZLEIBOTE_WATCHER_LOG_DIRECTORY=/data/status/log --env KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
     --volume "$docs:/data/docs" --volume "$work/status:/data/status:ro" \
-    --volume "$work/records:/data/records" \
+    --volume "$records_volume:/data/records" \
     --volume "$work/secrets:/run/secrets:ro" "$image" > /dev/null
 else
   KANZLEIBOTE_API_TOKEN="$token" SERVER_PORT="$port" KANZLEIBOTE_ROOT="$docs" \
@@ -193,7 +197,7 @@ if [[ $mode == image ]]; then
   started=0
   docker run --name "$container" --network none --read-only --tmpfs /tmp --cap-drop ALL \
     --user "1001:$group" --env KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
-    --volume "$docs:/data/docs" --volume "$work/records:/data/records" "$image" > "$work/empty.log" 2>&1 || started=$?
+    --volume "$docs:/data/docs" --volume "$records_volume:/data/records" "$image" > "$work/empty.log" 2>&1 || started=$?
 else
   kill "$pid"
   wait "$pid" 2> /dev/null || true
