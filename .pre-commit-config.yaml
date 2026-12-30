@@ -48,3 +48,14 @@ repos:
     rev: v1.33.1
     hooks:
       - id: zizmor
+
+  # The Java sources and the build scripts are formatted by Spotless with google-java-format, the
+  # same check the tests run with ./gradlew check in connector.
+  - repo: local
+    hooks:
+      - id: spotless
+        name: spotless (google-java-format)
+        entry: connector/gradlew --project-dir connector --quiet spotlessCheck
+        language: system
+        pass_filenames: false
+        files: '^connector/.*\.(java|kts)$'
