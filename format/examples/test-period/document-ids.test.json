@@ -1,0 +1,28 @@
+{
+  "format": "kanzleibote-document-ids/1",
+  "client": "1001/1",
+  "purpose": "test",
+  "documents": {
+    "incoming_invoice|TEST-ER-0001": {
+      "guid": "A771D220-6486-49EF-AC7E-65CEF5D0CC75",
+      "sha256": [
+        "278b6b5f5792d1037eb1dda9198f83970f4d00a874a0d45102faebfc3d6e9bc2"
+      ],
+      "issued": "2026-12-30T12:00:00"
+    },
+    "other|TEST-SO-0001": {
+      "guid": "9EC7D2E0-1B26-41DF-89D0-DE0BA604EE2F",
+      "sha256": [
+        "50cd3478c8d828cbd16f397671ffaf34ca5ba33d78ff57285691df24ff9ba28d"
+      ],
+      "issued": "2026-12-30T12:00:00"
+    },
+    "outgoing_invoice|TEST-AR-0001": {
+      "guid": "5715372F-D396-43B0-85BB-E869D917D3D6",
+      "sha256": [
+        "fec0302a3cbccdba6a6be82172533341d6c9a35d61211df65d64e41979e72451"
+      ],
+      "issued": "2026-12-30T12:00:00"
+    }
+  }
+}
