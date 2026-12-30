@@ -59,9 +59,10 @@ if [[ $mode == program ]]; then
 fi
 
 docs="$work/docs"
-folder="belege/1001-1 Muster/Rechnungseingang"
-mkdir -p "$docs/$folder" "$docs/archiv" "$docs/.kanzleibote" "$work/status/log" "$work/secrets"
-printf '{"invoice-in": {"folder": "%s", "client": "1001-1"}}\n' "$folder" > "$docs/.kanzleibote/targets.json"
+folder="belege/1001-1/Rechnungseingang"
+# Two invented companies as the upload program lays them out; only 1001-1 is allowed.
+mkdir -p "$docs/$folder" "$docs/belege/1001-2/Rechnungseingang" "$docs/.kanzleibote" \
+  "$work/status/log" "$work/secrets"
 printf '%%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%%%EOF\n' > "$work/invoice.pdf"
 printf '%s\n' "$token" > "$work/secrets/token"
 chmod -R a+rwX "$work"
@@ -73,11 +74,13 @@ if [[ $mode == image ]]; then
   docker run --detach --name "$container" --network host --read-only --tmpfs /tmp \
     --cap-drop ALL --security-opt no-new-privileges --user "1001:$group" \
     --env KANZLEIBOTE_API_TOKEN_FILE=/run/secrets/token --env SERVER_PORT="$port" \
+    --env KANZLEIBOTE_COMPANIES_ALLOWED=1001-1 \
     --env KANZLEIBOTE_WATCHER_LOG_DIRECTORY=/data/status/log --env KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
     --volume "$docs:/data/docs" --volume "$work/status:/data/status:ro" \
     --volume "$work/secrets:/run/secrets:ro" "$image" > /dev/null
 else
   KANZLEIBOTE_API_TOKEN="$token" SERVER_PORT="$port" KANZLEIBOTE_ROOT="$docs" \
+    KANZLEIBOTE_COMPANIES_ALLOWED=1001-1 \
     KANZLEIBOTE_WATCHER_LOG_DIRECTORY="$work/status/log" KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC \
     "${command[@]}" > "$work/service.log" 2>&1 &
   pid=$!
@@ -91,7 +94,7 @@ fi
 curl --fail --silent "http://127.0.0.1:$port/actuator/health/readiness" > /dev/null ||
   fail "the readiness probe did not answer"
 
-for path in /v1 /v1/items /actuator/health; do
+for path in /v1 /v1/companies /v1/companies/1001-1/items /actuator/health; do
   status=$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:$port$path")
   [[ $status == 401 ]] || fail "GET $path without token answered $status"
 done
@@ -99,13 +102,20 @@ done
 description=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1")
 grep -q '"name":"Kanzleibote Connector"' <<< "$description" || fail "GET /v1 answered $description"
 grep -q '"interface":1' <<< "$description" || fail "GET /v1 names no interface 1: $description"
+grep -q '"company":"1001-1","kinds":\["invoice-in","package"\]' <<< "$description" ||
+  fail "GET /v1 does not offer the allowed company: $description"
+if grep -q '1001-2' <<< "$description"; then fail "GET /v1 shows a company that is not allowed"; fi
+status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $token" \
+  --data-binary @"$work/invoice.pdf" -H 'Idempotency-Key: smoke-x' \
+  "http://127.0.0.1:$port/v1/companies/1001-2/items/invoice-in?filename=invoice.pdf")
+[[ $status == 403 ]] || fail "a company that is not allowed answered $status"
 if grep -q 'belege' <<< "$description"; then fail "GET /v1 shows a folder: $description"; fi
 
 hand_in() {
   curl --silent --output "$work/answer.json" --write-out '%{http_code}' \
     -H "Authorization: Bearer $token" -H 'Idempotency-Key: smoke-1' \
     --data-binary @"$work/invoice.pdf" \
-    "http://127.0.0.1:$port/v1/items/invoice-in?filename=invoice.pdf"
+    "http://127.0.0.1:$port/v1/companies/1001-1/items/invoice-in?filename=invoice.pdf"
 }
 status=$(hand_in)
 [[ $status == 201 ]] || fail "placing the file answered $status: $(cat "$work/answer.json")"
@@ -124,7 +134,7 @@ status=$(hand_in)
 later=$(date -u -d '+1 minute' '+%Y-%m-%d %H:%M:%S')
 printf '%s ERROR [Upload] mandant=1001-1 file=invoice.pdf state=JobCreationFailed details=Beleg nicht \374bernommen @@#DCO01301\r\n' \
   "$later" > "$work/status/log/upload.log"
-item=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1/items/$id")
+item=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1/companies/1001-1/items/$id")
 grep -q '"state" *: *"failed"' <<< "$item" || fail "the refused item is not failed: $item"
 grep -q '"code" *: *"DCO01301"' <<< "$item" || fail "the refused item shows no code: $item"
 grep -q 'Beleg nicht übernommen' <<< "$item" || fail "the reason was not decoded: $item"
@@ -133,7 +143,10 @@ health=$(curl --silent -H "Authorization: Bearer $token" "http://127.0.0.1:$port
 grep -q '"watcher"' <<< "$health" || fail "the health answer has no watcher component: $health"
 
 log=$(logs)
+# The banner is a resource of the native image; without it the start prints no project address.
 grep -q 'Kanzleibote Connector' <<< "$log" || fail "the start banner is missing"
+grep -q 'https://github.com/encircle360-oss/kanzleibote' <<< "$log" ||
+  fail "the start banner names no project address"
 if grep -q "$token" <<< "$log"; then fail "the log shows the token"; fi
 
 if [[ $mode == image ]]; then
