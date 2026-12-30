@@ -1,4 +1,4 @@
-<!-- translated from docs/en/without-containers.md sha256 1a734703db8196fa142abd70a07bb86b384e6386d6044eaea3fab575519be66e -->
+<!-- translated from docs/en/without-containers.md sha256 5cb57869a9c109553a24db6999ec10c9e30874b7e26f86516ee4758bb846dee6 -->
 # Den Connector ohne Container betreiben
 
 [English](../en/without-containers.md)
@@ -135,7 +135,7 @@ sudo install -m 0755 kanzleibote-connector-X.Y.Z-linux-amd64 /opt/kanzleibote-co
 sudo systemctl restart kanzleibote-connector
 ```
 
-Die Datensätze des Connectors unter `.kanzleibote/` bleiben; siehe [Neustart und Aktualisierung](connector.md#neustart-und-aktualisierung).
+Die Datensätze des Connectors in `KANZLEIBOTE_RECORDS` bleiben; siehe [Neustart und Aktualisierung](connector.md#neustart-und-aktualisierung).
 
 ## Was geprüft ist und was nicht
 

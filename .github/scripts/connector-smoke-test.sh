@@ -24,7 +24,7 @@ port=18090
 token="smoke-$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 work=$(mktemp -d)
 container=kanzleibote-connector-smoke-$$
-# A fresh named volume for the records, as compose creates one: it takes owner and mode from the
+# A fresh named volume for the records, as compose creates one: it takes user, group and mode from the
 # image, so the connector's user can write it.
 records_volume=kanzleibote-connector-smoke-records-$$
 pid=""
@@ -116,7 +116,7 @@ done
 description=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1")
 grep -q '"name":"Kanzleibote Connector"' <<< "$description" || fail "GET /v1 answered $description"
 grep -q '"interface":1' <<< "$description" || fail "GET /v1 names no interface 1: $description"
-grep -q '"company":"1001-1","kinds":\[{"kind":"invoice-in","mode":"folder"},{"kind":"no-type","mode":"folder"},{"kind":"package","mode":"folder"}\]' <<< "$description" ||
+grep -q '"company":"1001-1","folders_usable":true,"kinds":\[{"kind":"invoice-in","mode":"folder"},{"kind":"no-type","mode":"folder"},{"kind":"package","mode":"folder"}\]' <<< "$description" ||
   fail "GET /v1 does not offer the allowed company: $description"
 if grep -q '1001-2' <<< "$description"; then fail "GET /v1 shows a company that is not allowed"; fi
 status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $token" \
@@ -184,7 +184,7 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
 package=$(place_file smoke-package "$work/package-y.zip" package package-y.zip | grep -o '"id" *: *"[0-9a-f]*"' | grep -o '[0-9a-f]\{32\}')
 [[ -f "$docs/belege/1001-1/ohne Belegtyp/package-y.zip" ]] || fail "the package is not in the folder without document type"
 rm "$docs/belege/1001-1/ohne Belegtyp/package-y.zip"
-printf '%s INF mandant=1001-1 category= documentName=ohne Belegtyp file=package-y.zip state=FileDeletedOrMoved\r\n' \
+printf '%s INF mandant=1001-1 category= documentName=ohne Belegtyp file=package-y.zip state=JobDeletedOrMoved\r\n' \
   "$(stamp 10)" >> "$final"
 [[ $(state_of "$package") == gone ]] || fail "the package counts before its protocol entries: $(state_of "$package")"
 printf '%s INF mandant=1001-1 category= documentName=ohne Belegtyp file=package-y.zip state=JobProtocolEntriesSuccess\r\n' \

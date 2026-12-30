@@ -164,15 +164,66 @@ class ResultLogTest {
   }
 
   @Test
-  void takesEveryFailedStateAsARefusal() {
-    ResultEntry entry =
+  void takesOnlyJobCreationFailedAsARefusalAndOtherFailuresAsProblems() {
+    ResultEntry other =
         parse(
                 "30.12.26 14:05:12.100 ERR mandant=1001-1 documentName=Kasse file=a.pdf"
                     + " state=UploadFailed details=Zeitüberschreitung @@#DCO09999")
             .orElseThrow();
+    assertThat(other.outcome()).isEqualTo(Outcome.PROBLEM);
+    assertThat(other.code()).isEqualTo("DCO09999");
+    assertThat(
+            parse(
+                    "30.12.26 13:13:38.352 INF mandant=11111-3333 category= documentName=ohne Belegtyp"
+                        + " file=package-test-2026-12.zip state=JobDeletedOrMoved")
+                .orElseThrow()
+                .outcome())
+        .isEqualTo(Outcome.DELETED_OR_MOVED);
+    ResultEntry refusal =
+        parse(
+                "30.12.26 13:06:28.195 INF mandant=11111-2222 category= documentName=ohne Belegtyp"
+                    + " file=package-test-2026-12.zip state=JobCreationFailed details=Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301 more")
+            .orElseThrow();
+    assertThat(refusal.outcome()).isEqualTo(Outcome.REFUSED);
+    assertThat(refusal.code()).isEqualTo("DCO01301");
+    assertThat(refusal.folder()).isEqualTo("ohne Belegtyp");
+  }
 
-    assertThat(entry.outcome()).isEqualTo(Outcome.REFUSED);
-    assertThat(entry.code()).isEqualTo("DCO09999");
+  @Test
+  void namesTheNewestProblemApartFromTheResults() throws IOException {
+    write(
+        "final20261230.log",
+        "30.12.26 14:05:12.100 ERR mandant=1001-1 documentName=Kasse file=a.pdf state=UploadFailed"
+            + " details=erst @@#X1\n"
+            + "30.12.26 14:05:14.100 ERR mandant=1001-1 documentName=Kasse file=a.pdf state=UploadFailed"
+            + " details=dann\n"
+            + "30.12.26 14:05:13.100 ERR mandant=1001-1 documentName=Kasse file=a.pdf state=UploadFailed"
+            + " details=dazwischen\n",
+        1);
+    Results results = new ResultLog(log, BERLIN).read();
+
+    assertThat(results.latest("1001-1", "a.pdf", BEFORE)).isEmpty();
+    assertThat(results.latestProblem("1001-1", "a.pdf", "Kasse", BEFORE, null))
+        .get()
+        .extracting(ResultEntry::reason)
+        .isEqualTo("dann");
+    assertThat(results.latestProblem("1001-1", "a.pdf", "Sonstige", BEFORE, null)).isEmpty();
+    assertThat(results.latestProblem("1001-1", "b.pdf", null, BEFORE, null)).isEmpty();
+    assertThat(results.latestProblem("29098-55003", "a.pdf", null, BEFORE, null)).isEmpty();
+    assertThat(results.latestProblem("1001-1", "a.pdf", null, BEFORE.plusSeconds(3600), null))
+        .isEmpty();
+    assertThat(results.latestProblem("1001-1", "a.pdf", null, BEFORE, BEFORE)).isEmpty();
+    assertThat(results.latestProblem("1001-1", "a.pdf", "Kasse", BEFORE, BEFORE.plusSeconds(3600)))
+        .isPresent();
+    write(
+        "final20261230.log",
+        "30.12.26 14:05:12.100 ERR mandant=1001-1 file=a.pdf state=UploadFailed\n",
+        1);
+    assertThat(
+            new ResultLog(log, BERLIN)
+                .read()
+                .latestProblem("1001-1", "a.pdf", "Kasse", BEFORE, null))
+        .isPresent();
   }
 
   @Test

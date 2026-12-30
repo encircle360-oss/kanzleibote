@@ -27,7 +27,7 @@ management:
           show-components: never
           show-details: never
         readiness:
-          include: readinessState,links
+          include: readinessState
           show-components: never
           show-details: never
   health:

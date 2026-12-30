@@ -11,7 +11,7 @@ COPY gradle/ gradle/
 RUN ./gradlew --no-daemon --quiet dependencies > /dev/null
 COPY src/main/ src/main/
 RUN ./gradlew --no-daemon nativeCompile
-# The folders a fresh volume takes its owner and mode from: records for the connector alone,
+# The folders a fresh volume takes its user, group and mode from: records for the connector alone,
 # documents for the group of the desktop user.
 RUN mkdir -p /out/data/records /out/data/docs && chmod 0700 /out/data/records && chmod 2770 /out/data/docs
 

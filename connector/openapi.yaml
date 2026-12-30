@@ -324,7 +324,7 @@ components:
       enum: [folder, mail]
     Company:
       type: object
-      required: [company, allowed, site, kinds, unknown_folders]
+      required: [company, allowed, site, kinds, unknown_folders, unusable_folders]
       properties:
         company:
           type: string
@@ -346,6 +346,13 @@ components:
               folder:
                 type: string
                 description: Folder mode, the display name of the folder, as the upload program named it.
+        unusable_folders:
+          type: object
+          description: >-
+            Folders of the company that no file can be linked into, with the reason; while there is
+            one, placing for the company is refused with folder_not_usable.
+          additionalProperties:
+            type: string
         unknown_folders:
           type: array
           description: Subfolders that are no known document type; nothing is placed there.
@@ -388,6 +395,23 @@ components:
           type: string
           format: date-time
           description: The time of the log entry the state comes from.
+        removed_from_folder:
+          type: boolean
+          description: With failed, the connector took the refused file back out of the watched folder.
+        last_problem:
+          type: object
+          description: >-
+            Another failure the program logged for the file, shown as information; it changes
+            neither the state nor the folder.
+          required: [at]
+          properties:
+            at:
+              type: string
+              format: date-time
+            details:
+              type: string
+            code:
+              type: string
         reason:
           type: string
           description: Folder failed, the text the program logged after details=; mail not_sent or interrupted, why.
@@ -438,7 +462,10 @@ components:
           $ref: '#/components/schemas/State'
         error:
           type: string
-          description: With not_placed, the kind of error that stopped the write.
+          description: >-
+            With not_placed, why: name_in_use (a file of the same name appeared), interrupted (the
+            connector stopped while placing, before any file was linked), folder_not_usable (a link
+            across two mounts), or the name of the I/O error.
         files:
           type: array
           items:
@@ -503,10 +530,13 @@ components:
           description: The allowed companies, with the kinds they offer and the mode of each.
           items:
             type: object
-            required: [company, kinds]
+            required: [company, folders_usable, kinds]
             properties:
               company:
                 type: string
+              folders_usable:
+                type: boolean
+                description: Whether every folder of the company can take a linked file.
               kinds:
                 type: array
                 items:
@@ -531,7 +561,8 @@ components:
                 empty, encrypted_zip, idempotency_conflict, idempotency_key_required, incomplete_body,
                 internal_error, kind_not_offered, kind_not_supported_by_store, company_on_two_sites, length_required, missing_document_xml, name_in_use,
                 nested_zip, not_found, too_large, too_many_entries, unauthorized, unknown_company,
-                unsupported_type, unsupported_type_for_mail, too_large_for_mail, write_failed, zip_required]
+                unsupported_type, unsupported_type_for_mail, too_large_for_mail, write_failed, zip_required,
+                folder_not_usable]
             - type: string
               pattern: '^[a-z_0-9]+$'
         message:

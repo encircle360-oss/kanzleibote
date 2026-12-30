@@ -15,6 +15,7 @@ import com.encircle360.oss.kanzleibote.store.Digests;
 import com.encircle360.oss.kanzleibote.store.FileState;
 import com.encircle360.oss.kanzleibote.store.ItemStore;
 import com.encircle360.oss.kanzleibote.store.Placed;
+import com.encircle360.oss.kanzleibote.watcher.LinkCheck;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -64,17 +65,20 @@ public class ItemController {
   private final KanzleiboteProperties.Mail mail;
   private final BuildProperties build;
   private final long maxExpanded;
+  private final LinkCheck links;
 
   public ItemController(
       ItemStore store,
       Routing routing,
       KanzleiboteProperties properties,
       BuildProperties build,
+      LinkCheck links,
       @Value("${kanzleibote.limits.max-expanded-bytes:200MB}") DataSize maxExpanded) {
     this.store = store;
     this.routing = routing;
     this.mail = properties.modes().mail();
     this.build = build;
+    this.links = links;
     this.maxExpanded = maxExpanded.toBytes();
   }
 
@@ -121,6 +125,7 @@ public class ItemController {
       if (company.allowed()) {
         ObjectNode entry = allowed.addObject();
         entry.put("company", company.company());
+        entry.put("folders_usable", links.problems(company.company()).isEmpty());
         var offered = entry.putArray("kinds");
         company
             .offers()
@@ -152,11 +157,13 @@ public class ItemController {
     return company(found);
   }
 
-  private static ObjectNode company(CompanyView company) {
+  private ObjectNode company(CompanyView company) {
     ObjectNode entry = JsonNodeFactory.instance.objectNode();
     entry.put("company", company.company());
     entry.put("allowed", company.allowed());
     entry.put("site", company.site());
+    var unusable = entry.putObject("unusable_folders");
+    links.problems(company.company()).forEach(unusable::put);
     var kinds = entry.putArray("kinds");
     for (Offer offer : company.offers()) {
       ObjectNode kind =
@@ -178,6 +185,15 @@ public class ItemController {
       HttpServletRequest request)
       throws IOException {
     Route route = routing.route(company, kind);
+    if (route instanceof Route.Folder && !links.problems(route.company()).isEmpty()) {
+      throw new Refusal(
+          503,
+          "folder_not_usable",
+          "company "
+              + route.company()
+              + " has folders no file can be linked into: "
+              + links.problems(route.company()));
+    }
     if (!IDEMPOTENCY_KEY.matcher(key).matches()) {
       throw new Refusal(
           400,
@@ -262,7 +278,7 @@ public class ItemController {
     ObjectNode copy = item.deepCopy();
     copy.remove("request_digest");
     for (var file : copy.withArray("files")) {
-      ((ObjectNode) file).remove(java.util.List.of("attempt_started_at"));
+      ((ObjectNode) file).remove(List.of("attempt_started_at", "until", "follows_earlier"));
     }
     return copy;
   }

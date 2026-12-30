@@ -44,7 +44,7 @@ class OutboxTest {
   void setUp() throws IOException {
     smtp = new FakeSmtp();
     clock = new MovableClock(Instant.parse("2026-12-30T13:00:00Z"));
-    store = new ItemStore(temp, temp.resolve("records"), List.of(), clock);
+    store = new ItemStore(temp.resolve("records"), List.of(), clock);
   }
 
   @AfterEach
@@ -252,10 +252,50 @@ class OutboxTest {
   }
 
   @Test
+  void aStopWhileQueueingSendsWhenTheKeyWasWrittenAndDropsTheMailOtherwise()
+      throws java.io.IOException {
+    Placed promised = queue(A, "k1", "a.pdf", "a2.pdf");
+    Placed withoutKey = queue(A, "k2", "b.pdf");
+    Placed otherKey = queue(A, "k3", "c.pdf");
+    Path records = temp.resolve("records");
+    for (Placed placed : List.of(promised, withoutKey, otherKey)) {
+      String id = placed.item().path("id").asString();
+      Path record = records.resolve("items").resolve(id + ".json");
+      java.nio.file.Files.writeString(
+          record, java.nio.file.Files.readString(record).replace("\"sending\"", "\"placing\""));
+      java.nio.file.Files.delete(records.resolve("pending").resolve(id));
+    }
+    try (var entries = java.nio.file.Files.list(records.resolve("companies").resolve(A))) {
+      for (Path entry : entries.toList()) {
+        java.nio.file.Files.delete(entry);
+      }
+    }
+    Path key = records.resolve("keys").resolve(item(withoutKey).path("key_digest").asString());
+    java.nio.file.Files.delete(key);
+    java.nio.file.Files.writeString(
+        records.resolve("keys").resolve(item(otherKey).path("key_digest").asString()), "other");
+
+    ItemStore reopened = new ItemStore(records, List.of(), clock);
+
+    assertThat(item(promised).path("state").asString()).isEqualTo("sending");
+    assertThat(item(withoutKey).path("state").asString()).isEqualTo("not_sent");
+    assertThat(item(withoutKey).path("error").asString()).isEqualTo("interrupted");
+    assertThat(item(otherKey).path("state").asString()).isEqualTo("not_sent");
+    assertThat(reopened.list(A, 10))
+        .extracting(listed -> listed.path("id").asString())
+        .contains(promised.item().path("id").asString());
+    List<MailTask> due = reopened.dueMail();
+    assertThat(due).extracting(MailTask::file).containsExactlyInAnyOrder("a.pdf", "a2.pdf");
+    reopened.startAttempt(due.getFirst());
+    reopened.finishAttempt(due.getFirst(), new MailOutcome.Accepted(), 3, Duration.ofMinutes(1));
+    assertThat(reopened.dueMail()).hasSize(1);
+  }
+
+  @Test
   void aQueuedMailSurvivesARestart() {
     Placed placed = queue(A, "k1", "a.pdf");
 
-    ItemStore reopened = new ItemStore(temp, temp.resolve("records"), List.of(), clock);
+    ItemStore reopened = new ItemStore(temp.resolve("records"), List.of(), clock);
     MailSettings settings = MailerTest.settings(smtp.port(), MailSettings.Tls.NONE, null);
     new Outbox(reopened, new Mailer(settings), settings, ADDRESSES).process();
 
@@ -309,7 +349,7 @@ class OutboxTest {
     } finally {
       outboxFolder.toFile().setWritable(true);
     }
-    Path items = temp.resolve("records/items");
+    Path items = temp.resolve("records/pending");
     items.toFile().setReadable(false);
     try {
       org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.dueMail())

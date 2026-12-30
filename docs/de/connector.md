@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 b232cc1607fa43d2b2a81f715d596b6841767dfe0b1345a499eec9351b7347c8 -->
+<!-- translated from docs/en/connector.md sha256 7d9d6c003f5aaba3dcf048016541d77616a8f348fdc8ed846e9eed1a18189886 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -27,7 +27,7 @@ beliebiges System ──HTTP, Bearer-Token──▶ Connector :8090 (127.0.0.1)
                     Dokumenten-Volume /data/docs
                       belege/<Berater>-<Mandant>/            ◀── ein Ordner je Unternehmen
                       belege/<Berater>-<Mandant>/<Belegart>/ ◀── ein Ordner je Belegart, überwacht
-                      .kanzleibote/                          ◀── Datensätze und Staging des Connectors
+                      .kanzleibote/staging/                  ◀── Staging des Connectors; seine Datensätze liegen in KANZLEIBOTE_RECORDS
                                       ▲
 Desktop-Container: das Upload-Programm unter Wine ──▶ Belegablage des Herstellers
 Status-Volume /data/status (für den Connector nur lesbar): setup.json, session.json, log/
@@ -69,7 +69,7 @@ connector:
   ports: ["127.0.0.1:8090:8090"]
 ```
 
-Das Image baut `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote veröffentlicht noch kein Image. Das Image enthält `/data/records` (Eigentümer 1001:1000, Modus 0700) und `/data/docs` (1001:1000, 2770), damit ein neues benanntes Volume dort diesen Eigentümer und Modus übernimmt und der Connector es beschreiben kann.
+Das Image baut `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote veröffentlicht noch kein Image. In Kubernetes gehört ein neues Volume root, sofern der Pod nicht `securityContext.fsGroup: 1000` (und `runAsUser: 1001`) setzt; der Connector setzt den Modus seines Datensatzordners beim Start auf 0700 und hält mit einer Meldung an, die `KANZLEIBOTE_RECORDS` nennt, wenn er dort nicht schreiben kann. Das Image enthält `/data/records` (Eigentümer 1001:1000, Modus 0700) und `/data/docs` (1001:1000, 2770), damit ein neues benanntes Volume dort diesen Eigentümer und Modus übernimmt und der Connector es beschreiben kann.
 
 ## Konfiguration
 
@@ -296,8 +296,8 @@ Jeder Eintrag nennt seinen `mode`. Ein Eintrag hat den dringendsten Zustand sein
 Was das Programm protokolliert, wie beobachtet:
 
 - **Eine einzelne Datei hochgeladen:** Das Abschlussprotokoll hat genau eine Zeile für sie, `state=FileDeletedOrMoved`, sobald das Programm sie hochgeladen und ins Archiv verschoben hat. Für eine einzelne Datei ist diese Zeile der Erfolg: `uploaded`.
-- **Ein Paket angenommen:** Nach `FileDeletedOrMoved` fügt das Abschlussprotokoll zwei bis drei Sekunden später `state=JobProtocolEntriesSuccess` an. Ein Paket ist nur mit dieser Zeile `uploaded`; dass es den Ordner verlassen hat, lässt es allein `gone`.
-- **Eine Datei abgelehnt:** Das Abschlussprotokoll hat `state=JobCreationFailed` mit Grund und Code des Programms, und die Datei bleibt im überwachten Ordner; das Programm zeigt auf dem Desktop einen Fehlerdialog und würde die Datei erneut versuchen. Der Eintrag ist `failed`, obwohl die Datei noch da ist. Der Connector nimmt die abgelehnte Datei, die er abgelegt hat, dann wieder aus dem Ordner, und die Datei des Eintrags zeigt `removed_from_folder`, damit das Programm sie nicht weiter versucht und ihr Name für einen korrigierten Beleg frei ist. Jeder protokollierte Zustand, der auf `Failed` endet, gilt als Ablehnung.
+- **Ein Paket angenommen:** Das Abschlussprotokoll hat `state=JobDeletedOrMoved` und etwa zwei Sekunden später `state=JobProtocolEntriesSuccess`, beide mit leerem `category=` und `documentName=ohne Belegtyp`. Ein Paket ist nur mit der zweiten Zeile `uploaded`; die erste allein lässt es `gone`.
+- **Eine Datei abgelehnt:** Das Abschlussprotokoll hat `state=JobCreationFailed` mit Grund und Code des Programms, und die Datei bleibt im überwachten Ordner; das Programm zeigt auf dem Desktop einen Fehlerdialog. Der Eintrag ist `failed`, obwohl die Datei noch da ist. Der Connector nimmt die abgelehnte Datei, die er abgelegt hat, dann wieder aus dem Ordner, und die Datei des Eintrags zeigt `removed_from_folder`, damit das Programm sie nicht weiter versucht und ihr Name frei ist; derselbe Dateiname wurde Minuten später für ein anderes Unternehmen angenommen. Nur `JobCreationFailed` ist eine Ablehnung. Jeder andere Zustand, der auf `Failed` endet und von denen keiner beobachtet wurde, steht an der Datei als `last_problem` mit Zeit, Einzelheiten und Code und ändert weder den Zustand noch den Ordner. Eine Ablehnung, die innerhalb von zwei Sekunden nach der Ablage einer Datei gestempelt ist, die einem früheren Eintrag gleichen Namens und Ordners folgt, kann zum früheren gehören; eine solche Datei wird nicht zurückgenommen.
 - **Dauer:** Eine einzelne Datei war fünf bis elf Sekunden nach dem Aufruf im Archiv; ein Paket hatte sein Endergebnis nach etwa zehn Sekunden, einmal nach 33 Sekunden.
 
 Eine abgelehnte Datei sieht so aus:
@@ -306,7 +306,7 @@ Eine abgelehnte Datei sieht so aus:
 
 Der Zustand kommt aus dem Ergebnisprotokoll, je Unternehmen: Eine Zeile zählt für eine Datei, wenn sie das Unternehmen des Eintrags und den Namen der Datei nennt, in `documentName=` den Ordner des Eintrags nennt (oder keinen) und in das Fenster des Eintrags fällt: ab der Sekunde der Ablage, weniger zwei Sekunden, bis zur Ablage des nächsten Eintrags gleichen Namens im selben Ordner desselben Unternehmens. Von den zählenden Zeilen entscheidet die neueste Ablehnung oder der neueste Erfolg; eine Zeile, dass die Datei gelöscht oder verschoben wurde, zählt nur, wenn es keins von beidem gibt, und nie für ein Paket, und macht darum nie aus einer Ablehnung einen Upload. Ein einmal gelesenes Ergebnis bleibt beim Eintrag gespeichert, damit es die Rotation des Protokolls übersteht; nur eine neuere Ablehnung oder ein neuerer Erfolg ersetzt es. Eine Datei gleichen Inhalts im Archiv entscheidet nichts, denn derselbe Beleg kann für ein anderes Unternehmen hochgeladen worden sein. Eine Ablehnung für ein Unternehmen berührt nie die Einträge eines anderen.
 
-`placing` ist der kurze Zustand zwischen dem Schreiben des Datensatzes und dem Verlinken der Dateien: Datensatz und Schlüssel werden geschrieben und synchronisiert, bevor etwas im überwachten Ordner erscheint, sodass ein Anhalten dazwischen einen Eintrag hinterlässt, den der nächste Start regelt, als `waiting`, wenn jede Datei den Ordner erreicht hat, sonst als `not_placed` mit zurückgenommenen Dateien. Ein Schlüssel, der zu einem nicht abgelegten Eintrag führt, oder ein beschädigter Schlüssel ist wieder frei.
+`placing` ist der kurze Zustand zwischen dem Schreiben des Datensatzes und dem Verlinken der Dateien: Datensatz, Schlüssel und das Ende des Fensters des früheren Eintrags werden geschrieben und synchronisiert, bevor etwas im überwachten Ordner erscheint, und jede gestagte Datei wird markiert, sobald sie verlinkt ist. Ein Start nach einem Anhalten regelt einen solchen Eintrag aus dem Gestagten: Eine Datei, die noch im Ordner liegt, ist `waiting`, eine verlinkte, aber verschwundene Datei kann hochgeladen sein und ist `gone`, eine nie verlinkte ist `not_placed`. Eintrag und Schlüssel bleiben, solange eine Datei verlinkt wurde; nur wenn keine verlinkt wurde, ist der Eintrag `not_placed` (`error` `interrupted`) und sein Schlüssel wieder frei, und dabei wird nie etwas aus einem überwachten Ordner entfernt.
 
 ### Das Ergebnisprotokoll
 
@@ -330,7 +330,7 @@ Der Connector liest sie tolerant:
 
 ## Health
 
-`/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen nicht vom Upload-Programm ab. Zur Bereitschaft gehört auch die Komponente `links`: Beim Start und danach höchstens einmal je Minute prüft der Connector, ohne etwas in den überwachten Ordnern anzulegen, dass jeder Ordner jedes erlaubten Unternehmens auf demselben Gerät liegt wie sein Staging-Ordner, sodass eine Datei dorthin fest verlinkt werden kann, und dass er für den Connector beschreibbar ist. Fällt ein Ordner durch, ist die Bereitschaft unten; `/actuator/health` nennt unter `links` jeden Ordner und den Grund, und der Start schreibt sie ins Log.
+`/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen weder vom Upload-Programm noch von einem Unternehmen ab. Die Komponente `links` prüft beim Start und danach höchstens einmal je Minute, ohne etwas in den überwachten Ordnern anzulegen, dass jeder Ordner jedes erlaubten Unternehmens auf demselben Gerät liegt wie der Staging-Ordner und für den Connector beschreibbar ist. Ein Unternehmen mit einem Ordner, der durchfällt, wird mit 503 `folder_not_usable` abgelehnt, zeigt die Ordner und Gründe unter `unusable_folders` in `GET /v1/companies/{company}` und `folders_usable: false` in `GET /v1`; jedes andere Unternehmen arbeitet weiter. Dasselbe Gerät beweist nicht, dass ein Link geht, denn zwei Mounts eines Dateisystems verweigern ihn auch; die Ablage lehnt dann mit demselben Code ab, und der Eintrag ist `not_placed`.
 
 `/actuator/health` braucht das Token. Es hat zwei eigene Komponenten:
 
@@ -341,7 +341,7 @@ Der Connector liest sie tolerant:
 
 ## Neustart und Aktualisierung
 
-- **Neustart.** Der Connector hält keinen Zustand im Speicher, auf den es ankommt: Seine Datensätze sind Dateien in `.kanzleibote/` des Dokumenten-Volumes, atomar geschrieben. Nach einem Neustart ist jeder Eintrag da, ein wiederholter Aufruf mit demselben Schlüssel antwortet weiter 200 ohne zweite Kopie, und die Zustände werden neu aus dem Ordner und dem Ergebnisprotokoll abgeleitet. Ein vor dem Neustart gelesenes Ergebnis bleibt, auch wenn sein Protokoll inzwischen rotiert ist.
+- **Neustart.** Der Connector hält keinen Zustand im Speicher, auf den es ankommt: Seine Datensätze sind Dateien in `KANZLEIBOTE_RECORDS`, atomar geschrieben. Nach einem Neustart ist jeder Eintrag da, ein wiederholter Aufruf mit demselben Schlüssel antwortet weiter 200 ohne zweite Kopie, und die Zustände werden neu aus dem Ordner und dem Ergebnisprotokoll abgeleitet. Ein vor dem Neustart gelesenes Ergebnis bleibt, auch wenn sein Protokoll inzwischen rotiert ist.
 - **Änderungen der Konfiguration** wirken beim nächsten Start. Änderungen im Ordnerbaum, etwa ein neues Unternehmen oder ein neuer Belegart-Ordner, wirken beim nächsten Aufruf.
 - **Aktualisierung.** Image oder Programm ersetzen und neu starten; die Datensätze bleiben. Vorher den Eintrag der Version im [Änderungsprotokoll](../../CHANGELOG.de.md) lesen. Die Schnittstelle behält ihre Nummer `1`, solange sie sich nur kompatibel ändert.
 
@@ -351,7 +351,7 @@ Der Connector liest sie tolerant:
 - **Nichts wird ohne Erlaubnis genutzt.** Ein im Baum gefundenes Unternehmen wird nur genutzt, wenn es in `KANZLEIBOTE_COMPANIES_ALLOWED` steht.
 - **Der Connector bindet das Wine-Präfix nie ein**, in dem das Upload-Programm die Anmeldung aufbewahrt. Er liest nur das Status-Volume, das der Desktop schreibt: den Einrichtungszustand, Anzahl und Schreibzeit der Zugangseinträge (nie ihre Werte) und die Kopien des Ergebnisprotokolls.
 - **Seine Datensätze gehören ihm.** Datensätze, Schlüssel und Verzeichnisse liegen in `KANZLEIBOTE_RECORDS`, auf einem eigenen Volume, nur für den Benutzer des Connectors lesbar; nur die abgelegten Dateien und ihr Staging-Ordner werden mit dem Desktop geteilt.
-- **Ein Aufruf ohne gültiges Token wird protokolliert**, mit der Adresse des Aufrufers und dem Pfad, nie mit dem gesendeten Header. `Bearer` wird ohne Groß- und Kleinschreibung erkannt.
+- **Aufrufe ohne gültiges Token werden protokolliert**, höchstens eine Zeile je Minute mit ihrer Zahl, Adresse und Pfad des letzten Aufrufers, nie mit dem gesendeten Header. `Bearer` wird ohne Groß- und Kleinschreibung erkannt.
 - **Jeder Fehler antwortet in einer Form**, `{"error": code, "message": text}`: die eigenen Codes des Connectors, die `openapi.yaml` auflistet, und für Fehler der HTTP-Schicht der Name des Status, etwa `not_found` oder `method_not_allowed`; ein unerwarteter Fehler ist `internal_error` ohne Einzelheiten.
 - **Er läuft als eigener Benutzer** (uid 1001) in der Gruppe des Desktop-Benutzers (gid 1000). Als anderer Benutzer kann er die Dateien der Desktop-Prozesse über den geteilten PID-Namensraum nicht lesen. Jede Datei, die er im Dokumenten-Volume anlegt, bekommt 0660 und jeder Ordner 2770, unabhängig von der umask, damit das Upload-Programm sie lesen, verschieben und löschen kann; er erwartet, dass Statusdateien und Protokolle für die Gruppe lesbar sind (0640).
 - **Das Image** läuft auf einer Distroless-Basis mit schreibgeschütztem Wurzeldateisystem, einem tmpfs auf `/tmp`, ohne Capabilities und ohne neue Privilegien, was der Smoke-Test prüft.
@@ -401,4 +401,4 @@ Der Native-Image-Builder ist auf 6 GB Heap begrenzt. Der CI-Workflow `connector.
 - **Die Ordnernamen aller Belegarten.** Gesehen sind bisher die sieben in der Tabelle; andere stehen unter `unknownFolders`.
 - **Der Mail-Modus gegen die echte Belegablage.** Der Connector wurde nur mit einem nachgebildeten Mailserver geprüft: TLS, Anmeldung, die Grenzen von etwa 20 MB und zehn Anhängen je Mail und wie die Belegablage die Anhänge liest, wurden nicht gegen den Dienst des Herstellers geprüft.
 - **Mehrere Ordner-Standorte von Ende zu Ende.** Nur ein Standort lief mit einem Desktop.
-- **Protokollzeilen anderer Ergebnisse.** Das beobachtete Abschlussprotokoll zeigt die drei Ergebnisse oben; andere Zustände werden übersprungen.
+- **Andere Endzustände.** Das Abschlussprotokoll eines echten Tages enthielt nur `FileDeletedOrMoved`, `JobDeletedOrMoved`, `JobCreationFailed` und `JobProtocolEntriesSuccess`; das Zustandsprotokoll, das der Connector nicht liest, zeigte `Undefined`, `WaitForUpload`, `Uploading`, `UploadSucceeded`, `FileDeletedOrMoved`, `JobCreating`, `JobCreated`, `JobFinalizing`, `JobFinalized` und `JobGetStatusSucceeded`. Kein anderer Fehler als `JobCreationFailed` wurde gesehen.

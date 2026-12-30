@@ -76,6 +76,15 @@ public class KanzleiboteConfiguration {
       KanzleiboteProperties properties,
       List<Site> sites,
       @Value("${kanzleibote.records:/data/records}") java.nio.file.Path records) {
-    return new ItemStore(properties.root(), records, sites, Clock.systemUTC());
+    try {
+      return new ItemStore(records, sites, Clock.systemUTC());
+    } catch (java.io.UncheckedIOException e) {
+      throw new InvalidConfigurationException(
+          "kanzleibote.records "
+              + records
+              + " must be a folder the connector's user may write ("
+              + e.getCause().getClass().getSimpleName()
+              + "); a records folder must belong to that user");
+    }
   }
 }

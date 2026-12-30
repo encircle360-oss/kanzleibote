@@ -50,6 +50,7 @@ public final class Results {
                       || entry.folder().equalsIgnoreCase(folder))
                   && !entry.time().isBefore(since)
                   && (until == null || entry.time().isBefore(until))
+                  && entry.outcome() != Outcome.PROBLEM
                   && (movedCounts || entry.outcome().decisive());
             })
             .boxed()
@@ -60,5 +61,22 @@ public final class Results {
     Optional<Integer> decisive =
         matching.stream().filter(i -> entries.get(i).outcome().decisive()).max(newest);
     return decisive.or(() -> matching.stream().max(newest)).map(entries::get);
+  }
+
+  /** The newest other failure the log names for the file in the window, shown as information. */
+  public Optional<ResultEntry> latestProblem(
+      String client, String file, String folder, Instant since, Instant until) {
+    String name = file.toLowerCase(Locale.ROOT);
+    return entries.stream()
+        .filter(entry ->
+            entry.outcome() == Outcome.PROBLEM
+                && entry.client().equals(client)
+                && entry.file().toLowerCase(Locale.ROOT).equals(name)
+                && (folder == null
+                    || entry.folder() == null
+                    || entry.folder().equalsIgnoreCase(folder))
+                && !entry.time().isBefore(since)
+                && (until == null || entry.time().isBefore(until)))
+        .reduce((first, second) -> second.time().isBefore(first.time()) ? first : second);
   }
 }

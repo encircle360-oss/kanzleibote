@@ -195,6 +195,66 @@ class ZipCheckTest {
         .hasMessage("ZIP directory points at no entry");
   }
 
+  @Test
+  void refusesEntriesThatDoNotFollowEachOtherAndReadsStoredEntriesAndPlainDescriptors()
+      throws IOException {
+    byte[] data = Samples.zip(ordered("a.pdf", Samples.PDF, "b.pdf", Samples.PDF));
+    int central = lastIndexOf(data, new byte[] {'P', 'K', 1, 2});
+    byte[] pointsBack = data.clone();
+    pointsBack[central + 42] = 0;
+    pointsBack[central + 43] = 0;
+    assertThatThrownBy(() -> ZipCheck.centralDirectory(pointsBack))
+        .hasMessage("ZIP entries do not follow each other");
+    byte[] single = Samples.zip(Map.of("a.pdf", Samples.PDF));
+    int only = lastIndexOf(single, new byte[] {'P', 'K', 1, 2});
+    single[only + 21] = 0x10;
+    assertThatThrownBy(() -> ZipCheck.centralDirectory(single))
+        .hasMessage("ZIP entries do not follow each other");
+
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(out)) {
+      ZipEntry stored = new ZipEntry("a.pdf");
+      stored.setMethod(ZipEntry.STORED);
+      stored.setSize(Samples.PDF.length);
+      java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+      crc.update(Samples.PDF);
+      stored.setCrc(crc.getValue());
+      zip.putNextEntry(stored);
+      zip.write(Samples.PDF);
+      zip.closeEntry();
+    }
+    assertThat(ZipCheck.centralDirectory(out.toByteArray())).containsExactly("a.pdf");
+    assertThat(ZipCheck.centralDirectory(plainDescriptor())).containsExactly("a.pdf");
+  }
+
+  /** One stored entry with a data descriptor without its signature, as some writers make it. */
+  private static byte[] plainDescriptor() {
+    byte[] name = "a.pdf".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+    crc.update(Samples.PDF);
+    java.nio.ByteBuffer buffer =
+        java.nio.ByteBuffer.allocate(512).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+    buffer.putInt(0x04034b50).putShort((short) 20).putShort((short) 8).putShort((short) 0);
+    buffer.putShort((short) 0).putShort((short) 0).putInt(0).putInt(0).putInt(0);
+    buffer.putShort((short) name.length).putShort((short) 0).put(name).put(Samples.PDF);
+    buffer.putInt((int) crc.getValue()).putInt(Samples.PDF.length).putInt(Samples.PDF.length);
+    int directory = buffer.position();
+    buffer.putInt(0x02014b50).putShort((short) 20).putShort((short) 20).putShort((short) 8);
+    buffer.putShort((short) 0).putShort((short) 0).putShort((short) 0);
+    buffer.putInt((int) crc.getValue()).putInt(Samples.PDF.length).putInt(Samples.PDF.length);
+    buffer.putShort((short) name.length).putShort((short) 0).putShort((short) 0);
+    buffer.putShort((short) 0).putShort((short) 0).putInt(0).putInt(0).put(name);
+    int size = buffer.position() - directory;
+    buffer.putInt(0x06054b50).putShort((short) 0).putShort((short) 0);
+    buffer
+        .putShort((short) 1)
+        .putShort((short) 1)
+        .putInt(size)
+        .putInt(directory)
+        .putShort((short) 0);
+    return java.util.Arrays.copyOf(buffer.array(), buffer.position());
+  }
+
   private static byte[] patchedEnd(int offset, int... bytes) {
     byte[] data = Samples.zip(Map.of("a.pdf", Samples.PDF));
     int end = lastIndexOf(data, new byte[] {'P', 'K', 5, 6});

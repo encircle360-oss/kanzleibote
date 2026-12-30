@@ -134,7 +134,7 @@ sudo install -m 0755 kanzleibote-connector-X.Y.Z-linux-amd64 /opt/kanzleibote-co
 sudo systemctl restart kanzleibote-connector
 ```
 
-The connector's records under `.kanzleibote/` stay; see [Restart and upgrades](connector.md#restart-and-upgrades).
+The connector's records in `KANZLEIBOTE_RECORDS` stay; see [Restart and upgrades](connector.md#restart-and-upgrades).
 
 ## What is tested and what is not
 

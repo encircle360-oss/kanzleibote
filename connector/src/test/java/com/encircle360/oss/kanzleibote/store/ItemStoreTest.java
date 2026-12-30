@@ -61,7 +61,7 @@ class ItemStoreTest {
     clock = new MovableClock(PLACED);
     records = temp.resolve("records");
     Site site = Sites.site("default", root, log, BERLIN);
-    store = new ItemStore(root, records, List.of(site), clock);
+    store = new ItemStore(records, List.of(site), clock);
     var found = new Companies(List.of(site)).discover().companies();
     a = found.get(CLIENT_A);
     b = found.get(CLIENT_B);
@@ -145,7 +145,7 @@ class ItemStoreTest {
     Files.setPosixFilePermissions(
         other.resolve(".kanzleibote"), PosixFilePermissions.fromString("rwxr-x---"));
 
-    new ItemStore(other, other.resolve("records"), List.of(), Clock.systemUTC());
+    new ItemStore(other.resolve("records"), List.of(), Clock.systemUTC());
 
     assertThat(mode(other.resolve(".kanzleibote"))).isEqualTo(0750);
     assertThat(mode(other.resolve("records/items"))).isEqualTo(0700);
@@ -482,7 +482,7 @@ class ItemStoreTest {
     Files.writeString(root.resolve(".kanzleibote/staging/leftover/c.pdf"), "x");
 
     ItemStore reopened =
-        new ItemStore(root, records, List.of(Sites.site("default", root, log, BERLIN)), clock);
+        new ItemStore(records, List.of(Sites.site("default", root, log, BERLIN)), clock);
 
     assertThat(
             reopened
@@ -492,18 +492,69 @@ class ItemStoreTest {
                 .asString())
         .isEqualTo("waiting");
     ObjectNode settled = reopened.get(CLIENT_A, partial.item().path("id").asString()).orElseThrow();
-    assertThat(settled.path("state").asString()).isEqualTo("not_placed");
-    assertThat(settled.path("error").asString()).isEqualTo("interrupted");
+    assertThat(settled.path("state").asString()).isEqualTo("gone");
     assertThat(root.resolve(".kanzleibote/staging/leftover")).doesNotExist();
+    assertThat(place("k2", "b.pdf", Samples.PDF).created()).isFalse();
+  }
+
+  @Test
+  void aStartUsesTheLinkCountsOfStagedFilesAndFreesTheKeyOnlyWhenNothingWasLinked()
+      throws IOException {
+    Placed none = place("k1", "a.pdf", Samples.PDF);
+    Placed some =
+        store.place(
+            "k2",
+            route(a),
+            List.of(new Document("b.pdf", Samples.PDF), new Document("c.pdf", Samples.PDF)),
+            "k2");
+    for (Placed placed : List.of(none, some)) {
+      String id = placed.item().path("id").asString();
+      Path record = records.resolve("items").resolve(id + ".json");
+      Files.writeString(record, Files.readString(record).replace("\"waiting\"", "\"placing\""));
+      Files.createDirectories(root.resolve(".kanzleibote/staging").resolve(id));
+    }
+    String noneId = none.item().path("id").asString();
+    String someId = some.item().path("id").asString();
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    Files.write(root.resolve(".kanzleibote/staging").resolve(noneId).resolve("a.pdf"), Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("c.pdf"));
+    Files.write(root.resolve(".kanzleibote/staging").resolve(someId).resolve("c.pdf"), Samples.PDF);
+    Path staged = root.resolve(".kanzleibote/staging").resolve(someId).resolve("b.pdf");
+    Files.createLink(staged, root.resolve(FOLDER_A).resolve("b.pdf"));
+    Placed uploaded = place("k3", "d.pdf", Samples.PDF);
+    String uploadedId = uploaded.item().path("id").asString();
+    Path uploadedRecord = records.resolve("items").resolve(uploadedId + ".json");
+    Files.writeString(
+        uploadedRecord, Files.readString(uploadedRecord).replace("\"waiting\"", "\"placing\""));
+    Files.createDirectories(root.resolve(".kanzleibote/staging").resolve(uploadedId));
+    Files.write(
+        root.resolve(".kanzleibote/staging")
+            .resolve(uploadedId)
+            .resolve("d.pdf" + ItemStore.LINKED),
+        Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("d.pdf"));
+
+    ItemStore reopened =
+        new ItemStore(records, List.of(Sites.site("default", root, log, BERLIN)), clock);
+
+    assertThat(reopened.get(CLIENT_A, uploadedId).orElseThrow().path("state").asString())
+        .isEqualTo("gone");
+    ObjectNode freed = reopened.get(CLIENT_A, noneId).orElseThrow();
+    assertThat(freed.path("state").asString()).isEqualTo("not_placed");
+    assertThat(freed.path("error").asString()).isEqualTo("interrupted");
+    ObjectNode kept = reopened.get(CLIENT_A, someId).orElseThrow();
+    assertThat(kept.path("state").asString()).isEqualTo("waiting");
+    assertThat(kept.path("files").get(1).path("state").asString()).isEqualTo("not_placed");
+    assertThat(root.resolve(FOLDER_A).resolve("b.pdf")).exists();
     assertThat(
             reopened
-                .place("k2", route(a), List.of(new Document("b.pdf", Samples.PDF)), "k2b.pdf")
+                .place("k1", route(a), List.of(new Document("a.pdf", Samples.PDF)), "k1a.pdf")
                 .created())
         .isTrue();
   }
 
   @Test
-  void aStartSettlesAnItemOfASiteNoLongerConfiguredAsNotPlaced() throws IOException {
+  void aStartKeepsAnItemOfASiteNoLongerConfiguredAsGone() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
     Path record = records.resolve("items").resolve(placed.item().path("id").asString() + ".json");
     Files.writeString(
@@ -512,7 +563,7 @@ class ItemStoreTest {
             .replace("\"waiting\"", "\"placing\"")
             .replace("\"site\" : \"default\"", "\"site\" : \"removed\""));
 
-    ItemStore reopened = new ItemStore(root, records, List.of(), clock);
+    ItemStore reopened = new ItemStore(records, List.of(), clock);
 
     assertThat(
             reopened
@@ -520,7 +571,87 @@ class ItemStoreTest {
                 .orElseThrow()
                 .path("state")
                 .asString())
-        .isEqualTo("not_placed");
+        .isEqualTo("gone");
+  }
+
+  @Test
+  void aRefusalOfAnEarlierItemOfTheSameNameNeverTakesBackTheNewFile() throws IOException {
+    Placed first = place("k1", "a.pdf", Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    Placed second = place("k2", "a.pdf", Samples.PDF);
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:01.000",
+            CLIENT_A,
+            "invoices_received",
+            "Rechnungseingang",
+            "a.pdf",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
+
+    ObjectNode item = read(second);
+    assertThat(item.path("state").asString()).isEqualTo("failed");
+    assertThat(item.path("files").get(0).has("removed_from_folder")).isFalse();
+    assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).exists();
+    assertThat(read(first).path("state").asString()).isNotEqualTo("failed");
+  }
+
+  @Test
+  void anotherFailureIsShownAndTakesNothingBack() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    logLines(
+        "final20261230.log",
+        "30.12.26 14:00:05.000 ERR mandant=1001-1 documentName=Rechnungseingang file=a.pdf"
+            + " state=UploadFailed details=Zeitüberschreitung @@#DCO09999");
+
+    ObjectNode item = read(placed);
+    assertThat(item.path("state").asString()).isEqualTo("waiting");
+    assertThat(item.path("files").get(0).path("last_problem").path("code").asString())
+        .isEqualTo("DCO09999");
+    assertThat(item.path("files").get(0).path("last_problem").path("details").asString())
+        .isEqualTo("Zeitüberschreitung");
+    assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).exists();
+    assertThat(read(placed).path("files").get(0).path("last_problem").path("at").asString())
+        .isEqualTo("2026-12-30T13:00:05Z");
+    logLines(
+        "final20261230.log",
+        "30.12.26 14:00:06.000 ERR mandant=1001-1 documentName=Rechnungseingang file=a.pdf"
+            + " state=UploadFailed");
+    assertThat(read(placed).path("files").get(0).path("last_problem").has("code")).isFalse();
+  }
+
+  @Test
+  void aLinkAcrossTwoMountsLeavesTheItemNotPlacedAndTheFolderUnusable() {
+    store.linker =
+        (target, source) -> {
+          throw new java.nio.file.FileSystemException(
+              target.toString(), source.toString(), "Invalid cross-device link");
+        };
+
+    assertThatThrownBy(() -> place("k1", "a.pdf", Samples.PDF))
+        .isInstanceOfSatisfying(
+            Refusal.class,
+            r -> {
+              assertThat(r.status()).isEqualTo(503);
+              assertThat(r.code()).isEqualTo("folder_not_usable");
+            });
+    assertThat(ItemStore.crossDevice(new IOException("x"))).isFalse();
+    assertThat(ItemStore.crossDevice(new java.nio.file.FileSystemException("a"))).isFalse();
+    assertThat(ItemStore.crossDevice(new java.nio.file.FileSystemException("a", null, "other")))
+        .isFalse();
+  }
+
+  @Test
+  void aRecordsFolderWithAnotherModeIsSetToTheConnectorsUserOnly() throws IOException {
+    Path other = temp.resolve("loose");
+    Files.createDirectories(other);
+    Files.setPosixFilePermissions(
+        other, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+
+    new ItemStore(other, List.of(), clock);
+
+    assertThat(mode(other)).isEqualTo(0700);
   }
 
   @Test
@@ -683,7 +814,7 @@ class ItemStoreTest {
   void aRootThatIsNoFolderStopsTheStart() throws IOException {
     Path file = Files.writeString(temp.resolve("file"), "x");
 
-    assertThatThrownBy(() -> new ItemStore(file, file, List.of(), Clock.systemUTC()))
+    assertThatThrownBy(() -> new ItemStore(file, List.of(), Clock.systemUTC()))
         .isInstanceOf(UncheckedIOException.class);
   }
 
@@ -792,7 +923,7 @@ class ItemStoreTest {
   @Test
   void anItemOfASiteNoLongerConfiguredIsGone() {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    ItemStore withoutSites = new ItemStore(root, records, List.of(), clock);
+    ItemStore withoutSites = new ItemStore(records, List.of(), clock);
 
     ObjectNode item = withoutSites.get(CLIENT_A, placed.item().path("id").asString()).orElseThrow();
 
