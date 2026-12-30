@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 6317a3b57f8d8c1fce8a25d764d571a9e95b77a3b9b187168cc22840eb234287 -->
+<!-- translated from docs/en/connector.md sha256 9f143ad2e63e5f44a3b65d799e9b2b7162a25c4d3d1519fc77f385772d6d31c8 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)

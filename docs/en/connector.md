@@ -68,7 +68,7 @@ connector:
   ports: ["127.0.0.1:8090:8090"]
 ```
 
-Build the image with `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote publishes no image yet. In Kubernetes a new volume belongs to root unless the pod sets `securityContext.fsGroup: 1000` (and `runAsUser: 1001`); the connector sets the mode of its records folder to 0700 at start, and stops with a message naming `KANZLEIBOTE_RECORDS` when it cannot write there. The image contains `/data/records` (owner 1001:1000, mode 0700) and `/data/docs` (1001:1000, 2770), so that a fresh named volume mounted there takes this owner and mode and the connector can write it.
+Build the image with `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote publishes no image yet. In Kubernetes a new volume belongs to root unless the pod sets `securityContext.fsGroup: 1000` (and `runAsUser: 1001`); the connector sets the mode of its records folder to 0700 at start, and stops with a message naming `KANZLEIBOTE_RECORDS` when it cannot write there. The image contains `/data/records` (user and group 1001:1000, mode 0700) and `/data/docs` (1001:1000, 2770), so that a fresh named volume mounted there takes these and the mode and the connector can write it.
 
 ## Configuration
 

@@ -21,7 +21,7 @@ port=18090
 token="smoke-$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 work=$(mktemp -d)
 container=kanzleibote-connector-smoke-$$
-# A fresh named volume for the records, as compose creates one: it takes owner and mode from the
+# A fresh named volume for the records, as compose creates one: it takes user, group and mode from the
 # image, so the connector's user can write it.
 records_volume=kanzleibote-connector-smoke-records-$$
 pid=""
