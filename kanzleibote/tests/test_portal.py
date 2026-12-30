@@ -142,8 +142,10 @@ class PortalTest(HandoverTestCase):
 			filters={"user": OFFICE_A, "method": portal.REFUSED_METHOD},
 			fields=["reference_document", "page"],
 		)
-		self.assertIn({"reference_document": "KBM-1999-01", "page": self.own.files[0].name}, refused)
-		self.assertIn({"reference_document": self.own.name, "page": "no-such-row"}, refused)
+		self.assertIn(
+			{"reference_document": f"KBM-1999-01 / {self.own.files[0].name}", "page": None}, refused
+		)
+		self.assertIn({"reference_document": f"{self.own.name} / {portal.NOT_A_NAME}", "page": None}, refused)
 
 	def test_direct_calls_of_the_api_are_refused(self):
 		file = frappe.get_doc("File", self.own.files[0].file)
@@ -245,6 +247,66 @@ class PortalTest(HandoverTestCase):
 		self.row.enabled = 1
 		self.row.save(ignore_permissions=True)
 		self.assertIn(portal.ROLE, frappe.get_roles(OFFICE_A))
+
+	def test_a_kanzleibote_manager_keeps_the_rows_and_the_role_follows(self):
+		manager = site_data.make_user("kanzlei-manager@example.com", ["Kanzleibote Manager"])
+		self.assertNotIn("System Manager", frappe.get_roles(manager))
+		person = website_user("kanzlei-c@example.com")
+		with site_data.as_user(manager):
+			row = frappe.get_doc(
+				{"doctype": "Tax Adviser Access", "user": person, "company": site_data.COMPANY}
+			).insert()
+			self.assertIn(portal.ROLE, frappe.get_roles(person))
+			row.enabled = 0
+			row.save()
+			self.assertNotIn(portal.ROLE, frappe.get_roles(person))
+			row.enabled = 1
+			row.save()
+			self.assertIn(portal.ROLE, frappe.get_roles(person))
+			frappe.delete_doc("Tax Adviser Access", row.name)
+			self.assertNotIn(portal.ROLE, frappe.get_roles(person))
+			with self.assertRaises(frappe.PermissionError):
+				frappe.get_doc("User", person).save()
+
+	def test_a_crafted_name_is_logged_as_a_placeholder_in_a_plain_field(self):
+		crafted = '<img src=x onerror="alert(1)">'
+		with site_data.as_user(OFFICE_A):
+			for handover, row in ((self.own.name, crafted), (crafted, self.own.files[0].name)):
+				with self.assertRaises(frappe.PermissionError):
+					portal.download(handover, row)
+		logged = frappe.get_all(
+			"Access Log",
+			filters={"user": OFFICE_A, "method": portal.REFUSED_METHOD},
+			fields=["reference_document", "page", "file_type", "report_name"],
+		)
+		self.assertTrue(logged)
+		self.assertFalse(
+			[entry for entry in logged if any(crafted in str(value) for value in entry.values())]
+		)
+		self.assertFalse([entry for entry in logged if entry.page])
+		self.assertIn(
+			f"{self.own.name} / {portal.NOT_A_NAME}", [entry.reference_document for entry in logged]
+		)
+		self.assertIn(
+			f"{portal.NOT_A_NAME} / {self.own.files[0].name}", [entry.reference_document for entry in logged]
+		)
+
+	def test_a_replaced_copy_is_logged_as_refused(self):
+		row = self.own.files[0]
+		with open(frappe.get_doc("File", row.file).get_full_path(), "wb") as file:
+			file.write(b"another content")
+		with site_data.as_user(OFFICE_A), self.assertRaises(frappe.ValidationError):
+			portal.download(self.own.name, row.name)
+		self.assertTrue(
+			frappe.db.exists(
+				"Access Log",
+				{
+					"user": OFFICE_A,
+					"method": portal.REFUSED_METHOD,
+					"reference_document": f"{self.own.name} / {row.name}",
+				},
+			)
+		)
 
 	def test_a_website_user_without_the_role_sees_nothing(self):
 		frappe.get_doc("User", OFFICE_A).remove_roles(portal.ROLE)

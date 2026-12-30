@@ -65,6 +65,7 @@ PORTAL_MAIL_TEXT = (
 	'<p>{0} has submitted its hand-over for {1}.</p><p><a href="{2}">Open the hand-overs</a></p>'
 )
 PORTAL_SET_BY = "Lock on import set by {0} through the tax office page."
+PORTAL_TOO_MANY = "Too many downloads in a short time; try again in a minute."
 PORTAL_MAIL_FAILED = "Kanzleibote: the mail about hand-over {0} could not be sent"
 PORTAL_TEXTS = {
 	"nothing": "No company has given you access to its hand-overs yet.",
@@ -163,6 +164,7 @@ TEXTS = (
 	PORTAL_MAIL_SUBJECT,
 	PORTAL_MAIL_TEXT,
 	PORTAL_MAIL_FAILED,
+	PORTAL_TOO_MANY,
 	PORTAL_SET_BY,
 	*PORTAL_TEXTS.values(),
 	DELIVERY_FAILED,
