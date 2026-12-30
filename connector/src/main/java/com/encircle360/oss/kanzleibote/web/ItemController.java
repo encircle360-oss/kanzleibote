@@ -22,8 +22,10 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -56,11 +58,17 @@ public class ItemController {
   private final ItemStore store;
   private final Companies companies;
   private final BuildProperties build;
+  private final long maxExpanded;
 
-  public ItemController(ItemStore store, Companies companies, BuildProperties build) {
+  public ItemController(
+      ItemStore store,
+      Companies companies,
+      BuildProperties build,
+      @Value("${kanzleibote.limits.max-expanded-bytes:200MB}") DataSize maxExpanded) {
     this.store = store;
     this.companies = companies;
     this.build = build;
+    this.maxExpanded = maxExpanded.toBytes();
   }
 
   /**
@@ -156,7 +164,7 @@ public class ItemController {
     }
     String filename = filename(request.getQueryString());
     byte[] body = body(request);
-    List<Document> documents = DocumentCheck.documents(resolved, filename, body);
+    List<Document> documents = DocumentCheck.documents(resolved, filename, body, maxExpanded);
     Placed placed =
         store.place(key, allowed, resolved, documents, digest(allowed.key(), kind, filename, body));
     return ResponseEntity.status(placed.created() ? 201 : 200).body(visible(placed.item()));

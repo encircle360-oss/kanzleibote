@@ -69,6 +69,7 @@ class ItemApiTest {
   static void properties(DynamicPropertyRegistry registry) {
     registry.add("kanzleibote.api-token", () -> TOKEN);
     registry.add("kanzleibote.root", ROOT::toString);
+    registry.add("kanzleibote.limits.max-expanded-bytes", () -> "1MB");
     registry.add("kanzleibote.records", () -> ROOT.getParent().resolve("records").toString());
     registry.add("kanzleibote.companies.allowed", () -> A + "," + B + ",7777-7");
     registry.add("kanzleibote.watcher.proc", PROC::toString);
@@ -321,6 +322,17 @@ class ItemApiTest {
         .isEqualTo("[\"invoice-in\",\"bank-statement\",\"no-type\",\"package\"]");
     assertThat(response.body())
         .doesNotContain("belege", "Rechnungseingang", CompanyFolders.NOT_ALLOWED, ROOT.toString());
+  }
+
+  @Test
+  void aZipThatExpandsBeyondTheConfiguredLimitIsRefused() throws Exception {
+    byte[] large = java.util.Arrays.copyOf(Samples.PDF, 700 * 1024);
+    byte[] zip = Samples.zip(Map.of("a.pdf", large, "b.pdf", large));
+
+    HttpResponse<String> answer = post(A, "invoice-in", "big.zip", zip, "bomb-1", TOKEN);
+
+    assertThat(answer.statusCode()).isEqualTo(413);
+    assertThat(answer.body()).contains("expands beyond");
   }
 
   @Test
