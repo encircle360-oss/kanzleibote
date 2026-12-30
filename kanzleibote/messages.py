@@ -41,6 +41,14 @@ CONNECTOR_NOT_SET = "the address or the token of the connector is not set in Kan
 CONNECTOR_REFUSES = "connector: {0}"
 DELIVERY_FAILED = "Kanzleibote: the delivery of hand-over {0} stopped"
 DELIVERY_QUEUED = "The files of hand-over {0} go to the connector in the background."
+ID_CHANGE_REFUSED = (
+	"Document id {0} keeps what it was issued for; only its state moves from Issued to Handed Over."
+)
+FILE_CHANGED = (
+	"File {0} of hand-over {1} is missing or no longer the file that went out, so it is not downloaded. Ask the "
+	"site's administrator to restore it from a backup."
+)
+VOUCHER_IN_HANDOVER = "{0} {1} is in the submitted hand-over {2}, which keeps it as part of what went out."
 ID_DELETE_REFUSED = "A document id is never deleted: the document store keeps it for good."
 ID_RENAME_REFUSED = "A document id is never renamed: the document store knows it by its name."
 
@@ -123,6 +131,9 @@ TEXTS = (
 	UNINSTALL_REFUSED,
 	DELIVERY_FAILED,
 	DELIVERY_QUEUED,
+	ID_CHANGE_REFUSED,
+	FILE_CHANGED,
+	VOUCHER_IN_HANDOVER,
 	ID_DELETE_REFUSED,
 	ID_RENAME_REFUSED,
 	BUILD_TITLE,

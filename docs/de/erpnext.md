@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 0ed4dca781b7e84fcee8c322d97fca8170d0165505519186dc4c1f7bd0d4cf5f -->
+<!-- translated from docs/en/erpnext.md sha256 12e252e3d5773d8036856b7506e032c3464afdd08f4094ecae0fd1eb218fa43c -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -129,6 +129,8 @@ Mit dem unveränderlichen Hauptbuch lässt eine Stornierung die Einträge des Be
 - **abgewiesen, für diesen Beleg allein,** wenn er übergeben wurde und seine Umkehrung in diesen Zeitraum fällt, oder wenn nur sein Original oder nur seine Umkehrung in den Zeitraum fällt. Der Ausweg, bis es Korrekturübergaben gibt: die Umkehrung in der Kanzlei von Hand buchen (oder den Beleg anders ausgleichen) und den Beleg in der Übergabe mit einem Grund freigeben (die Zeile, die die abgewiesene Erstellung unter Belege anlegt; das Argument `settled_cancellations` der Leseseite); seine Einträge werden dann in dieser Übergabe mit Hinweis weggelassen, und die Freigabe wird mit Person und Zeit aufbewahrt.
 
 Andere Belege und spätere Zeiträume werden nicht blockiert: Die Prüfung sieht nur die stornierten Belege, deren Einträge im zu bauenden Zeitraum liegen.
+
+**Geplant, nicht gebaut.** Eine Stornierung nach einer Übergabe soll in der regulären Übergabe des Zeitraums hinausgehen, in den ihre Umkehrung fällt, als die Umkehrzeilen, die das Hauptbuch hält, verknüpft mit der Belegkennung des Belegs; heute weist diese Übergabe den Beleg stattdessen ab, mit dem Ausweg oben. Eine eigentliche Korrektur-Übergabe ist nur für Belege gedacht, die sich an Ort und Stelle geändert haben (ihre Bilder, die Einstellungen oder die Version der Buchungsregel): Sie vergleicht die aufbewahrte Eingabe jedes Belegs mit einem frischen Lesen, kehrt die Zeilen, die die Kanzlei hat, mit Datum im eigenen Zeitraum der Korrektur um, fügt die neuen Zeilen an, vergibt eine neue Kennung nur für ein geändertes Bild über den geschützten Weg, der die alte ersetzt, und bittet die Kanzlei, den alten Beleg zu löschen; ein Beleg steht in höchstens einer offenen Korrektur.
 
 Um einen übergebenen Monat in ERPNext zu schützen, hält ein Accounting Period (Accounting > Accounting Period) für das Unternehmen und den Monat, mit geschlossenen Belegtypen, neue oder geänderte Einträge darin auf. Eine gebuchte reguläre Übergabe bietet die Schaltfläche Buchungszeitraum anlegen an, die erst fragt und ihn dann für Unternehmen und Zeitraum der Übergabe anlegt; von selbst legt die App keinen an ([Anleitung](anleitung.md#den-zeitraum-schließen)).
 

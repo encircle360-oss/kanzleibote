@@ -357,3 +357,11 @@ Idempotency Key,Idempotenzschlüssel,Handover File
 Item at the Connector,Vorgang beim Connector,Handover File
 Mode,Modus,Handover File
 Reason,Grund,Handover File
+Document id {0} keeps what it was issued for; only its state moves from Issued to Handed Over.,"Belegkennung {0} behält, wofür sie vergeben wurde; nur ihr Status geht von Vergeben zu Übergeben."
+"File {0} of hand-over {1} is missing or no longer the file that went out, so it is not downloaded. Ask the site's administrator to restore it from a backup.","Datei {0} der Übergabe {1} fehlt oder ist nicht mehr die Datei, die hinausging, darum wird sie nicht heruntergeladen. Bitten Sie den Administrator der Site, sie aus einer Sicherung wiederherzustellen."
+"{0} {1} is in the submitted hand-over {2}, which keeps it as part of what went out.","{0} {1} ist in der gebuchten Übergabe {2}, die ihn als Teil dessen aufbewahrt, was hinausging."
+File of the Voucher,Datei des Belegs
+Files Created At,Dateien erstellt am
+"The creation time written into the batch and the document.xml, so that the same files can be built again from the input.","Die Erstellungszeit, die in den Stapel und die document.xml geschrieben wurde, damit sich dieselben Dateien aus der Eingabe wieder bauen lassen."
+File of the Voucher,Datei des Belegs,Handover File
+Files Created At,Dateien erstellt am,Handover

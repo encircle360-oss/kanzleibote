@@ -35,6 +35,7 @@
   "ledger_rule_version",
   "column_break_record",
   "input_hash",
+  "files_created_at",
   "fingerprint",
   "findings",
   "input_json",
@@ -246,6 +247,14 @@
    "label": "Input SHA-256",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "files_created_at",
+   "fieldtype": "Datetime",
+   "label": "Files Created At",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "The creation time written into the batch and the document.xml, so that the same files can be built again from the input."
   },
   {
    "fieldname": "fingerprint",

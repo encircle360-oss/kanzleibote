@@ -30,6 +30,12 @@ after_uninstall = ["kanzleibote.install.after_uninstall"]
 # The sweep hands in the files the connector has not got yet and fetches the states that may still change.
 scheduler_events = {"cron": {"*/5 * * * *": ["kanzleibote.delivery.sweep"]}}
 
+# A voucher that a submitted hand-over names is never deleted (guards.py).
+doc_events = {
+	doctype: {"on_trash": "kanzleibote.guards.voucher_on_trash"}
+	for doctype in ("Sales Invoice", "Purchase Invoice", "Journal Entry", "Payment Entry")
+}
+
 # The document ids of a voucher on the tab Connections of its form, without a field on the voucher (connections.py).
 override_doctype_dashboards = {
 	"Sales Invoice": ["kanzleibote.connections.sales_invoice"],
