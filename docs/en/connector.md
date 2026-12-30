@@ -118,7 +118,7 @@ A company is identified by its adviser number and its client number, joined by a
 | `no-type` | `ohne Belegtyp` | likewise |
 | `package` | `ohne Belegtyp`, the folder without document type | a ZIP in the format of the vendor's XML interface, with `document.xml` at its root, placed unopened; only for a company that has that folder |
 
-A company offers only the kinds it has folders for; the set differs per company. A call for a kind the company does not offer is refused with 404 `kind_not_offered`. A subfolder with another name is listed under `unknownFolders` and never used; when the vendor adds a document type, the connector learns its key in a new version.
+A company offers only the kinds it has folders for; the set differs per company. A call for a kind the company does not offer is refused with 404 `kind_not_offered`. A subfolder with another name is listed under `unknown_folders` and never used; when the vendor adds a document type, the connector learns its key in a new version.
 
 `GET /v1/companies` lists every company folder found, allowed or not, with its kinds and folder names; `GET /v1/companies/{company}` shows one:
 

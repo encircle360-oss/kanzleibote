@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 b46ee2e940c808ffa100f17ab48108fae81b622925f6e00f702b1f213e53007f -->
+<!-- translated from docs/en/connector.md sha256 ad54c2c837d679da316287c03ffa2320e693a4b60cc9b57a10417353f1105bd5 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -119,7 +119,7 @@ Ein Unternehmen wird durch seine Beraternummer und seine Mandantennummer bestimm
 | `no-type` | `ohne Belegtyp` | ebenso |
 | `package` | `ohne Belegtyp`, der Ordner ohne Belegart | ein ZIP im Format der XML-Schnittstelle des Herstellers, mit `document.xml` in seiner Wurzel, ungeöffnet abgelegt; nur für ein Unternehmen, das diesen Ordner hat |
 
-Ein Unternehmen bietet nur die Arten an, für die es Ordner hat; die Menge ist je Unternehmen verschieden. Ein Aufruf für eine Art, die das Unternehmen nicht anbietet, wird mit 404 `kind_not_offered` abgelehnt. Ein Unterordner mit anderem Namen steht unter `unknownFolders` und wird nie genutzt; fügt der Hersteller eine Belegart hinzu, lernt der Connector ihren Schlüssel in einer neuen Version.
+Ein Unternehmen bietet nur die Arten an, für die es Ordner hat; die Menge ist je Unternehmen verschieden. Ein Aufruf für eine Art, die das Unternehmen nicht anbietet, wird mit 404 `kind_not_offered` abgelehnt. Ein Unterordner mit anderem Namen steht unter `unknown_folders` und wird nie genutzt; fügt der Hersteller eine Belegart hinzu, lernt der Connector ihren Schlüssel in einer neuen Version.
 
 `GET /v1/companies` listet jeden gefundenen Unternehmensordner, erlaubt oder nicht, mit seinen Arten und Ordnernamen; `GET /v1/companies/{company}` zeigt einen:
 
