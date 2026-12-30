@@ -45,7 +45,7 @@ jobs:
         run: .github/scripts/check-desktop.sh kanzleibote-desktop:ci
 
   manifests:
-    name: Check the compose file and the Kubernetes example
+    name: Check the compose files and the Kubernetes examples
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -53,12 +53,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the compose file
-        working-directory: deploy/compose
+      - name: Check the compose files of both shapes and the sketch of a second desktop
         env:
           DESKTOP_VIEW_PASSWORD: ci-placeholder
+          DESKTOP_SECOND_VIEW_PASSWORD: ci-placeholder
           KANZLEIBOTE_API_TOKEN: ci-placeholder
-        run: docker compose -f compose.yaml config --quiet
+          KANZLEIBOTE_MODES_MAIL_SMTP_HOST: smtp.example.invalid
+          KANZLEIBOTE_MODES_MAIL_FROM: kanzleibote@example.invalid
+        run: |
+          docker compose -f deploy/compose/desktop/compose.yaml config --quiet
+          docker compose -f deploy/compose/desktop/compose.yaml -f deploy/compose/desktop/compose.second-desktop.yaml config --quiet
+          docker compose -f deploy/compose/mail/compose.yaml config --quiet
 
       - name: Install kubeconform
         # The digest is the one the release publishes in its CHECKSUMS file; update both together.
@@ -71,7 +76,9 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/kubeconform.tgz" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/kubeconform.tgz" -C "$RUNNER_TEMP" kubeconform
 
-      - name: Render the Kubernetes example and check it against the Kubernetes schemas
+      - name: Render the Kubernetes examples and check them against the Kubernetes schemas
         run: |
-          kubectl kustomize deploy/kubernetes > "$RUNNER_TEMP/kubernetes.yaml"
-          "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version 1.35.0 "$RUNNER_TEMP/kubernetes.yaml"
+          for shape in desktop two-desktops mail; do
+            kubectl kustomize "deploy/kubernetes/$shape" > "$RUNNER_TEMP/$shape.yaml"
+            "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version 1.35.0 "$RUNNER_TEMP/$shape.yaml"
+          done
