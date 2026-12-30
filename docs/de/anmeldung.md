@@ -1,4 +1,4 @@
-<!-- translated from docs/en/sign-in.md sha256 108249120b69512201ea93405775359a2142419e7bc0d1fde4e01af52abf079b -->
+<!-- translated from docs/en/sign-in.md sha256 0dbffeccf1731b5184d2aca707568e25d14a34bb8633e0f69af83fd6cdb1fd07 -->
 # Anmeldung am Upload-Programm, Schritt für Schritt
 
 [English](../en/sign-in.md)
@@ -53,7 +53,7 @@ Die Schritte verwenden die Compose-Datei aus [Bereitstellung](bereitstellung.md)
 
    ![Schritte 1 bis 3 für den Unternehmensordner](../bilder/program-company-folder.de.svg)
 
-4. Falls XML-Pakete hochgeladen werden sollen: einen Ordner „ohne Belegtyp" als XML-Schnittstelle einrichten. Auf einem Bestand mit der neuen Version des Belegspeichers des Herstellers werden XML-Pakete abgewiesen ([Desktop](desktop.md#beobachtet)).
+4. Falls XML-Pakete hochgeladen werden sollen: einen Ordner „ohne Belegtyp" als XML-Schnittstelle einrichten und das Unternehmen auch in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` eintragen. Nur ein Bestand mit der vorigen Version des Belegspeichers des Herstellers nimmt sie an; auf der neuen Version werden sie abgewiesen ([Desktop](desktop.md#beobachtet)).
 5. **Einstellungen** öffnen (1). Unter „Umgang mit hochgeladenen Belegen" muss **Ablegen** gewählt sein (2), mit dem Ordner `D:\archiv` (3). Auf **Speichern** klicken (4).
 
    ![Schritt 5 in den Einstellungen](../bilder/program-settings.de.svg)

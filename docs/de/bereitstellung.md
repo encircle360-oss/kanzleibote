@@ -1,4 +1,4 @@
-<!-- translated from docs/en/deployment.md sha256 02087046f2dc178514140e83d5375b21f55673a0e6261582b391087dbb046fea -->
+<!-- translated from docs/en/deployment.md sha256 803def5f9a3418d0f34605c8cf54f98cfeffe76bcdd5dea158a2a7fd70970ade -->
 # Bereitstellung
 
 [English](../en/deployment.md)
@@ -18,7 +18,7 @@ Keiner der beiden Modi ist eine Schnittstelle der Online-Dienste des Herstellers
 | Modi | Ordner-Modus; der Mail-Modus lässt sich zusätzlich einschalten | Mail-Modus |
 | Architektur | nur amd64 | amd64 oder arm64 |
 | Anmeldung | die persönliche Anmeldung einer Person, von Hand, etwa alle 30 Tage | keine; ein SMTP-Konto und die Upload-Adressen |
-| Beleg-IDs, Buchungen mit Bildern verknüpft | über das XML-Paket, wo der Belegspeicher es annimmt ([Desktop](desktop.md#beobachtet)) | nein |
+| Beleg-IDs, Buchungen mit Bildern verknüpft | über das XML-Paket (die Art package), nur für Unternehmen, deren Belegspeicher auf der vorigen Version ist, aufgeführt in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` ([Desktop](desktop.md#beobachtet)) | nein; die Art package wird nie gemailt |
 | Was zu schützen ist | das Wine-Volume mit der Anmeldung | das SMTP-Passwort |
 
 Nehmen Sie die Mail-Form, wenn die Kanzlei nur die Belege braucht, oder als Anfang ohne Desktop. Nehmen Sie die Desktop-Form, wenn die Buchungen mit ihren Bildern verknüpft sein sollen oder die Uploads über das Upload-Programm laufen sollen.
@@ -107,12 +107,15 @@ Der Connector allein, mit `KANZLEIBOTE_MODES_MAIL_ENABLED=true` und ausgeschalte
 
 | Einstellung | Was sie ist |
 |---|---|
-| `KANZLEIBOTE_MODES_MAIL_SMTP_HOST`, `KANZLEIBOTE_MODES_MAIL_SMTP_PORT` | der Mailserver, über den der Connector sendet (als Vorgabe Port 587 mit STARTTLS) |
-| `KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME`, `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` | das Konto darauf; das Passwort in `.env` oder im Secret, nie in einer Datei des Repositorys |
-| `KANZLEIBOTE_MODES_MAIL_FROM` | die Absenderadresse, eine Adresse des Unternehmens, die der Belegspeicher annimmt |
-| `kanzleibote.modes.mail.companies` | je Unternehmen (Berater-Mandant) und Belegart die Upload-Adresse, die der Belegspeicher dafür zeigt, in einer Konfigurationsdatei |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_HOST`, `KANZLEIBOTE_MODES_MAIL_SMTP_PORT` | der Mailserver, über den der Connector sendet (als Vorgabe Port 587) |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_TLS` | `starttls` (Vorgabe), `implicit` oder `none`, das zusätzlich `KANZLEIBOTE_MODES_MAIL_SMTP_ALLOW_PLAIN=true` braucht |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME` | das Konto auf dem Server |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` oder `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE` | sein Passwort, nie beides: bei Compose aus `.env`, bei Kubernetes als Datei aus dem Secret |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_FROM` | die Absenderadresse, eine Adresse des Unternehmens, die der Belegspeicher annimmt |
+| `KANZLEIBOTE_COMPANIES_ALLOWED` | die Unternehmen, für die der Connector mailt; jedes Unternehmen der Konfigurationsdatei muss darin stehen |
+| `kanzleibote.modes.mail.companies."[Berater-Mandant]".kinds` | je Unternehmen und Belegart die Upload-Adresse, die der Belegspeicher dafür zeigt, in `/config/application.yaml`, gelesen mit `SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/` |
 
-Die genauen Einstellungen und was der Connector mit jedem Beleg tut, stehen auf der Seite [Connector](connector.md).
+Der Connector hält seine Aufzeichnungen und seinen Mail-Ausgang unter `KANZLEIBOTE_ROOT` (`/data/docs`), daher hat auch die Mail-Form dort ein beschreibbares, dauerhaftes Volume. Grenzen, Wiederholungen und alles, was der Connector mit jedem Beleg tut, stehen auf der Seite [Connector](connector.md).
 
 **Compose:**
 
@@ -125,18 +128,18 @@ docker compose up -d
 
 Das Volume `kanzleibote-mail-documents` hält die Aufzeichnungen des Connectors; Port 8090 wird nur auf dem Loopback des Hosts veröffentlicht.
 
-**Kubernetes:** das Secret `kanzleibote-mail` mit den Schlüsseln `api-token` und `smtp-password` anlegen (`kubectl create secret generic … --from-literal`, wie in `kustomization.yaml`), die Upload-Adressen in `configmap.yaml` und SMTP-Host, Benutzer und Absender in `deployment.yaml` eintragen, dann `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. Eine Replik mit `strategy: Recreate`, wie in der Desktop-Form: Zwei Instanzen würden jeden Beleg zweimal schicken. Die Beispiel-NetworkPolicy lässt DNS und SMTP-Einlieferung (587, 465) zu öffentlichen Adressen hinaus.
+**Kubernetes:** das Secret `kanzleibote-mail` mit den Schlüsseln `api-token` und `smtp-password` anlegen (`kubectl create secret generic … --from-literal`, wie in `kustomization.yaml`); das Passwort erreicht den Connector als Datei (`KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE`). Die Upload-Adressen in `configmap.yaml` und die erlaubten Unternehmen, SMTP-Host, Benutzer und Absender in `deployment.yaml` eintragen, dann `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. Eine Replik mit `strategy: Recreate`, wie in der Desktop-Form: Zwei Instanzen würden jeden Beleg zweimal schicken. Die Beispiel-NetworkPolicy lässt DNS und SMTP-Einlieferung (587, 465) zu öffentlichen Adressen hinaus.
 
 ## Mehrere Unternehmen
 
 Ein Desktop hält die Anmeldung einer Person. Nach der Anmeldung listet das Upload-Programm die Unternehmen, die diese Person betreuen darf, und dieser eine Desktop bedient sie alle; jedes wird im Connector erlaubt ([Erlaubte Unternehmen](#erlaubte-unternehmen)).
 
-Unternehmen, die die Anmeldung einer anderen Person brauchen, brauchen einen zweiten Desktop mit eigenen Wine-, Dokumenten- und Status-Volumes, den derselbe Connector als zweiten Ordner-Standort anspricht (`kanzleibote.modes.folder.sites[…]`, [Connector](connector.md)). Zwei Desktops teilen nie ein Volume. **Geprüft ist die Form mit einem Desktop; der zweite Desktop ist eine Skizze, nicht durchgängig geprüft:**
+Unternehmen, die die Anmeldung einer anderen Person brauchen, brauchen einen zweiten Desktop mit eigenen Wine-, Dokumenten- und Status-Volumes, den derselbe Connector als zweiten Ordner-Standort anspricht, eingetragen unter `kanzleibote.modes.folder.sites` in `/config/application.yaml` ([Connector](connector.md)). Der erste Desktop bleibt der Standard-Standort mit den Einstellungen `KANZLEIBOTE_WATCHER_*`. Zwei Desktops teilen nie ein Volume. **Geprüft ist die Form mit einem Desktop; der zweite Desktop ist eine Skizze, nicht durchgängig geprüft:**
 
-- Compose: `compose.second-desktop.yaml` neben der Compose-Datei des Desktops, gestartet mit `docker compose -f compose.yaml -f compose.second-desktop.yaml up -d`; seine Fernansicht liegt auf `127.0.0.1:6081`, sein Passwort ist `DESKTOP_SECOND_VIEW_PASSWORD`.
-- Kubernetes: `deploy/kubernetes/two-desktops`, die Desktop-Form mit einem zweiten Desktop in einem eigenen Pod und dem Schlüssel `desktop-2-view-password` im Secret `kanzleibote`. Weil der Connector Dokumente und Status des zweiten Desktops einbindet, müssen bei ReadWriteOnce-Speicher beide Pods auf einem Node laufen (dafür sorgt eine Pod-Affinität).
+- Compose: `compose.second-desktop.yaml` und `second-site.yaml` neben der Compose-Datei des Desktops, gestartet mit `docker compose -f compose.yaml -f compose.second-desktop.yaml up -d`; seine Fernansicht liegt auf `127.0.0.1:6081`, sein Passwort ist `DESKTOP_SECOND_VIEW_PASSWORD`.
+- Kubernetes: `deploy/kubernetes/two-desktops`, die Desktop-Form mit einem zweiten Desktop in einem eigenen Pod, dem Standort in der ConfigMap `kanzleibote-sites` und dem Schlüssel `desktop-2-view-password` im Secret `kanzleibote`. Weil der Connector Dokumente und Status des zweiten Desktops einbindet, müssen bei ReadWriteOnce-Speicher beide Pods auf einem Node laufen (dafür sorgt eine Pod-Affinität).
 
-Der zweite Desktop teilt den Prozess-Namespace des ersten nicht: Beide laufen unter derselben Benutzer-ID, und in einem Namespace könnte jeder die Anmeldung des anderen lesen. Der Connector sieht daher nicht, ob das zweite Programm läuft; er hat nur den Status des zweiten Desktops.
+Der zweite Desktop teilt den Prozess-Namespace des ersten nicht: Beide laufen unter derselben Benutzer-ID, und in einem Namespace könnte jeder die Anmeldung des anderen lesen. Der zweite Standort hat daher keine Einstellung `proc`: Der Connector sieht nicht, ob das zweite Programm läuft, und hat nur den Status des zweiten Desktops.
 
 ## Erlaubte Unternehmen
 

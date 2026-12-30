@@ -150,7 +150,7 @@ The program writes the times in its log without an offset, in the desktop's time
 | The remote view stays black or noVNC cannot connect | the program or the display is still starting | wait a minute; `supervisorctl -c /etc/desktop/supervisord.conf status` in the container shows each part |
 | The program's window does not appear | a fault under Wine | see [Known faults under Wine](#known-faults-under-wine) and `desktop-logs/app-stdout.log` in the prefix |
 | The connector reports no stored sign-in | the session ended or was revoked | sign in again ([Sign-in](sign-in.md)) |
-| An XML package is refused with `DCO01301` | the company's data set uses the new version of the vendor's document store | upload plain document files ([Observed](#observed)) |
+| An XML package is refused with `DCO01301` | the company's data set uses the new version of the vendor's document store | upload plain document files, and keep the company out of `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` ([Observed](#observed)) |
 | Files stay in the watched folder | automatic upload is off, or the program is not signed in | switch on **Automatisch hochladen** after checking ([Sign-in](sign-in.md)) |
 
 ## Known faults under Wine

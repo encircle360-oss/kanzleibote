@@ -17,7 +17,7 @@ Neither mode is an interface of or to the vendor's online services, and each com
 | Modes | folder mode; the mail mode may be enabled as well | mail mode |
 | Architecture | amd64 only | amd64 or arm64 |
 | Sign-in | one person's personal sign-in, by hand, about every 30 days | none; an SMTP account and the upload addresses |
-| Document ids, bookings linked to images | through the XML package where the document store accepts it ([Desktop](desktop.md#observed)) | no |
+| Document ids, bookings linked to images | through the XML package (the package kind), only for companies whose document store is on the previous version, listed in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` ([Desktop](desktop.md#observed)) | no; the package kind is never mailed |
 | What to keep safe | the Wine volume with the sign-in | the SMTP password |
 
 Take the mail shape when the tax office needs the documents only, or as a start without a desktop. Take the desktop shape when the bookings are to be linked to their images, or the uploads should run through the upload program.
@@ -106,12 +106,15 @@ The connector alone, with `KANZLEIBOTE_MODES_MAIL_ENABLED=true` and the folder m
 
 | Setting | What it is |
 |---|---|
-| `KANZLEIBOTE_MODES_MAIL_SMTP_HOST`, `KANZLEIBOTE_MODES_MAIL_SMTP_PORT` | the mail server the connector sends through (port 587 with STARTTLS by default) |
-| `KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME`, `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` | the account on it; the password in `.env` or in the Secret, never in a file of the repository |
-| `KANZLEIBOTE_MODES_MAIL_FROM` | the sender address, an address of the company that the document store accepts |
-| `kanzleibote.modes.mail.companies` | per company (adviser-client) and kind of document the upload address the document store shows for it, in a configuration file |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_HOST`, `KANZLEIBOTE_MODES_MAIL_SMTP_PORT` | the mail server the connector sends through (port 587 by default) |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_TLS` | `starttls` (default), `implicit`, or `none`, which also needs `KANZLEIBOTE_MODES_MAIL_SMTP_ALLOW_PLAIN=true` |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME` | the account on the server |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD` or `KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE` | its password, never both: in compose from `.env`, in Kubernetes as a file from the Secret |
+| `KANZLEIBOTE_MODES_MAIL_SMTP_FROM` | the sender address, an address of the company that the document store accepts |
+| `KANZLEIBOTE_COMPANIES_ALLOWED` | the companies the connector mails for; every company of the configuration file must be listed |
+| `kanzleibote.modes.mail.companies."[adviser-client]".kinds` | per company and kind of document the upload address the document store shows for it, in `/config/application.yaml`, read with `SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/` |
 
-The exact settings and what the connector does with each document are on the page [Connector](connector.md).
+The connector keeps its records and its mail outbox below `KANZLEIBOTE_ROOT` (`/data/docs`), so the mail shape, too, has a writable persistent volume there. Limits, retries and everything the connector does with each document are on the page [Connector](connector.md).
 
 **Compose:**
 
@@ -124,18 +127,18 @@ docker compose up -d
 
 The volume `kanzleibote-mail-documents` keeps the connector's records; port 8090 is published on the host's loopback only.
 
-**Kubernetes:** create the Secret `kanzleibote-mail` with the keys `api-token` and `smtp-password` (`kubectl create secret generic … --from-literal`, as in `kustomization.yaml`), put the upload addresses into `configmap.yaml` and the SMTP host, user and sender into `deployment.yaml`, then `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. One replica with `strategy: Recreate`, as in the desktop shape: two instances would mail every document twice. The example NetworkPolicy lets out DNS and SMTP submission (587, 465) to public addresses.
+**Kubernetes:** create the Secret `kanzleibote-mail` with the keys `api-token` and `smtp-password` (`kubectl create secret generic … --from-literal`, as in `kustomization.yaml`); the password reaches the connector as a file (`KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE`). Put the upload addresses into `configmap.yaml`, and the allowed companies, the SMTP host, user and sender into `deployment.yaml`, then `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. One replica with `strategy: Recreate`, as in the desktop shape: two instances would mail every document twice. The example NetworkPolicy lets out DNS and SMTP submission (587, 465) to public addresses.
 
 ## Several companies
 
 One desktop holds the sign-in of one person. After the sign-in, the upload program lists the companies that person may serve, and that one desktop serves all of them; each is allowed in the connector ([Allowed companies](#allowed-companies)).
 
-Companies that need another person's sign-in need a second desktop with its own Wine, documents and status volumes, which the same connector addresses as a second folder site (`kanzleibote.modes.folder.sites[…]`, [Connector](connector.md)). Two desktops never share a volume. **The tested shape is one desktop; the second desktop is a sketch, not tested end to end:**
+Companies that need another person's sign-in need a second desktop with its own Wine, documents and status volumes, which the same connector addresses as a second folder site, configured under `kanzleibote.modes.folder.sites` in `/config/application.yaml` ([Connector](connector.md)). The first desktop stays the default site with the `KANZLEIBOTE_WATCHER_*` settings. Two desktops never share a volume. **The tested shape is one desktop; the second desktop is a sketch, not tested end to end:**
 
-- Compose: `compose.second-desktop.yaml` next to the desktop's compose file, started with `docker compose -f compose.yaml -f compose.second-desktop.yaml up -d`; its remote view is on `127.0.0.1:6081`, its password `DESKTOP_SECOND_VIEW_PASSWORD`.
-- Kubernetes: `deploy/kubernetes/two-desktops`, the desktop shape with a second desktop in a pod of its own and the key `desktop-2-view-password` in the Secret `kanzleibote`. Because the connector mounts the second desktop's documents and status, with ReadWriteOnce storage both pods must run on one node (a pod affinity sees to that).
+- Compose: `compose.second-desktop.yaml` and `second-site.yaml` next to the desktop's compose file, started with `docker compose -f compose.yaml -f compose.second-desktop.yaml up -d`; its remote view is on `127.0.0.1:6081`, its password `DESKTOP_SECOND_VIEW_PASSWORD`.
+- Kubernetes: `deploy/kubernetes/two-desktops`, the desktop shape with a second desktop in a pod of its own, the site in the ConfigMap `kanzleibote-sites`, and the key `desktop-2-view-password` in the Secret `kanzleibote`. Because the connector mounts the second desktop's documents and status, with ReadWriteOnce storage both pods must run on one node (a pod affinity sees to that).
 
-The second desktop does not share the first desktop's process namespace: both run under the same user id, and in one namespace each could read the other's sign-in. The connector therefore cannot see whether the second program runs; it has the second desktop's status only.
+The second desktop does not share the first desktop's process namespace: both run under the same user id, and in one namespace each could read the other's sign-in. The second site therefore has no `proc` setting: the connector cannot see whether the second program runs and has the second desktop's status only.
 
 ## Allowed companies
 

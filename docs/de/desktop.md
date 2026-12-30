@@ -1,4 +1,4 @@
-<!-- translated from docs/en/desktop.md sha256 27c03fe6ca6ee9903585691e206864e40caea822860513dd6e23e6e0fe76397b -->
+<!-- translated from docs/en/desktop.md sha256 b949ffcf9aa52c969010f64ff951ef0d7c2642a4b9c055005b81d473a41f2c52 -->
 # Desktop
 
 [English](../en/desktop.md)
@@ -151,7 +151,7 @@ Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone
 | Die Fernansicht bleibt schwarz oder noVNC verbindet nicht | Programm oder Bildschirm starten noch | eine Minute warten; `supervisorctl -c /etc/desktop/supervisord.conf status` im Container zeigt jeden Teil |
 | Das Fenster des Programms erscheint nicht | ein Fehler unter Wine | siehe [Bekannte Fehler unter Wine](#bekannte-fehler-unter-wine) und `desktop-logs/app-stdout.log` im Präfix |
 | Der Connector meldet keine gespeicherte Anmeldung | die Sitzung ist abgelaufen oder wurde widerrufen | neu anmelden ([Anmeldung](anmeldung.md)) |
-| Ein XML-Paket wird mit `DCO01301` abgewiesen | der Bestand des Unternehmens nutzt die neue Version des Belegspeichers des Herstellers | einfache Belegdateien hochladen ([Beobachtet](#beobachtet)) |
+| Ein XML-Paket wird mit `DCO01301` abgewiesen | der Bestand des Unternehmens nutzt die neue Version des Belegspeichers des Herstellers | einfache Belegdateien hochladen und das Unternehmen nicht in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` führen ([Beobachtet](#beobachtet)) |
 | Dateien bleiben im überwachten Ordner liegen | das automatische Hochladen ist aus, oder das Programm ist nicht angemeldet | nach der Prüfung **Automatisch hochladen** einschalten ([Anmeldung](anmeldung.md)) |
 
 ## Bekannte Fehler unter Wine

@@ -52,7 +52,7 @@ The steps use the compose file of [Deployment](deployment.md); for the Kubernete
 
    ![Steps 1 to 3 for the company folder](../bilder/program-company-folder.en.svg)
 
-4. If XML packages are to be uploaded: set up a folder "ohne Belegtyp" as XML interface. On a data set of the new version of the vendor's document store, XML packages are refused ([Desktop](desktop.md#observed)).
+4. If XML packages are to be uploaded: set up a folder "ohne Belegtyp" as XML interface, and list the company in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` too. Only a data set on the previous version of the vendor's document store takes them; on the new version they are refused ([Desktop](desktop.md#observed)).
 5. Open **Einstellungen** (1). Under "Umgang mit hochgeladenen Belegen", **Ablegen** must be selected (2) with the folder `D:\archiv` (3). Click **Speichern** (4).
 
    ![Step 5 in the settings](../bilder/program-settings.en.svg)
