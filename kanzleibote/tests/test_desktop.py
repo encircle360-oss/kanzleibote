@@ -14,8 +14,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "desktop"
 DEPLOY = ROOT / "deploy"
-COMPOSE = DEPLOY / "compose" / "compose.yaml"
-KUBERNETES = DEPLOY / "kubernetes"
+# Two shapes: the connector with the desktop (folder mode), and the connector alone (mail mode).
+COMPOSE = DEPLOY / "compose" / "desktop" / "compose.yaml"
+ENV_EXAMPLE = DEPLOY / "compose" / "desktop" / ".env.example"
+SECOND_DESKTOP_COMPOSE = DEPLOY / "compose" / "desktop" / "compose.second-desktop.yaml"
+MAIL_COMPOSE = DEPLOY / "compose" / "mail" / "compose.yaml"
+KUBERNETES = DEPLOY / "kubernetes" / "desktop"
+TWO_DESKTOPS = DEPLOY / "kubernetes" / "two-desktops"
+MAIL_KUBERNETES = DEPLOY / "kubernetes" / "mail"
 
 
 def load_status_writer():
@@ -108,9 +114,9 @@ def repository_files():
 		yield from (path for path in folder.rglob("*") if path.is_file() and "__pycache__" not in path.parts)
 
 
-def kubernetes_documents():
+def kubernetes_documents(folder=KUBERNETES):
 	documents = []
-	for path in sorted(KUBERNETES.glob("*.yaml")):
+	for path in sorted(folder.glob("*.yaml")):
 		documents.extend(
 			document for document in yaml.safe_load_all(path.read_text(encoding="utf-8")) if document
 		)
@@ -148,11 +154,14 @@ class RepositoryRulesTest(TestCase):
 		self.assertIn("-exec chmod 2770 {} +", entrypoint)
 		self.assertIn("umask 007\nexec supervisord", entrypoint)
 
-	def test_the_example_environment_holds_no_value(self):
-		for line in (DEPLOY / "compose" / ".env.example").read_text(encoding="utf-8").splitlines():
-			if line and not line.startswith("#"):
-				with self.subTest(line=line):
-					self.assertRegex(line, r"^[A-Z_]+=$")
+	def test_the_example_environments_hold_no_value(self):
+		examples = sorted((DEPLOY / "compose").rglob(".env.example"))
+		self.assertEqual(len(examples), 2)
+		for example in examples:
+			for line in example.read_text(encoding="utf-8").splitlines():
+				if line and not line.startswith("#"):
+					with self.subTest(file=example.parent.name, line=line):
+						self.assertRegex(line, r"^[A-Z_]+=$")
 
 	def test_the_connector_in_compose_never_sees_the_wine_volume_and_runs_hardened(self):
 		services = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
@@ -195,6 +204,11 @@ class RepositoryRulesTest(TestCase):
 		)
 		self.assertNotIn("runAsUser", containers["desktop"].get("securityContext", {}))
 
+	def test_no_kubernetes_example_holds_a_secret(self):
+		for folder in (KUBERNETES, TWO_DESKTOPS, MAIL_KUBERNETES):
+			with self.subTest(folder=folder.name):
+				self.assertNotIn("Secret", [document["kind"] for document in kubernetes_documents(folder)])
+
 	def test_the_kubernetes_example_holds_no_secret_and_exposes_no_remote_view(self):
 		documents = kubernetes_documents()
 		self.assertNotIn("Secret", [document["kind"] for document in documents])
@@ -223,9 +237,7 @@ class PlatformAndTimeTest(TestCase):
 		self.assertEqual(services["desktop"]["environment"]["TZ"], zone)
 		self.assertEqual(services["connector"]["environment"]["TZ"], zone)
 		self.assertEqual(services["connector"]["environment"]["KANZLEIBOTE_WATCHER_LOG_TIME_ZONE"], zone)
-		self.assertIn(
-			"KANZLEIBOTE_TIME_ZONE=\n", (DEPLOY / "compose" / ".env.example").read_text(encoding="utf-8")
-		)
+		self.assertIn("KANZLEIBOTE_TIME_ZONE=\n", ENV_EXAMPLE.read_text(encoding="utf-8"))
 
 	def test_kubernetes_gives_both_containers_and_the_log_reader_one_time_zone(self):
 		deployment = next(document for document in kubernetes_documents() if document["kind"] == "Deployment")
@@ -295,7 +307,7 @@ class CompaniesTest(TestCase):
 		)
 		self.assertIn(
 			"KANZLEIBOTE_COMPANIES_ALLOWED=\n",
-			(DEPLOY / "compose" / ".env.example").read_text(encoding="utf-8"),
+			ENV_EXAMPLE.read_text(encoding="utf-8"),
 		)
 
 	def test_kubernetes_passes_the_allowed_companies_and_allows_none_by_default(self):
@@ -306,3 +318,100 @@ class CompaniesTest(TestCase):
 			if container["name"] == "connector"
 		)
 		self.assertEqual(environment(connector)["KANZLEIBOTE_COMPANIES_ALLOWED"], "")
+
+
+def named_volumes(service):
+	return {volume.split(":", 1)[0] for volume in service.get("volumes", [])}
+
+
+def claims(pod):
+	return {
+		volume["persistentVolumeClaim"]["claimName"]
+		for volume in pod["volumes"]
+		if "persistentVolumeClaim" in volume
+	}
+
+
+class ShapesTest(TestCase):
+	"""The connector with the desktop in folder mode, the connector alone in mail mode, and the sketch of a second
+	desktop for a second person's sign-in."""
+
+	def test_the_desktop_shape_enables_the_folder_mode(self):
+		connector = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]["connector"]
+		self.assertEqual(connector["environment"]["KANZLEIBOTE_MODES_FOLDER_ENABLED"], "true")
+		deployment = next(document for document in kubernetes_documents() if document["kind"] == "Deployment")
+		container = next(
+			c for c in deployment["spec"]["template"]["spec"]["containers"] if c["name"] == "connector"
+		)
+		self.assertEqual(environment(container)["KANZLEIBOTE_MODES_FOLDER_ENABLED"], "true")
+
+	def test_compose_runs_the_connector_alone_in_mail_mode(self):
+		services = yaml.safe_load(MAIL_COMPOSE.read_text(encoding="utf-8"))["services"]
+		self.assertEqual(sorted(services), ["connector"])
+		connector = services["connector"]
+		self.assertNotIn("pid", connector)
+		self.assertEqual(connector["environment"]["KANZLEIBOTE_MODES_MAIL_ENABLED"], "true")
+		self.assertEqual(connector["environment"]["KANZLEIBOTE_MODES_FOLDER_ENABLED"], "false")
+		self.assertTrue(connector["environment"]["KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD"].startswith("${"))
+		self.assertFalse(
+			[volume for volume in named_volumes(connector) if "wine" in volume or "status" in volume]
+		)
+		self.assertIs(connector["read_only"], True)
+		self.assertEqual(connector["cap_drop"], ["ALL"])
+		for port in connector.get("ports", []):
+			self.assertTrue(port.startswith("127.0.0.1:"))
+
+	def test_kubernetes_runs_the_connector_alone_in_mail_mode_on_any_architecture(self):
+		documents = kubernetes_documents(MAIL_KUBERNETES)
+		deployment = next(document for document in documents if document["kind"] == "Deployment")
+		self.assertEqual(deployment["spec"]["replicas"], 1)
+		self.assertEqual(deployment["spec"]["strategy"], {"type": "Recreate"})
+		pod = deployment["spec"]["template"]["spec"]
+		self.assertEqual([container["name"] for container in pod["containers"]], ["connector"])
+		self.assertNotIn("shareProcessNamespace", pod)
+		self.assertNotIn("nodeSelector", pod)
+		connector = pod["containers"][0]
+		values = environment(connector)
+		self.assertEqual(values["KANZLEIBOTE_MODES_MAIL_ENABLED"], "true")
+		self.assertEqual(values["KANZLEIBOTE_MODES_FOLDER_ENABLED"], "false")
+		password = next(v for v in connector["env"] if v["name"] == "KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD")
+		self.assertIn("secretKeyRef", password["valueFrom"])
+		self.assertIs(connector["securityContext"]["readOnlyRootFilesystem"], True)
+		services = [document for document in documents if document["kind"] == "Service"]
+		self.assertEqual([service["spec"]["type"] for service in services], ["ClusterIP"])
+
+	def test_two_desktops_in_compose_share_no_volume_and_not_their_processes(self):
+		first = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+		second = yaml.safe_load(SECOND_DESKTOP_COMPOSE.read_text(encoding="utf-8"))["services"]
+		self.assertTrue(named_volumes(second["desktop-2"]))
+		self.assertFalse(named_volumes(first["desktop"]) & named_volumes(second["desktop-2"]))
+		self.assertNotIn("pid", second["desktop-2"])
+		connector_volumes = named_volumes(first["connector"]) | named_volumes(second.get("connector", {}))
+		wine = {
+			v.split(":", 1)[0] for v in second["desktop-2"]["volumes"] if v.split(":", 1)[1] == "/data/wine"
+		}
+		self.assertEqual(len(wine), 1)
+		self.assertFalse(wine & connector_volumes)
+
+	def test_two_desktops_in_kubernetes_share_no_volume(self):
+		first = next(document for document in kubernetes_documents() if document["kind"] == "Deployment")
+		second = next(
+			document for document in kubernetes_documents(TWO_DESKTOPS) if document["kind"] == "Deployment"
+		)
+		first_desktop = {
+			mount["name"]
+			for container in first["spec"]["template"]["spec"]["containers"]
+			if container["name"] == "desktop"
+			for mount in container["volumeMounts"]
+		}
+		first_claims = {
+			volume["persistentVolumeClaim"]["claimName"]
+			for volume in first["spec"]["template"]["spec"]["volumes"]
+			if volume["name"] in first_desktop and "persistentVolumeClaim" in volume
+		}
+		second_claims = claims(second["spec"]["template"]["spec"])
+		self.assertTrue(second_claims)
+		self.assertFalse(first_claims & second_claims)
+		self.assertNotIn("shareProcessNamespace", second["spec"]["template"]["spec"])
+		patch = (TWO_DESKTOPS / "kustomization.yaml").read_text(encoding="utf-8")
+		self.assertNotIn("kanzleibote-2-wine", patch)
