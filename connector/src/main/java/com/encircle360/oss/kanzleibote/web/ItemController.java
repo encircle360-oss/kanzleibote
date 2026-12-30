@@ -133,7 +133,7 @@ public class ItemController {
                 .addObject()
                 .put("kind", kind.key())
                 .put("folder", folder.getFileName().toString()));
-    var unknown = entry.putArray("unknownFolders");
+    var unknown = entry.putArray("unknown_folders");
     company.unknownFolders().forEach(unknown::add);
     return entry;
   }

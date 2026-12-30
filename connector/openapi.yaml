@@ -308,7 +308,7 @@ components:
         at its root, placed unopened. A company offers only the kinds it has folders for.
     Company:
       type: object
-      required: [company, allowed, kinds, unknownFolders]
+      required: [company, allowed, kinds, unknown_folders]
       properties:
         company:
           type: string
@@ -325,7 +325,7 @@ components:
               folder:
                 type: string
                 description: The display name of the folder, as the upload program named it.
-        unknownFolders:
+        unknown_folders:
           type: array
           description: Subfolders that are no known document type; nothing is placed there.
           items:
@@ -453,7 +453,17 @@ components:
       required: [error, message]
       properties:
         error:
-          type: string
-          description: A stable code, such as name_in_use, unknown_company, company_not_allowed or kind_not_offered.
+          description: >-
+            A stable code: one of the connector's own, or for an error of the HTTP layer the name of
+            the status in lower case, such as not_found or method_not_allowed.
+          anyOf:
+            - type: string
+              enum: [bad_filename, bad_zip, company_not_allowed, content_mismatch, duplicate_entry,
+                empty, encrypted_zip, idempotency_conflict, idempotency_key_required, incomplete_body,
+                internal_error, kind_not_offered, length_required, missing_document_xml, name_in_use,
+                nested_zip, not_found, too_large, too_many_entries, unauthorized, unknown_company,
+                unsupported_type, write_failed, zip_required]
+            - type: string
+              pattern: '^[a-z_0-9]+$'
         message:
           type: string

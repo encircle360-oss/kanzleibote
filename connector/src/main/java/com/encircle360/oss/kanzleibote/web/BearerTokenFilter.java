@@ -20,6 +20,9 @@ public class BearerTokenFilter extends OncePerRequestFilter {
 
   static final Set<String> OPEN = Set.of("/actuator/health/liveness", "/actuator/health/readiness");
 
+  private static final org.slf4j.Logger LOG =
+      org.slf4j.LoggerFactory.getLogger(BearerTokenFilter.class);
+
   private final ApiToken token;
 
   public BearerTokenFilter(ApiToken token) {
@@ -35,6 +38,12 @@ public class BearerTokenFilter extends OncePerRequestFilter {
       chain.doFilter(request, response);
       return;
     }
+    // The address and the path, never the header: it may hold a token that is nearly right.
+    LOG.warn(
+        "refused a call without a valid token from {} to {} {}",
+        request.getRemoteAddr(),
+        request.getMethod(),
+        request.getRequestURI());
     byte[] body =
         "{\"error\":\"unauthorized\",\"message\":\"missing or wrong bearer token\"}"
             .getBytes(StandardCharsets.UTF_8);
