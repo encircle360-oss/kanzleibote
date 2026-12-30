@@ -1,22 +1,31 @@
 """The pages for the tax office: its people are website users of the site, never desk users, with no permission on
-Handover or File. What they see and download is decided by their Tax Adviser Access rows alone: the submitted
-hand-overs of the companies an enabled row names. Every file goes out through one method, `download`, which checks
-the row and that the file belongs to a submitted hand-over of that company, and logs the download in Frappe's Access
-Log. A person sets only what the row allows: the lock on import of the company's batches and the notification on a
-new hand-over."""
+Handover or File. What they see and download is decided by their Tax Adviser Access rows alone: the submitted regular
+hand-overs (and corrections) of the companies an enabled row names; a test hand-over is not shown. Every file goes
+out through one method, `download`, which checks the row, that the file belongs to such a hand-over of that company
+and that it is still the copy that went out (the check of the desk's download), and logs every attempt in Frappe's
+Access Log, a refused one too. A person sets only what the row allows: the lock on import of the company's batches,
+changed through the settings document so that its history names the person, and the notification on a new
+hand-over."""
 
 import frappe
 from frappe import _
 from frappe.core.doctype.access_log.access_log import make_access_log
+from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, get_url
 
 from kanzleibote import messages
+from kanzleibote.api import content_of
 
 ACCESS = "Tax Adviser Access"
 HANDOVER = "Handover"
 WEBSITE_USER = "Website User"
 PAGE = "/tax-office"
 ROW_FIELDS = ["name", "company", "may_set_batch_lock", "may_set_notification", "notify_on_new_handover"]
+# The purposes of the hand-overs the tax office sees.
+SHOWN = ("Regular", "Correction")
+REFUSED_METHOD = "Download refused"
+# The role a website user of the tax office is to carry; empty while there is none.
+ROLE = ""
 
 
 def refuse() -> None:
@@ -24,10 +33,21 @@ def refuse() -> None:
 
 
 def is_website_user(user: str) -> bool:
-	return user != "Guest" and frappe.db.get_value("User", user, ["user_type", "enabled"]) == (
-		WEBSITE_USER,
-		1,
-	)
+	if user == "Guest" or frappe.db.get_value("User", user, ["user_type", "enabled"]) != (WEBSITE_USER, 1):
+		return False
+	return not ROLE or ROLE in frappe.get_roles(user)
+
+
+def sync_role(user: str) -> None:
+	"""The role of the tax office for a user with an access row, taken away with the last row."""
+	if not ROLE:
+		return
+	person = frappe.get_doc("User", user)
+	has_rows = frappe.db.exists(ACCESS, {"user": user})
+	if has_rows and ROLE not in frappe.get_roles(user):
+		person.add_roles(ROLE)
+	elif not has_rows:
+		person.remove_roles(ROLE)
 
 
 def access_rows(user: str | None = None) -> list:
@@ -54,7 +74,7 @@ def companies() -> list[dict]:
 	for row in access_rows():
 		handovers = frappe.get_all(
 			HANDOVER,
-			filters={"company": row.company, "docstatus": 1},
+			filters={"company": row.company, "docstatus": 1, "purpose": ["in", SHOWN]},
 			fields=["name", "period", "purpose", "date_from", "date_to"],
 			order_by="date_from desc, name desc",
 		)
@@ -79,23 +99,27 @@ def companies() -> list[dict]:
 	return found
 
 
+def refused_attempt(handover: str, row: str) -> None:
+	"""A refused download is logged with the hand-over and row as given, and the caller learns nothing more."""
+	make_access_log(doctype=HANDOVER, document=handover, method=REFUSED_METHOD, page=row)
+	refuse()
+
+
 @frappe.whitelist(methods=["GET"])
+@rate_limit(limit=120, seconds=60)
 def download(handover: str, row: str) -> None:
 	"""One file of a submitted hand-over of a company the person's enabled row names; anything else is refused
 	alike, so that a guess learns nothing."""
-	parent = frappe.db.get_value(HANDOVER, handover, ["company", "docstatus"], as_dict=True)
-	if not parent or parent.docstatus != 1:
-		refuse()
-	access_for(parent.company)
-	file = frappe.db.get_value(
-		"Handover File",
-		{"name": row, "parent": handover, "parenttype": HANDOVER},
-		["file", "file_name"],
-		as_dict=True,
-	)
-	if not file or not file.file:
-		refuse()
-	content = frappe.get_doc("File", file.file).get_content(encodings=[])
+	parent = frappe.db.get_value(HANDOVER, handover, ["company", "docstatus", "purpose"], as_dict=True)
+	if not parent or parent.docstatus != 1 or parent.purpose not in SHOWN:
+		return refused_attempt(handover, row)
+	if not any(entry.company == parent.company for entry in access_rows()):
+		return refused_attempt(handover, row)
+	doc = frappe.get_doc(HANDOVER, handover)
+	file = next((entry for entry in doc.files if entry.name == row and entry.file), None)
+	if file is None:
+		return refused_attempt(handover, row)
+	content = content_of(doc, file)
 	make_access_log(
 		doctype=HANDOVER,
 		document=handover,
@@ -106,6 +130,7 @@ def download(handover: str, row: str) -> None:
 	frappe.local.response.filename = file.file_name
 	frappe.local.response.filecontent = content
 	frappe.local.response.type = "download"
+	frappe.local.response_headers["Cache-Control"] = "no-store"
 	frappe.local.flags.commit = True
 
 
@@ -118,7 +143,12 @@ def save_preferences(
 	if batch_lock is not None:
 		if not row.may_set_batch_lock:
 			refuse()
-		frappe.db.set_value("Tax Adviser Settings", company, "batch_lock", cint(batch_lock))
+		settings = frappe.get_doc("Tax Adviser Settings", company)
+		if cint(settings.batch_lock) != cint(batch_lock):
+			settings.batch_lock = cint(batch_lock)
+			# The version entry names the person; Frappe leaves versions out while it runs tests unless asked.
+			settings.save(ignore_permissions=True, ignore_version=False)
+			settings.add_comment("Comment", _(messages.PORTAL_SET_BY).format(frappe.session.user))
 	if notify_on_new_handover is not None:
 		if not row.may_set_notification:
 			refuse()

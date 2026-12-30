@@ -372,7 +372,6 @@ No submitted hand-over yet.,Noch keine gebuchte Übergabe.
 Notify on a New Hand-over,Bei neuer Übergabe benachrichtigen
 Save,Speichern
 Tax Adviser Access,Zugang Steuerkanzlei
-Tax Office Access,Zugang Kanzlei
 "The access of one website user of the tax office to the submitted hand-overs of one company, on the pages for the tax office.","Der Zugang eines Website-Benutzers der Kanzlei zu den gebuchten Übergaben eines Unternehmens, auf den Seiten für die Kanzlei."
 This is not available to you.,Das steht Ihnen nicht zur Verfügung.
 User,Benutzer
@@ -396,3 +395,4 @@ Files Created At,Dateien erstellt am
 File of the Voucher,Datei des Belegs,Handover File
 Files Created At,Dateien erstellt am,Handover
 Kanzleibote: the mail about hand-over {0} could not be sent,Kanzleibote: Die E-Mail zur Übergabe {0} konnte nicht gesendet werden
+Lock on import set by {0} through the tax office page.,Festschreiben beim Import eingestellt von {0} über die Seite der Kanzlei.
