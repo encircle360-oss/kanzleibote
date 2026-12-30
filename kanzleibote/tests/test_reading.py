@@ -168,14 +168,6 @@ class InvoicesTest(SiteTestCase):
 		self.assertEqual({row[19] for row in batch_rows(built)}, {f'BEDI "{entry["guid"]}"'})
 		self.assertEqual(list(state["vouchers"]), [f"source:Purchase Invoice {invoice.name}"])
 
-		# A file attached after the hand-over does not change the voucher: its id stands for the files of then.
-		site_data.attach(invoice, "nachtrag.pdf", site_data.minimal_pdf("A later page"))
-		again = reading.read(
-			site_data.COMPANY, first, last, SETTINGS, built.document_ids.confirmed().to_state()
-		)
-		self.assertEqual(again.data["vouchers"][0]["file"], os.path.abspath(attached.get_full_path()))
-		self.assertTrue(any("attached after its first hand-over are left out" in n for n in again.notes))
-
 		unlinked = reading.build(
 			site_data.COMPANY,
 			first,
@@ -186,6 +178,14 @@ class InvoicesTest(SiteTestCase):
 		self.assertEqual({entry["guid"] for entry in unlinked.document_ids.vouchers.values()}, {None})
 		self.assertEqual(unlinked.names(), ["RE-2026-0815.pdf", "EXTF_Buchungsstapel_2026-04.csv"])
 		self.assertEqual({(row[10], row[19]) for row in batch_rows(unlinked)}, {("RE-2026-0815", "")})
+
+		# A file attached after the hand-over does not change the voucher: its id stands for the files of then.
+		site_data.attach(invoice, "nachtrag.pdf", site_data.minimal_pdf("A later page"))
+		again = reading.read(
+			site_data.COMPANY, first, last, SETTINGS, built.document_ids.confirmed().to_state()
+		)
+		self.assertEqual(again.data["vouchers"][0]["file"], os.path.abspath(attached.get_full_path()))
+		self.assertTrue(any("attached after its first hand-over are left out" in n for n in again.notes))
 
 	def test_a_build_requires_the_vendors_schema_by_default(self):
 		first, last = "2026-04-20", "2026-04-22"
