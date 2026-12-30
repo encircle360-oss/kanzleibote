@@ -119,7 +119,14 @@ class CancellationTest(HandoverTestCase):
 		invoice.cancel()
 		amended = frappe.copy_doc(invoice)
 		amended.update(
-			{"amended_from": invoice.name, "posting_date": str(self.today), "bill_date": str(self.today)}
+			{
+				"amended_from": invoice.name,
+				"docstatus": 0,
+				"posting_date": str(self.today),
+				"bill_date": str(self.today),
+				"due_date": str(self.today),
+				"payment_schedule": [],
+			}
 		)
 		amended.insert(ignore_permissions=True)
 		amended.submit()
