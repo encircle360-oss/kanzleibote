@@ -4,7 +4,7 @@ import pytest
 from conftest import CREATED_AT, build
 from make_example_pdfs import minimal_pdf
 
-from kanzleibote_format import document_files, document_package
+from kanzleibote_format import document_files, document_package, handover, model
 from kanzleibote_format.errors import HandoverRefused
 
 
@@ -51,7 +51,7 @@ def test_split_by_size(write_input, tmp_path):
 	assert len(result.packages) == 4
 
 
-def test_real_limits_match_datev_sources():
+def test_the_limits_match_the_published_sources():
 	assert document_package.MAX_DOCUMENTS_PER_PACKAGE == 4999
 	assert document_package.MAX_ZIP_ENTRIES == 5000
 	assert document_files.MAX_FILE_BYTES == 20_000_000
@@ -65,6 +65,49 @@ def test_stale_parts_of_an_earlier_run_are_removed(write_input, tmp_path, monkey
 	monkeypatch.setattr(document_package, "MAX_DOCUMENTS_PER_PACKAGE", 4999)
 	build(write_input(many_vouchers(5)), out, tmp_path / "s.json", created_at=CREATED_AT)
 	assert sorted(p.name for p in out.glob("package-*.zip")) == ["package-2026-11.zip"]
+
+
+def test_only_the_exact_package_parts_of_the_period_are_removed(write_input, tmp_path):
+	"""Without the list of an earlier write, a package of another period whose label starts the same stays."""
+	out = tmp_path / "o"
+	out.mkdir()
+	for name in ("package-2026-11-part01.zip", "package-2026-11-test.zip", "package-2026-11x.zip"):
+		(out / name).write_bytes(b"older")
+	build(write_input(lambda d: None), out, tmp_path / "s.json", created_at=CREATED_AT)
+	assert sorted(p.name for p in out.glob("package-*.zip")) == [
+		"package-2026-11-test.zip",
+		"package-2026-11.zip",
+		"package-2026-11x.zip",
+	]
+
+
+def test_a_failed_write_leaves_no_file_behind(write_input, tmp_path, monkeypatch):
+	out = tmp_path / "o"
+	out.mkdir()
+	(out / "keep.pdf").write_bytes(b"%PDF-1.4 kept")
+	period = model.load_file(write_input(lambda d: None))
+	built = handover.build_package(period, created_at=CREATED_AT)
+
+	def full(*_):
+		raise OSError("no space left on device")
+
+	monkeypatch.setattr(handover.shutil, "copyfile", full)
+	monkeypatch.setattr(handover.os, "replace", full)
+	with pytest.raises(OSError, match="no space"):
+		handover.write(built, out)
+	assert sorted(p.name for p in out.iterdir()) == ["keep.pdf"]
+
+
+def test_a_broken_list_of_written_files_is_ignored(write_input, tmp_path):
+	out = tmp_path / "o"
+	out.mkdir()
+	(out / handover.MANIFEST).write_text("[1, 2]", encoding="utf-8")
+	(out / "other.pdf").write_bytes(b"%PDF-1.4")
+	build(write_input(lambda d: None), out, tmp_path / "s.json", created_at=CREATED_AT)
+	assert (out / "other.pdf").exists()
+	(out / handover.MANIFEST).write_text("{", encoding="utf-8")
+	build(write_input(lambda d: None), out, tmp_path / "s.json", created_at=CREATED_AT)
+	assert (out / "other.pdf").exists()
 
 
 def test_file_over_20_mb_is_refused(write_input, tmp_path):

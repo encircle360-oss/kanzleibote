@@ -1,5 +1,6 @@
 """The example periods of examples/ as writable copies with their PDFs generated, and `build`, which runs a whole
-package hand-over the way the command line does: read the input, build, write the files, keep the state."""
+package hand-over the way the command line does: read the input, lock and load the state, build, save the state with
+the new ids pending, write the files and confirm the state."""
 
 import copy
 import json
@@ -35,11 +36,13 @@ class Result:
 
 def build(input_path: Path, out: Path, state: Path | None = None, **options) -> Result:
 	period = model.load_file(input_path)
-	state = Path(state) if state else Path(out) / document_ids.state_file_name(period.purpose)
-	ids = document_ids.load_file(state, period.company.client, period.purpose)
-	built = handover.build_package(period, ids, **options)
-	paths = handover.write(built, out)
-	document_ids.save_file(built.document_ids, state)
+	state = Path(state) if state else document_ids.default_state_path(period.company.client, period.purpose)
+	with document_ids.locked(state):
+		ids = document_ids.load_file(state, period.company.client, period.purpose)
+		built = handover.build_package(period, ids, **options)
+		document_ids.save_file(built.document_ids, state)
+		paths = handover.write(built, out)
+		document_ids.save_file(built.document_ids.confirmed(), state)
 	packages = [path for path in paths if path.suffix == ".zip"]
 	batch = next(path for path in paths if path.suffix == ".csv")
 	return Result(packages, batch, state, built.warnings, built.documents, built.bookings)
@@ -93,3 +96,11 @@ def no_schema_by_default(monkeypatch, tmp_path_factory):
 	"""The tests run without the vendor's schema unless they ask for it (test_schema.py), so that a cache on the
 	machine does not change what they see."""
 	monkeypatch.setenv("KANZLEIBOTE_XSD_DIR", str(tmp_path_factory.mktemp("no-schema")))
+
+
+@pytest.fixture(autouse=True)
+def state_dir(monkeypatch, tmp_path_factory):
+	"""The default place of the states, a folder of the test's own instead of the user's data folder."""
+	folder = tmp_path_factory.mktemp("states")
+	monkeypatch.setenv("KANZLEIBOTE_STATE_DIR", str(folder))
+	return folder

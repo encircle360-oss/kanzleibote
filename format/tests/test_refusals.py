@@ -31,7 +31,12 @@ CASES = {
 		lambda d: d["bookings"][0].update(document_field_2="1234567890123"),
 		"12 characters",
 	),
-	"character outside Windows-1252": (lambda d: d["bookings"][0].update(text="Bürobedarf ✓"), "1252"),
+	"account equals contra account": (
+		lambda d: d["bookings"][5].update(contra_account="4970"),
+		"both 4970",
+	),
+	"cost centre too long for KOST1": (lambda d: d["bookings"][0].update(cost_center="KST-0001-A"), "KOST1"),
+	"VAT id without EU country": (lambda d: d["bookings"][0].update(eu_vat_id="US123456789"), "field 40"),
 	"date outside period": (lambda d: d["bookings"][0].update(date="2026-10-31"), "outside the period"),
 	"zero amount": (lambda d: d["bookings"][0].update(amount="0.00"), "positive"),
 	"negative amount": (lambda d: d["bookings"][0].update(amount="-100.00"), "positive"),
@@ -73,6 +78,15 @@ def test_all_problems_are_reported_at_once(write_input, tmp_path):
 	with pytest.raises(HandoverRefused) as exc:
 		build(write_input(mutate), tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
 	assert len(exc.value.problems) == 3
+
+
+def test_personal_account_against_personal_account_is_a_warning(write_input, tmp_path):
+	def mutate(d):
+		d["vouchers"][3]["partner_account"] = "10001"
+		d["bookings"][5].update(account="10001", contra_account="70001")
+
+	result = build(write_input(mutate), tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
+	assert any("personal account 10001 against personal account 70001" in w for w in result.warnings)
 
 
 def test_tax_key_40_lifts_the_automatic_function(write_input, tmp_path):

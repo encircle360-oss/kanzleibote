@@ -112,7 +112,32 @@ def test_a_voucher_without_document_image_is_booked_without_a_link(write_input, 
 	last = result.batch.read_bytes().decode("cp1252").split("\r\n")[-2].split(";")
 	assert last[10] == '"BK-2026-0011"' and last[19] == '""'
 	state = json.loads(result.state.read_text(encoding="utf-8"))
-	assert "other|BK-2026-0011" not in state["documents"]
+	entry = state["vouchers"]["other|BK-2026-0011"]
+	assert entry["guid"] is None and entry["period"] == "2026-11" and "pending" not in entry
+	build(write_input(mutate), tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
+	assert json.loads(result.state.read_text(encoding="utf-8"))["vouchers"]["other|BK-2026-0011"] == entry
+
+
+def test_an_invoice_without_document_image_is_refused_unless_released_with_a_reason(write_input, tmp_path):
+	def without_image(d):
+		d["vouchers"][0].pop("file")
+
+	with pytest.raises(HandoverRefused, match="invoice without a document image is refused"):
+		build(write_input(without_image), tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
+
+	def released(d):
+		without_image(d)
+		d["vouchers"][0]["document_missing_reason"] = "Beleg beim Lieferanten angefordert"
+
+	result = build(write_input(released), tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
+	assert result.documents == 3
+	assert any("'Beleg beim Lieferanten angefordert'" in warning for warning in result.warnings)
+
+
+def test_a_release_next_to_an_image_is_refused():
+	refused_with(
+		lambda d: d["vouchers"][0].update(document_missing_reason="kein Beleg"), "has a document image"
+	)
 
 
 def test_a_period_whose_vouchers_have_no_image_has_only_a_batch(write_input, tmp_path):
@@ -120,9 +145,38 @@ def test_a_period_whose_vouchers_have_no_image_has_only_a_batch(write_input, tmp
 		for voucher in d["vouchers"]:
 			voucher.pop("file")
 			voucher.pop("attachments", None)
+			voucher["document_missing_reason"] = "Belege folgen auf Papier"
 
 	result = build(write_input(mutate), tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
 	assert result.packages == [] and result.documents == 0
+
+
+def test_a_source_identifies_a_voucher_once():
+	def twice(d):
+		d["vouchers"][0]["source"] = "Purchase Invoice ACC-PINV-2026-00041"
+		d["vouchers"][1]["source"] = "Purchase Invoice ACC-PINV-2026-00041"
+
+	refused_with(twice, "duplicate source")
+
+
+def test_the_optional_fields_of_a_row_and_a_voucher_are_read():
+	data = example_input()
+	data["vouchers"][0].update(source="Purchase Invoice X-1", document_date="2026-11-01")
+	data["bookings"][0].update(
+		cost_center="100", due_date="2026-12-03", service_date="2026-10-31", eu_vat_id="ATU12345678"
+	)
+	period = model.load(data)
+	assert (period.vouchers[0].source, period.vouchers[0].document_date) == (
+		"Purchase Invoice X-1",
+		model.date(2026, 11, 1),
+	)
+	row = period.bookings[0]
+	assert (row.cost_center, row.due_date, row.service_date, row.eu_vat_id) == (
+		"100",
+		model.date(2026, 12, 3),
+		model.date(2026, 10, 31),
+		"ATU12345678",
+	)
 
 
 def test_amounts_are_decimals_with_two_places():
