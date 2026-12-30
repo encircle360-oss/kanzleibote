@@ -64,6 +64,11 @@ public class ItemStore {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final String STATE = "state";
   private static final String RESULT_AT = "result_at";
+  private static final String UNTIL = "until";
+
+  /** Log lines may be stamped up to this much before the placement, by a clock a little behind. */
+  static final java.time.Duration LOG_TOLERANCE = java.time.Duration.ofSeconds(2);
+
   private static final int SHARED_DIRECTORY = 02770;
   private static final Set<PosixFilePermission> SHARED_FILE =
       PosixFilePermissions.fromString("rw-rw----");
@@ -75,6 +80,7 @@ public class ItemStore {
   private final Path staging;
   private final Path items;
   private final Path keys;
+  private final Path latest;
   private final ReentrantLock lock = new ReentrantLock();
 
   public ItemStore(Path root, ResultLog results, Clock clock) {
@@ -85,8 +91,9 @@ public class ItemStore {
     this.staging = meta.resolve("staging");
     this.items = meta.resolve("items");
     this.keys = meta.resolve("keys");
+    this.latest = meta.resolve("latest");
     try {
-      for (Path directory : List.of(meta, staging, items, keys)) {
+      for (Path directory : List.of(meta, staging, items, keys, latest)) {
         if (!Files.isDirectory(directory)) {
           Files.createDirectories(directory);
           shareDirectory(directory);
@@ -147,6 +154,7 @@ public class ItemStore {
       write(id, folder, documents, item);
       setAll(item, FileState.WAITING);
       save(item);
+      bound(item);
       Files.writeString(keyFile, id);
       shareFile(keyFile);
       return new Placed(item, true);
@@ -154,6 +162,35 @@ public class ItemStore {
       throw new UncheckedIOException(e);
     } finally {
       lock.unlock();
+    }
+  }
+
+  /**
+   * Ends the result window of the earlier item of each placed name in the same folder of the same
+   * company at this placement, so that a later line for the name never changes the earlier item.
+   */
+  private void bound(ObjectNode item) throws IOException {
+    for (JsonNode file : item.withArray("files")) {
+      Path pointer =
+          latest.resolve(
+              Digests.sha256Hex(
+                  (item.path("company").asString()
+                          + "\0"
+                          + item.path("folder").asString()
+                          + "\0"
+                          + file.path("name").asString().toLowerCase(java.util.Locale.ROOT))
+                      .getBytes(StandardCharsets.UTF_8)));
+      if (Files.exists(pointer)) {
+        ObjectNode earlier = load(Files.readString(pointer).strip());
+        for (JsonNode node : earlier.withArray("files")) {
+          if (node.path("name").asString().equalsIgnoreCase(file.path("name").asString())) {
+            ((ObjectNode) node).put(UNTIL, item.path("created_at").asString());
+          }
+        }
+        save(earlier);
+      }
+      Files.writeString(pointer, item.path("id").asString());
+      shareFile(pointer);
     }
   }
 
@@ -247,7 +284,11 @@ public class ItemStore {
       return item;
     }
     Instant since =
-        Instant.parse(item.path("created_at").asString()).truncatedTo(ChronoUnit.SECONDS);
+        Instant.parse(item.path("created_at").asString())
+            .truncatedTo(ChronoUnit.SECONDS)
+            .minus(LOG_TOLERANCE);
+    String folderName = Path.of(item.path("folder").asString()).getFileName().toString();
+    boolean movedCounts = !Kind.PACKAGE.key().equals(item.path("kind").asString());
     String client = item.path("company").asString();
     Path folder = root.resolve(item.path("folder").asString());
     boolean changed = false;
@@ -256,7 +297,8 @@ public class ItemStore {
       ObjectNode file = (ObjectNode) node;
       String name = file.path("name").asString();
       Optional<ResultEntry> entry =
-          read.latest(client, name, since).filter(e -> replacesStoredResult(file, e));
+          read.latest(client, name, folderName, since, until(file), movedCounts)
+              .filter(e -> replacesStoredResult(file, e));
       entry.ifPresent(e -> record(file, e));
       FileState state =
           file.has(RESULT_AT)
@@ -278,6 +320,14 @@ public class ItemStore {
       save(item);
     }
     return item;
+  }
+
+  private static Instant until(ObjectNode file) {
+    return file.has(UNTIL)
+        ? Instant.parse(file.path(UNTIL).asString())
+            .truncatedTo(ChronoUnit.SECONDS)
+            .minus(LOG_TOLERANCE)
+        : null;
   }
 
   private static boolean replacesStoredResult(ObjectNode file, ResultEntry entry) {

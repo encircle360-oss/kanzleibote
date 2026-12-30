@@ -295,8 +295,8 @@ class ItemStoreTest {
         ResultLines.observed(
             "30.12.26 14:00:11.004",
             CLIENT_A,
-            "",
-            "ohne Belegtyp",
+            "incoming_invoices",
+            "Rechnungseingang",
             "package-x.pdf",
             "JobCreationFailed",
             "Das Unternehmen nutzt die neue Version der Belegablage. @@#DCO01301"));
@@ -317,16 +317,16 @@ class ItemStoreTest {
         ResultLines.observed(
             "30.12.26 14:00:08.200",
             CLIENT_A,
-            "",
-            "ohne Belegtyp",
+            "incoming_invoices",
+            "Rechnungseingang",
             "package-y.pdf",
             "FileDeletedOrMoved",
             null),
         ResultLines.observed(
             "30.12.26 14:00:10.740",
             CLIENT_A,
-            "",
-            "ohne Belegtyp",
+            "incoming_invoices",
+            "Rechnungseingang",
             "package-y.pdf",
             "JobProtocolEntriesSuccess",
             null));
@@ -438,11 +438,29 @@ class ItemStoreTest {
   }
 
   @Test
+  void aLaterItemBoundsOnlyTheFileOfItsOwnName() throws IOException {
+    Placed both =
+        store.place(
+            "multi",
+            a,
+            Kind.INVOICE_IN,
+            List.of(new Document("a.pdf", Samples.PDF), new Document("b.png", Samples.PNG)),
+            "multi");
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    clock.advance(java.time.Duration.ofMinutes(1));
+    place("k2", "a.pdf", Samples.PDF);
+
+    ObjectNode item = read(both);
+    assertThat(item.path("files").get(0).has("until")).isTrue();
+    assertThat(item.path("files").get(1).has("until")).isFalse();
+  }
+
+  @Test
   void entriesOlderThanThePlacementAreIgnored() throws IOException {
     logLines(
         "final20261230.log",
-        ResultLines.refused("2026-12-30 13:59:59", CLIENT_A, "a.pdf"),
-        ResultLines.succeeded("2026-12-30 13:59:59,999", CLIENT_A, "b.pdf"));
+        ResultLines.refused("2026-12-30 13:59:50", CLIENT_A, "a.pdf"),
+        ResultLines.succeeded("2026-12-30 13:59:57,999", CLIENT_A, "b.pdf"));
     Placed a = place("k1", "a.pdf", Samples.PDF);
     Placed b = place("k2", "b.pdf", Samples.PDF);
     Files.delete(root.resolve(FOLDER_A).resolve("b.pdf"));

@@ -28,7 +28,11 @@ public enum Outcome {
     return decisive;
   }
 
+  /** The outcome of a logged state; every state that ends in {@code Failed} is a refusal. */
   static Optional<Outcome> ofLogged(String value) {
-    return Arrays.stream(values()).filter(o -> o.logged.equals(value)).findFirst();
+    return Arrays.stream(values())
+        .filter(o -> o.logged.equals(value))
+        .findFirst()
+        .or(() -> value.endsWith("Failed") ? Optional.of(REFUSED) : Optional.empty());
   }
 }

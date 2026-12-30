@@ -23,6 +23,21 @@ public final class Results {
    * later counts. File names are compared without case, as on Windows.
    */
   public Optional<ResultEntry> latest(String client, String file, Instant since) {
+    return latest(client, file, null, since, null, true);
+  }
+
+  /**
+   * As {@link #latest(String, String, Instant)}, within a window and a folder: entries before
+   * {@code until} (null for open), naming the folder when they name one (null for any), and with
+   * {@code movedCounts} false a file leaving the folder decides nothing, as for a package.
+   */
+  public Optional<ResultEntry> latest(
+      String client,
+      String file,
+      String folder,
+      Instant since,
+      Instant until,
+      boolean movedCounts) {
     String name = file.toLowerCase(Locale.ROOT);
     List<Integer> matching =
         IntStream.range(0, entries.size())
@@ -30,7 +45,12 @@ public final class Results {
               ResultEntry entry = entries.get(i);
               return entry.client().equals(client)
                   && entry.file().toLowerCase(Locale.ROOT).equals(name)
-                  && !entry.time().isBefore(since);
+                  && (folder == null
+                      || entry.folder() == null
+                      || entry.folder().equalsIgnoreCase(folder))
+                  && !entry.time().isBefore(since)
+                  && (until == null || entry.time().isBefore(until))
+                  && (movedCounts || entry.outcome().decisive());
             })
             .boxed()
             .toList();

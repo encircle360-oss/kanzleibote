@@ -54,7 +54,8 @@ public final class ResultLog {
   private static final Pattern GERMAN =
       Pattern.compile(
           "^\\[?(\\d{2})\\.(\\d{2})\\.(\\d{4}|\\d{2}) (\\d{2}):(\\d{2}):(\\d{2})(?:[.,](\\d{1,9}))?");
-  private static final Pattern KEY = Pattern.compile("(?<!\\S)([A-Za-z][A-Za-z0-9_]*)=");
+  private static final Pattern KEY =
+      Pattern.compile("(?<!\\S)(mandant|category|documentName|file|state|details)=");
   private static final String DETAILS = "details=";
   private static final String CODE_MARK = "@@#";
 
@@ -103,15 +104,26 @@ public final class ResultLog {
     return files;
   }
 
+  /**
+   * The complete lines of a log file: a last line without its line break is still being written and
+   * is left for the next read, so that it is never cut inside a character.
+   */
   static String decode(byte[] content) {
     if (startsWith(content, 0xff, 0xfe)) {
-      return new String(content, 2, content.length - 2, StandardCharsets.UTF_16LE);
+      return completeLines(new String(content, 2, content.length - 2, StandardCharsets.UTF_16LE));
     }
     if (startsWith(content, 0xfe, 0xff)) {
-      return new String(content, 2, content.length - 2, StandardCharsets.UTF_16BE);
+      return completeLines(new String(content, 2, content.length - 2, StandardCharsets.UTF_16BE));
     }
     int start = startsWith(content, 0xef, 0xbb, 0xbf) ? 3 : 0;
-    ByteBuffer bytes = ByteBuffer.wrap(content, start, content.length - start);
+    int end = start;
+    for (int i = content.length - 1; i >= start; i--) {
+      if (content[i] == '\n') {
+        end = i + 1;
+        break;
+      }
+    }
+    ByteBuffer bytes = ByteBuffer.wrap(content, start, end - start);
     try {
       return StandardCharsets.UTF_8
           .newDecoder()
@@ -120,8 +132,12 @@ public final class ResultLog {
           .decode(bytes)
           .toString();
     } catch (CharacterCodingException e) {
-      return new String(content, Charset.forName("windows-1252"));
+      return new String(content, start, end - start, Charset.forName("windows-1252"));
     }
+  }
+
+  private static String completeLines(String text) {
+    return text.substring(0, text.lastIndexOf('\n') + 1);
   }
 
   private static boolean startsWith(byte[] content, int... prefix) {
@@ -167,7 +183,14 @@ public final class ResultLog {
       return Optional.empty();
     }
     return Optional.of(
-        new ResultEntry(time.get(), client.get(), file.get(), outcome.get(), reason, code));
+        new ResultEntry(
+            time.get(),
+            client.get(),
+            file.get(),
+            blankToNull(tokens.getOrDefault("documentName", "")),
+            outcome.get(),
+            reason,
+            code));
   }
 
   private static int detailsStart(String line) {

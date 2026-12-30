@@ -387,7 +387,7 @@ class ResultLogTest {
 
   @Test
   void decodesUtf8Utf16AndTheWindowsCodePage() throws IOException {
-    String line = ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf");
+    String line = ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf") + "\n";
     byte[][] encodings = {
       line.getBytes(StandardCharsets.UTF_8),
       concat(
@@ -420,13 +420,14 @@ class ResultLogTest {
 
   @Test
   void decodesFilesShorterThanAByteOrderMark() {
-    assertThat(ResultLog.decode(new byte[] {'x'})).isEqualTo("x");
+    assertThat(ResultLog.decode(new byte[] {'x'})).isEmpty();
+    assertThat(ResultLog.decode(new byte[] {'x', '\n'})).isEqualTo("x\n");
     assertThat(ResultLog.decode(new byte[0])).isEmpty();
   }
 
   private void write(String name, String content, int minute) throws IOException {
     Path file = log.resolve(name);
-    Files.writeString(file, content);
+    Files.writeString(file, content.endsWith("\n") ? content : content + "\n");
     Files.setLastModifiedTime(file, FileTime.from(BEFORE.plusSeconds(60L * minute)));
   }
 
