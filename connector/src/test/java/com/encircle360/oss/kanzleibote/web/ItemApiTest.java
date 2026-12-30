@@ -399,6 +399,7 @@ class ItemApiTest {
         OffsetDateTime.now(ZoneOffset.UTC)
             .plusMinutes(1)
             .truncatedTo(ChronoUnit.SECONDS)
+            .toInstant()
             .toString();
     Files.writeString(
         LOG.resolve("final20261230.log"), ResultLines.refused(later, A, "refused.pdf") + "\n");

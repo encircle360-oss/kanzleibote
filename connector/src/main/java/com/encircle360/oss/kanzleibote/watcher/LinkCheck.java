@@ -32,6 +32,9 @@ import org.springframework.stereotype.Component;
 @Component("links")
 public class LinkCheck implements HealthIndicator, ApplicationRunner {
 
+  /** The start of the name under which a site's staging folder that cannot be made is reported. */
+  public static final String STAGING = "staging of ";
+
   private static final Logger LOG = LoggerFactory.getLogger(LinkCheck.class);
   static final Duration CACHE = Duration.ofMinutes(1);
 
@@ -83,7 +86,7 @@ public class LinkCheck implements HealthIndicator, ApplicationRunner {
       } catch (IOException e) {
         failed
             .computeIfAbsent(company.key(), key -> new TreeMap<>())
-            .put("staging of " + company.site().name(), e.getClass().getSimpleName());
+            .put(STAGING + company.site().name(), e.getClass().getSimpleName());
         continue;
       }
       for (Path folder : new TreeSet<>(company.kinds().values())) {

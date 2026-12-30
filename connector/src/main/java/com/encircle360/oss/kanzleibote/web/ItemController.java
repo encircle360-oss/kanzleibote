@@ -185,15 +185,6 @@ public class ItemController {
       HttpServletRequest request)
       throws IOException {
     Route route = routing.route(company, kind);
-    if (route instanceof Route.Folder && !links.problems(route.company()).isEmpty()) {
-      throw new Refusal(
-          503,
-          "folder_not_usable",
-          "company "
-              + route.company()
-              + " has folders no file can be linked into: "
-              + links.problems(route.company()));
-    }
     if (!IDEMPOTENCY_KEY.matcher(key).matches()) {
       throw new Refusal(
           400,
@@ -206,7 +197,8 @@ public class ItemController {
     String digest = digest(route.company(), route.kind().key(), filename, body);
     Placed placed =
         switch (route) {
-          case Route.Folder folder -> store.place(key, folder, documents, digest);
+          case Route.Folder folder ->
+              store.place(key, folder, documents, digest, () -> refuseUnusable(folder));
           case Route.Mail mailRoute -> {
             MailCheck.check(documents, mail.limits().maxBytes().toBytes());
             yield store.queueMail(key, mailRoute, documents, digest);
@@ -271,6 +263,27 @@ public class ItemController {
         throw new Refusal(400, "incomplete_body", "body shorter than Content-Length");
       }
       return body;
+    }
+  }
+
+  /**
+   * Refuses a new item for a folder no file can be linked into: the folder itself, or the staging
+   * folder of its site, failed the link check.
+   */
+  private void refuseUnusable(Route.Folder route) {
+    String folder = route.folder().getFileName().toString();
+    for (var problem : links.problems(route.company()).entrySet()) {
+      if (problem.getKey().equals(folder) || problem.getKey().startsWith(LinkCheck.STAGING)) {
+        throw new Refusal(
+            503,
+            "folder_not_usable",
+            "no file can be linked into the folder "
+                + folder
+                + ": "
+                + problem.getKey()
+                + " "
+                + problem.getValue());
+      }
     }
   }
 
