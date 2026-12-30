@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 c71217e58d5f73936094e50cb286343cae6734d84487d9bb695fe4f6c3435db2 -->
+<!-- translated from docs/en/erpnext.md sha256 7e877c5b2a2d5675763a330dc3cc5a3f62ec6c358f1d7820d1ab887590c8ce14 -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -101,7 +101,7 @@ Ein im Zeitraum stornierter Beleg ohne unveränderliches Hauptbuch hat seine Ein
 
 ## Unternehmensnummern
 
-Die Übergabe braucht Nummern, die ERPNext nicht führt. Die Leseseite nimmt sie als ausdrückliches Argument, ein Mapping, das `kanzleibote.settings.read` prüft:
+Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu einer ERPNext-Company, ebenso eine Übergabe: `read` und `build` nehmen das Unternehmen und seine Einstellungen, jede Abfrage filtert nach diesem Unternehmen, und nichts Siteweites gilt für ein zweites Unternehmen. Die Leseseite nimmt die Nummern als ausdrückliches Argument, ein Mapping, das `kanzleibote.settings.read` prüft:
 
 | Einstellung | Bedeutung |
 |---|---|

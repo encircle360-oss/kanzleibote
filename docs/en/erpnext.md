@@ -100,7 +100,7 @@ A voucher cancelled within the period without the immutable ledger has both its 
 
 ## Company numbers
 
-The hand-over needs numbers ERPNext does not keep. The read side takes them as an explicit argument, a mapping checked by `kanzleibote.settings.read`:
+The hand-over needs numbers ERPNext does not keep. They belong to one ERPNext Company each, and so does a hand-over: `read` and `build` take the company and its settings, every query filters by that company, and nothing site-wide applies to a second company. The read side takes the numbers as an explicit argument, a mapping checked by `kanzleibote.settings.read`:
 
 | Setting | Meaning |
 |---|---|
