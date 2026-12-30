@@ -4,6 +4,7 @@ the sweep, a refusal keeps its reason and code, the description guards company a
 the token appears in no row, message or log."""
 
 import secrets
+from unittest import mock
 
 import frappe
 
@@ -22,6 +23,9 @@ def setUpModule():
 class DeliveryTestCase(HandoverTestCase):
 	def setUp(self):
 		super().setUp()
+		patcher = mock.patch.object(delivery, "commit")
+		patcher.start()
+		self.addCleanup(patcher.stop)
 		self.token = secrets.token_urlsafe(32)
 		self.fake = FakeConnector(
 			self.token, {COMPANY_KEY: {"package": "folder", "invoice-in": "mail", "other": "folder"}}
@@ -70,7 +74,8 @@ class DeliverTest(DeliveryTestCase):
 		)
 
 		delivery.deliver(doc.name, retry_refused=True)
-		frappe.db.set_value("Handover File", row.name, "connector_item_id", None)
+		# A job that handed the file in and stopped before it stored the item: the same key brings the same item.
+		frappe.db.set_value("Handover File", row.name, {"connector_item_id": None, "state": "Ready"})
 		delivery.deliver(doc.name)
 		self.assertEqual(len(self.fake.items), 1)
 		self.assertEqual(self.package(doc.name).connector_item_id, item["id"])
