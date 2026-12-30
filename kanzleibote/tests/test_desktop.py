@@ -593,6 +593,12 @@ class SignatureCheckTest(TestCase):
 		self.assertNotEqual(result.returncode, 0)
 		self.assertNotIn("revocation list", result.stderr)
 
+	def test_the_digest_check_does_not_need_the_revocation_list(self):
+		output = "HTTP failure: Failed to get data from http://crl.example.invalid/ca.crl\n" + signature(
+			0, "/C=US/O=Example Corporation/CN=Example Corporation", verified="failed"
+		)
+		self.assertEqual(check_signature(output, "digest", 1, "O=Example Corporation").returncode, 0)
+
 	def test_no_signature_fails(self):
 		self.assertNotEqual(check_signature("Succeeded\n", "chain").returncode, 0)
 

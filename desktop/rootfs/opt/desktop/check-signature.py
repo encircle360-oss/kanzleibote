@@ -8,6 +8,8 @@ MODE digest: for publishers whose code-signing roots are not in public trust sto
              digest must match the file. The pinned hash that desktop-setup checks as well is then mandatory.
 In both modes, the file must carry at least one signature, and the leaf signer of every signature must carry the
 subject component SIGNER, such as "CN=Example eG" (exactly, not as part of a longer value).
+The chain check needs the certificate authorities' revocation lists, which osslsigncode fetches over HTTP; when it
+could not fetch one, the first problem named says so.
 """
 
 import re
@@ -17,6 +19,8 @@ SIGNER_SECTION = re.compile(r"^Signer's certificate:", re.M)
 SUBJECT = re.compile(r"^\s*Subject:\s*(.+?)\s*$", re.M)
 CURRENT = re.compile(r"^Current message digest\s*:\s*(\S+)", re.M)
 CALCULATED = re.compile(r"^Calculated message digest\s*:\s*(\S+)", re.M)
+# osslsigncode's words when it could not fetch a certificate authority's revocation list (the second spelling is its own).
+REVOCATION_LIST_UNREACHABLE = re.compile(r"Failed to get data|Faild to get CRL")
 
 
 def signers(output: str) -> list[str]:
@@ -36,6 +40,8 @@ def carries(subject: str, component: str) -> bool:
 
 def problems(output: str, mode: str, component: str, status: int) -> list[str]:
 	found = []
+	if mode == "chain" and REVOCATION_LIST_UNREACHABLE.search(output):
+		found.append("the revocation list could not be fetched: check firewall or proxy for HTTP (port 80)")
 	subjects = signers(output)
 	if not subjects:
 		found.append("the file carries no signature")

@@ -54,10 +54,13 @@ download() {
 # must match the file, for publishers whose code-signing roots are not in public trust stores
 # (Microsoft), where the pinned hash from the publisher's release metadata is mandatory.
 verify_signer() {
-  local file="$1" component="$2" mode="$3" output status=0
+  local file="$1" component="$2" mode="$3" output status=0 result
   output="$(osslsigncode verify -in "$file" 2>&1)" || status=$?
-  printf '%s\n' "$output" | python3 -I /opt/desktop/check-signature.py "$mode" "$component" "$status" \
-    || fail "the signatures of $(basename "$file") do not pass the $mode check"
+  if result="$(printf '%s\n' "$output" | python3 -I /opt/desktop/check-signature.py "$mode" "$component" "$status" 2>&1)"; then
+    echo "desktop-setup: $(basename "$file"): $result"
+  else
+    fail "$(basename "$file") does not pass the $mode check: ${result//$'\n'/; }"
+  fi
 }
 
 # Checks $1 against the hex digest $3 with algorithm $2 (sha256|sha512); empty digest = skip.
