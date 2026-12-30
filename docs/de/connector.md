@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 e1f27a8230636478b829a27125cfde293a7ee6abc32cad6c30a425ddc076dab5 -->
+<!-- translated from docs/en/connector.md sha256 696c5dde386bc50721b62dfa894f00ce385f2dbb9b4f998d244c892a16eb02f7 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -43,7 +43,7 @@ Der Connector teilt das Dokumenten-Volume und den PID-Namensraum des Desktops, d
 
 ## Installation
 
-Der Connector läuft als zweiter Container neben dem Desktop. Die Dokumentation des Desktops beschreibt den ganzen Aufbau mit Compose und Kubernetes; der eigene Teil des Connectors ist dieser:
+Der Connector läuft als zweiter Container neben dem Desktop. Die Seite [Bereitstellung](bereitstellung.md) beschreibt den ganzen Aufbau mit Compose und Kubernetes, [Desktop](desktop.md) den Desktop und [Anmeldung](anmeldung.md) die Anmeldung; der eigene Teil des Connectors ist dieser:
 
 ```yaml
 connector:
@@ -279,5 +279,6 @@ Der Native-Image-Builder ist auf 6 GB Heap begrenzt. Der CI-Workflow `connector.
 
 - **Das vollständige Format einer Zeile des Ergebnisprotokolls.** Bekannt sind nur die Bruchstücke oben; die Zeitstempelformate, die der Parser annimmt, sind Annahmen.
 - **Dass das Programm ein Paket aus dem Unternehmensordner selbst hochlädt.** Der Connector legt die Art `package` dort ab, neben die Belegart-Ordner; dass die XML-Schnittstelle des Programms es von dort nimmt, ist eine Annahme.
+- **Ein eigener Paketordner je Unternehmen.** Nimmt das Programm Pakete aus einem anderen Ordner, kann der Ordner später eine Einstellung je Unternehmen werden.
 - **Die Ordnernamen aller Belegarten.** Gesehen sind bisher die sieben in der Tabelle; andere stehen unter `unknownFolders`.
 - **Was das Programm mit einer abgelehnten Datei tut**: ob es sie im Ordner lässt, verschiebt oder löscht. Der Zustand folgt in jedem Fall dem Protokoll.

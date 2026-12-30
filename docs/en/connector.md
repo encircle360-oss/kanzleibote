@@ -42,7 +42,7 @@ The connector shares the documents volume and the desktop's PID namespace, so th
 
 ## Installation
 
-The connector runs as a second container next to the desktop. The desktop's documentation describes the whole setup with compose and Kubernetes; the connector's own part is this:
+The connector runs as a second container next to the desktop. The page [Deployment](deployment.md) describes the whole setup with compose and Kubernetes, [Desktop](desktop.md) the desktop and [Sign-in](sign-in.md) the sign-in; the connector's own part is this:
 
 ```yaml
 connector:
@@ -278,5 +278,6 @@ The native image builder is capped at 6 GB of heap. The CI workflow `connector.y
 
 - **The full format of a line of the result log.** Only the fragments above are known; the timestamp formats the parser accepts are assumptions.
 - **That the program uploads a package from the company folder itself.** The connector places the `package` kind there, beside the document type folders; that the program's XML interface takes it from there is an assumption.
+- **A package folder of its own per company.** Should the program take packages from another folder, the folder can become a setting per company later.
 - **The folder names of all document types.** Seen so far are the seven in the table; others are listed under `unknownFolders`.
 - **What the program does with a refused file**: whether it leaves it in the folder, moves it or deletes it. The state follows the log either way.
