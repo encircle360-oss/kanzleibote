@@ -1,5 +1,6 @@
 # SKETCH, NOT TESTED END TO END. The second desktop takes no connection at all (its remote view is reached with
-# kubectl port-forward); out: DNS, and HTTPS to addresses outside the private ranges, IPv4 and IPv6.
+# kubectl port-forward); out: DNS, HTTPS and, for the certificate revocation lists, HTTP to addresses outside the
+# private ranges, IPv4 and IPv6.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -34,3 +35,7 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+        # The certificate authorities' revocation lists, which the first start's signature check fetches; they are
+        # signed themselves, so plain HTTP is the norm for them.
+        - protocol: TCP
+          port: 80

@@ -1,7 +1,7 @@
 # An example, effective only where the cluster's network plugin enforces NetworkPolicies. In: the connector's port
 # from pods that carry the label kanzleibote-client: "true" (label the pods of the system that hands files in),
-# nothing else, so that no pod reaches the remote view. Out: DNS, and HTTPS to addresses outside the private
-# ranges for the downloads of the first start, the sign-in and the uploads.
+# nothing else, so that no pod reaches the remote view. Out: DNS, HTTPS to addresses outside the private ranges
+# for the downloads of the first start, the sign-in and the uploads, and HTTP for certificate revocation lists.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -44,3 +44,7 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+        # The certificate authorities' revocation lists, which the first start's signature check fetches; they are
+        # signed themselves, so plain HTTP is the norm for them.
+        - protocol: TCP
+          port: 80
