@@ -127,8 +127,7 @@ class ItemStoreTest {
 
   @Test
   void aTargetWithoutAClientTakesNoFile() throws IOException {
-    Files.writeString(
-        store.targetsFile(), "{\"invoice-in\": {\"folder\": \"" + FOLDER_A + "\"}}");
+    Files.writeString(store.targetsFile(), "{\"invoice-in\": {\"folder\": \"" + FOLDER_A + "\"}}");
 
     assertThatThrownBy(() -> place("k1", "a.pdf", Samples.PDF))
         .isInstanceOfSatisfying(

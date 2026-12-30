@@ -2,6 +2,7 @@ package com.encircle360.oss.kanzleibote.watcher;
 
 import com.encircle360.oss.kanzleibote.config.KanzleiboteProperties;
 import com.encircle360.oss.kanzleibote.store.ItemStore;
+import com.encircle360.oss.kanzleibote.store.Targets;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,8 +21,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The health component {@code watcher}: whether the program runs, whether a sign-in is stored and
- * an estimate of when it ends, the desktop's setup state, and the configured targets. Up while the
- * program runs; liveness and readiness do not depend on it.
+ * an estimate of when it ends, the desktop's setup state, the configured targets with their clients
+ * and the entries of targets.json that cannot be used. Up while the program runs; liveness and
+ * readiness do not depend on it.
  */
 @Component("watcher")
 public class WatcherHealthIndicator implements HealthIndicator {
@@ -44,12 +46,18 @@ public class WatcherHealthIndicator implements HealthIndicator {
     health.withDetail("pids", pids);
     health.withDetail("session", session());
     health.withDetail("setup", setup());
-    Map<String, String> targets = new TreeMap<>();
-    store
-        .targets()
+    Targets configured = store.targets();
+    Map<String, Map<String, String>> targets = new TreeMap<>();
+    configured
+        .usable()
         .forEach((target, folder) ->
-            targets.put(target.key(), store.root().relativize(folder).toString()));
+            targets.put(
+                target.key(),
+                Map.of(
+                    "folder", store.root().relativize(folder.folder()).toString(),
+                    "client", folder.client())));
     health.withDetail("targets", targets);
+    health.withDetail("refusedTargets", configured.refused());
     return health.build();
   }
 

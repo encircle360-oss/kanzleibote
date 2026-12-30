@@ -44,12 +44,11 @@ class ResultLogTest {
   void readsASuccessAndAFileThatLeftTheFolder() {
     assertThat(parse(ResultLines.succeeded("2026-12-30 14:06:00", "29098-55003", "a.pdf")))
         .get()
-        .satisfies(
-            e -> {
-              assertThat(e.outcome()).isEqualTo(Outcome.UPLOADED);
-              assertThat(e.reason()).isNull();
-              assertThat(e.code()).isNull();
-            });
+        .satisfies(e -> {
+          assertThat(e.outcome()).isEqualTo(Outcome.UPLOADED);
+          assertThat(e.reason()).isNull();
+          assertThat(e.code()).isNull();
+        });
     assertThat(parse(ResultLines.moved("2026-12-30 14:06:01", "29098-55003", "a.pdf")))
         .get()
         .extracting(ResultEntry::outcome)
@@ -143,13 +142,15 @@ class ResultLogTest {
   @Test
   void nothingWithoutALogFolder() {
     assertThat(new ResultLog(null, BERLIN).read().latest("1001-1", "a.pdf", BEFORE)).isEmpty();
-    assertThat(new ResultLog(log.resolve("missing"), BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
+    assertThat(
+            new ResultLog(log.resolve("missing"), BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
         .isEmpty();
   }
 
   @Test
   void readsOnlyLogFilesAndSkipsWhatItCannotRead() throws IOException {
-    Files.writeString(log.resolve("notes.txt"), ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"));
+    Files.writeString(
+        log.resolve("notes.txt"), ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"));
     Files.createDirectory(log.resolve("folder.log"));
 
     assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE)).isEmpty();
@@ -242,7 +243,9 @@ class ResultLogTest {
     String line = ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf");
     byte[][] encodings = {
       line.getBytes(StandardCharsets.UTF_8),
-      concat(new byte[] {(byte) 0xef, (byte) 0xbb, (byte) 0xbf}, line.getBytes(StandardCharsets.UTF_8)),
+      concat(
+          new byte[] {(byte) 0xef, (byte) 0xbb, (byte) 0xbf},
+          line.getBytes(StandardCharsets.UTF_8)),
       concat(new byte[] {(byte) 0xff, (byte) 0xfe}, line.getBytes(StandardCharsets.UTF_16LE)),
       concat(new byte[] {(byte) 0xfe, (byte) 0xff}, line.getBytes(StandardCharsets.UTF_16BE)),
       line.getBytes(Charset.forName("windows-1252")),

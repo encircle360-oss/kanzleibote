@@ -13,6 +13,8 @@ public class InvalidConfigurationFailureAnalyzer
         cause.getMessage(),
         "Set "
             + ApiToken.VARIABLE
+            + " or "
+            + ApiToken.FILE_VARIABLE
             + " and the keys under kanzleibote.* as docs/en/connector.md describes.",
         cause);
   }

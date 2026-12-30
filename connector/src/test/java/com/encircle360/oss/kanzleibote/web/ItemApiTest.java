@@ -62,7 +62,7 @@ class ItemApiTest {
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
-    registry.add("KANZLEIBOTE_API_TOKEN", () -> TOKEN);
+    registry.add("kanzleibote.api-token", () -> TOKEN);
     registry.add("kanzleibote.root", ROOT::toString);
     registry.add("kanzleibote.watcher.proc", PROC::toString);
     registry.add("kanzleibote.watcher.process-name", () -> "Program.exe");
@@ -238,7 +238,10 @@ class ItemApiTest {
     HttpResponse<String> created = post("invoice-in", "refused.pdf", Samples.PDF, "log-1", TOKEN);
     String id = JSON.readTree(created.body()).path("id").asString();
     String later =
-        OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1).truncatedTo(ChronoUnit.SECONDS).toString();
+        OffsetDateTime.now(ZoneOffset.UTC)
+            .plusMinutes(1)
+            .truncatedTo(ChronoUnit.SECONDS)
+            .toString();
     Files.writeString(
         LOG.resolve("upload.log"), ResultLines.refused(later, "1001-1", "refused.pdf") + "\n");
 

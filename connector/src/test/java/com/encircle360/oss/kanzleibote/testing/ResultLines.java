@@ -30,13 +30,21 @@ public final class ResultLines {
 
   /** A line after the upload's protocol entries were written. */
   public static String succeeded(String time, String client, String file) {
-    return time + " INFO  [Upload] mandant=" + client + " file=" + file
+    return time
+        + " INFO  [Upload] mandant="
+        + client
+        + " file="
+        + file
         + " state=JobProtocolEntriesSuccess";
   }
 
   /** A line after the file left the watched folder. */
   public static String moved(String time, String client, String file) {
-    return time + " INFO  [Watcher] mandant=" + client + " file=" + file
+    return time
+        + " INFO  [Watcher] mandant="
+        + client
+        + " file="
+        + file
         + " state=FileDeletedOrMoved";
   }
 }

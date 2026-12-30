@@ -2,32 +2,31 @@ package com.encircle360.oss.kanzleibote.store;
 
 import com.encircle360.oss.kanzleibote.check.Document;
 import com.encircle360.oss.kanzleibote.check.Refusal;
+import com.encircle360.oss.kanzleibote.result.Outcome;
+import com.encircle360.oss.kanzleibote.result.ResultEntry;
+import com.encircle360.oss.kanzleibote.result.ResultLog;
+import com.encircle360.oss.kanzleibote.result.Results;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.EnumMap;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -35,30 +34,40 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Item records and the atomic placement of files into watched folders. Layout below the documents
- * root, one file system shared with the desktop program:
+ * root, one file system shared with the upload program:
  *
  * <pre>
- * root/belege/...            client folders with document-type subfolders, made and watched by the program
- * root/archiv/               the program's archive folder
- * root/.kanzleibote/targets.json  target -> watched folder, relative to root
- * root/.kanzleibote/staging/      files being written, never watched
- * root/.kanzleibote/items/        one JSON record per item
- * root/.kanzleibote/keys/         idempotency key digest -> item id
+ * root/belege/...                  client folders with document-type subfolders, watched by the program
+ * root/archiv/                     the program's archive folder, never a target
+ * root/.kanzleibote/targets.json   target -> watched folder and client
+ * root/.kanzleibote/staging/       files being written, never watched
+ * root/.kanzleibote/items/         one JSON record per item
+ * root/.kanzleibote/keys/          idempotency key digest -> item id
  * </pre>
  *
  * <p>A file is written and synced in the staging folder, then hard-linked into the watched folder:
  * the program never sees a partly written file, and an existing file of the same name is never
- * replaced. A target without an entry in targets.json is refused, so nothing is placed before the
- * folders exist in the program and are mapped.
+ * replaced. A target that is not mapped to a folder and a client is refused, so nothing is placed
+ * before the folders exist in the program and are mapped.
+ *
+ * <p>The state of a file comes from the program's result log, for the client of the item's target
+ * and the file's name, from the second of the placement on. A result once read is kept, so that it
+ * survives the rotation of the log; only a newer refusal or success replaces it. Without a result
+ * the file is {@code waiting} while it is in its folder and {@code gone} after. Content found
+ * elsewhere, such as in the archive, decides nothing: the same document may belong to another
+ * client.
  */
 public class ItemStore {
 
   private static final Pattern ITEM_ID = Pattern.compile("^[0-9a-f]{32}$");
   private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static final String STATE = "state";
+  private static final String RESULT_AT = "result_at";
 
   private final Path root;
   private final Path archive;
-  private final Path logDirectory;
+  private final ResultLog results;
+  private final Clock clock;
   private final Path meta;
   private final Path staging;
   private final Path items;
@@ -66,10 +75,11 @@ public class ItemStore {
   private final Path targetsFile;
   private final ReentrantLock lock = new ReentrantLock();
 
-  public ItemStore(Path root, Path archive, Path logDirectory) {
+  public ItemStore(Path root, Path archive, ResultLog results, Clock clock) {
     this.root = root.toAbsolutePath().normalize();
     this.archive = archive.toAbsolutePath().normalize();
-    this.logDirectory = logDirectory;
+    this.results = results;
+    this.clock = clock;
     this.meta = this.root.resolve(".kanzleibote");
     this.staging = meta.resolve("staging");
     this.items = meta.resolve("items");
@@ -92,42 +102,29 @@ public class ItemStore {
     return targetsFile;
   }
 
-  /** The configured targets whose folder exists inside the root and outside reserved folders. */
-  public Map<Target, Path> targets() {
-    Map<Target, Path> result = new EnumMap<>(Target.class);
-    JsonNode mapping;
-    try {
-      mapping = JSON.readTree(Files.readString(targetsFile));
-    } catch (IOException | JacksonException e) {
-      return result;
-    }
-    for (Map.Entry<String, JsonNode> entry : mapping.properties()) {
-      Optional<Target> target = Target.ofKey(entry.getKey());
-      if (target.isEmpty() || !entry.getValue().isString()) {
-        continue;
-      }
-      Path folder = root.resolve(entry.getValue().asString()).normalize();
-      boolean inside = folder.startsWith(root) && !folder.equals(root);
-      boolean reserved = folder.startsWith(meta) || folder.startsWith(archive);
-      if (inside && !reserved && Files.isDirectory(folder)) {
-        result.put(target.get(), folder);
-      }
-    }
-    return result;
+  /** The targets of targets.json, usable or refused. */
+  public Targets targets() {
+    return Targets.read(targetsFile, root, List.of(meta, archive));
   }
 
-  private Path watched(Target target) {
-    Path folder = targets().get(target);
+  private TargetFolder watched(Target target) {
+    Targets targets = targets();
+    TargetFolder folder = targets.usable().get(target);
     if (folder == null) {
+      String problem = targets.refused().get(target.key());
       throw new Refusal(
-          503, "target_not_configured", "target " + target.key() + " has no watched folder yet");
+          503,
+          "target_not_configured",
+          problem == null
+              ? "target " + target.key() + " has no watched folder yet"
+              : "target " + target.key() + " cannot be used: it " + problem);
     }
     return folder;
   }
 
   public Placed place(
       String idempotencyKey, Target target, List<Document> documents, String requestDigest) {
-    Path keyFile = keys.resolve(sha256Hex(idempotencyKey.getBytes(StandardCharsets.UTF_8)));
+    Path keyFile = keys.resolve(Digests.sha256Hex(idempotencyKey.getBytes(StandardCharsets.UTF_8)));
     lock.lock();
     try {
       if (Files.exists(keyFile)) {
@@ -136,9 +133,10 @@ public class ItemStore {
           throw new Refusal(
               409, "idempotency_conflict", "idempotency key was used for a different request");
         }
-        return new Placed(refresh(item), false);
+        return new Placed(refresh(item, results.read()), false);
       }
-      Path folder = watched(target);
+      TargetFolder watched = watched(target);
+      Path folder = watched.folder();
       for (Document document : documents) {
         if (Files.exists(folder.resolve(document.name()))) {
           throw new Refusal(
@@ -150,7 +148,8 @@ public class ItemStore {
       item.put("id", id);
       item.put("target", target.key());
       item.put("folder", root.relativize(folder).toString());
-      item.put("created_at", now());
+      item.put("client", watched.client());
+      item.put("created_at", clock.instant().truncatedTo(ChronoUnit.MILLIS).toString());
       item.put("request_digest", requestDigest);
       ArrayNode files = item.putArray("files");
       for (Document document : documents) {
@@ -158,11 +157,10 @@ public class ItemStore {
             .addObject()
             .put("name", document.name())
             .put("size", document.data().length)
-            .put("sha256", sha256Hex(document.data()))
-            .put("state", "staging");
+            .put("sha256", Digests.sha256Hex(document.data()));
       }
       write(id, folder, documents, item);
-      setAll(item, "waiting");
+      setAll(item, FileState.WAITING);
       save(item);
       Files.writeString(keyFile, id);
       return new Placed(item, true);
@@ -197,7 +195,7 @@ public class ItemStore {
           409, "name_in_use", "a file with the same name appeared in the target folder", e);
     } catch (IOException e) {
       remove(placed);
-      setAll(item, "failed");
+      setAll(item, FileState.NOT_PLACED);
       item.put("error", e.getClass().getSimpleName());
       // The key stays free, so the caller can retry with it.
       save(item);
@@ -218,7 +216,7 @@ public class ItemStore {
     }
     lock.lock();
     try {
-      return Optional.of(refresh(load(id)));
+      return Optional.of(refresh(load(id), results.read()));
     } finally {
       lock.unlock();
     }
@@ -230,13 +228,14 @@ public class ItemStore {
       List<Path> recent =
           files
               .filter(p -> p.getFileName().toString().endsWith(".json"))
-              .sorted(Comparator.comparing(ItemStore::modified).reversed())
+              .sorted(Comparator.comparing((Path p) -> p.toFile().lastModified()).reversed())
               .limit(limit)
               .toList();
+      Results read = results.read();
       List<ObjectNode> result = new ArrayList<>();
       for (Path path : recent) {
         String name = path.getFileName().toString();
-        result.add(refresh(load(name.substring(0, name.length() - 5))));
+        result.add(refresh(load(name.substring(0, name.length() - 5)), read));
       }
       return result;
     } catch (IOException e) {
@@ -246,30 +245,37 @@ public class ItemStore {
     }
   }
 
-  /** Derives each file's state from what the program did with it. */
-  ObjectNode refresh(ObjectNode item) {
-    if ("failed".equals(item.path("state").asString())) {
+  /** Derives each file's state from the result log and the watched folder. */
+  ObjectNode refresh(ObjectNode item, Results read) {
+    if (FileState.NOT_PLACED.json().equals(item.path(STATE).asString())) {
       return item;
     }
+    Instant since =
+        Instant.parse(item.path("created_at").asString()).truncatedTo(ChronoUnit.SECONDS);
+    String client = item.path("client").asString();
+    Path folder = root.resolve(item.path("folder").asString());
     boolean changed = false;
-    List<String> states = new ArrayList<>();
+    List<FileState> states = new ArrayList<>();
     for (JsonNode node : item.withArray("files")) {
       ObjectNode file = (ObjectNode) node;
-      String state = file.path("state").asString();
-      if (!List.of("archived", "gone").contains(state)) {
-        String observed = observe(item.path("folder").asString(), file);
-        if (!observed.equals(state)) {
-          file.put("state", observed);
-          file.put("observed_at", now());
-          state = observed;
-          changed = true;
-        }
+      String name = file.path("name").asString();
+      Optional<ResultEntry> entry =
+          read.latest(client, name, since).filter(e -> replacesStoredResult(file, e));
+      entry.ifPresent(e -> record(file, e));
+      FileState state =
+          file.has(RESULT_AT)
+              ? FileState.ofJson(file.path(STATE).asString())
+              : matches(folder.resolve(name), file) ? FileState.WAITING : FileState.GONE;
+      if (entry.isPresent() || !state.json().equals(file.path(STATE).asString())) {
+        file.put(STATE, state.json());
+        file.put("observed_at", now());
+        changed = true;
       }
       states.add(state);
     }
-    String aggregate = aggregate(states);
-    if (!aggregate.equals(item.path("state").asString())) {
-      item.put("state", aggregate);
+    String aggregate = aggregate(states).json();
+    if (!aggregate.equals(item.path(STATE).asString())) {
+      item.put(STATE, aggregate);
       changed = true;
     }
     if (changed) {
@@ -278,91 +284,44 @@ public class ItemStore {
     return item;
   }
 
-  private String observe(String folder, ObjectNode file) {
-    if (matches(root.resolve(folder).resolve(file.path("name").asString()), file)) {
-      return "waiting";
-    }
-    if (inArchive(file)) {
-      return "archived";
-    }
-    if (mentionedInLog(file.path("name").asString())) {
-      return "taken";
-    }
-    return "gone";
+  private static boolean replacesStoredResult(ObjectNode file, ResultEntry entry) {
+    return !file.has(RESULT_AT)
+        || entry.outcome().decisive()
+            && entry.time().isAfter(Instant.parse(file.path(RESULT_AT).asString()));
   }
 
-  /** The program may rename or nest archived files, so the archive is searched by content. */
-  private boolean inArchive(ObjectNode file) {
-    if (!Files.isDirectory(archive)) {
-      return false;
+  private static void record(ObjectNode file, ResultEntry entry) {
+    FileState state = entry.outcome() == Outcome.REFUSED ? FileState.FAILED : FileState.UPLOADED;
+    file.put(STATE, state.json());
+    file.put(RESULT_AT, entry.time().toString());
+    file.remove(List.of("reason", "code"));
+    if (entry.reason() != null) {
+      file.put("reason", entry.reason());
     }
-    try (Stream<Path> candidates = Files.walk(archive)) {
-      return candidates.filter(Files::isRegularFile).anyMatch(p -> matches(p, file));
-    } catch (IOException | UncheckedIOException e) {
-      return false;
+    if (entry.code() != null) {
+      file.put("code", entry.code());
     }
-  }
-
-  private boolean mentionedInLog(String name) {
-    if (logDirectory == null || !Files.isDirectory(logDirectory)) {
-      return false;
-    }
-    byte[] needle = name.getBytes(StandardCharsets.UTF_8);
-    try (DirectoryStream<Path> logs = Files.newDirectoryStream(logDirectory, "*.log")) {
-      for (Path log : logs) {
-        if (contains(Files.readAllBytes(log), needle)) {
-          return true;
-        }
-      }
-    } catch (IOException e) {
-      return false;
-    }
-    return false;
-  }
-
-  private static boolean contains(byte[] haystack, byte[] needle) {
-    outer:
-    for (int i = 0; i + needle.length <= haystack.length; i++) {
-      for (int j = 0; j < needle.length; j++) {
-        if (haystack[i + j] != needle[j]) {
-          continue outer;
-        }
-      }
-      return true;
-    }
-    return false;
   }
 
   private static boolean matches(Path path, ObjectNode file) {
     try {
       return Files.isRegularFile(path)
           && Files.size(path) == file.path("size").asLong()
-          && sha256Hex(Files.readAllBytes(path)).equals(file.path("sha256").asString());
+          && Digests.sha256Hex(Files.readAllBytes(path)).equals(file.path("sha256").asString());
     } catch (IOException e) {
       return false;
     }
   }
 
-  static String aggregate(List<String> states) {
-    if (states.contains("failed")) {
-      return "failed";
-    }
-    if (states.contains("waiting") || states.contains("staging")) {
-      return "waiting";
-    }
-    if (states.stream().allMatch("archived"::equals)) {
-      return "archived";
-    }
-    if (states.stream().allMatch("gone"::equals)) {
-      return "gone";
-    }
-    return "taken";
+  /** The most pressing state of the files: the first in the order of {@link FileState}. */
+  static FileState aggregate(List<FileState> states) {
+    return Collections.min(states);
   }
 
-  private static void setAll(ObjectNode item, String state) {
-    item.put("state", state);
+  private static void setAll(ObjectNode item, FileState state) {
+    item.put(STATE, state.json());
     for (JsonNode file : item.withArray("files")) {
-      ((ObjectNode) file).put("state", state);
+      ((ObjectNode) file).put(STATE, state.json());
     }
   }
 
@@ -389,33 +348,14 @@ public class ItemStore {
     }
   }
 
+  /** Takes back the links of a failed placement; a link that stays shows as waiting. */
   private static void remove(List<Path> paths) {
     for (Path path : paths) {
-      try {
-        Files.deleteIfExists(path);
-      } catch (IOException e) {
-        // The placement failed already; a link that cannot be removed shows as waiting.
-      }
+      path.toFile().delete();
     }
   }
 
-  private static Instant modified(Path path) {
-    try {
-      return Files.getLastModifiedTime(path).toInstant();
-    } catch (IOException e) {
-      return Instant.EPOCH;
-    }
-  }
-
-  private static String now() {
-    return Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
-  }
-
-  static String sha256Hex(byte[] data) {
-    try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
+  private String now() {
+    return clock.instant().truncatedTo(ChronoUnit.SECONDS).toString();
   }
 }
