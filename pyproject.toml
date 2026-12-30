@@ -60,5 +60,6 @@ docstring-code-format = true
 # Only the modules without Frappe run without a bench; the Frappe tests run with `bench run-tests`.
 testpaths = [
     "kanzleibote/tests/test_docs.py",
+    "kanzleibote/tests/test_desktop.py",
 ]
 addopts = "--strict-markers"

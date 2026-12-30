@@ -1,0 +1,178 @@
+"""The desktop in desktop/ and the examples in deploy/: what the status writer publishes for the connector, and the
+rules the files of the repository must keep (docs/en/desktop.md, docs/en/deployment.md)."""
+
+import importlib.util
+import json
+import os
+import tempfile
+from pathlib import Path
+from unittest import TestCase
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+DESKTOP = ROOT / "desktop"
+DEPLOY = ROOT / "deploy"
+COMPOSE = DEPLOY / "compose" / "compose.yaml"
+KUBERNETES = DEPLOY / "kubernetes"
+
+
+def load_status_writer():
+	spec = importlib.util.spec_from_file_location(
+		"write_status", DESKTOP / "rootfs/opt/desktop/write-status.py"
+	)
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+	return module
+
+
+# Two entries of Wine's credential store as user.reg keeps them, with invented values. 0x01dd8c76db0bdc00 is a
+# Windows file time in 100 ns steps since 1601.
+USER_REG = """WINE REGISTRY Version 2
+;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000
+
+[Software\\\\Wine\\\\Credential Manager\\\\Generic: example-access] 1767225600
+#time=1dd8c76db0bdc00
+"Password"=hex:73,65,63,72,65,74,2d,76,61,6c,75,65
+"UserName"="invented-user"
+
+[Software\\\\Wine\\\\Credential Manager\\\\Generic: example-refresh] 1767225600
+"Password"=hex:73,65,63,72,65,74,2d,76,61,6c,75,65
+
+[Software\\\\Wine\\\\Fonts] 1767225600
+#time=1dd5a2f3c4b9000
+"LogPixels"=dword:00000060
+"""
+
+
+class StatusWriterTest(TestCase):
+	def setUp(self):
+		self.writer = load_status_writer()
+		self.folder = Path(tempfile.mkdtemp())
+
+	def test_the_session_names_count_and_time_of_the_credential_entries_and_never_a_value(self):
+		user_reg = self.folder / "user.reg"
+		user_reg.write_text(USER_REG, encoding="latin-1")
+		session = self.writer.session(user_reg)
+		self.assertEqual(session["credentialEntries"], 2)
+		self.assertEqual(session["credentialWrittenAt"], "2026-12-15T09:30:00Z")
+		published = json.dumps(session)
+		for value in ("invented-user", "73,65", "secret", "example-access", "example-refresh"):
+			self.assertNotIn(value, published)
+
+	def test_without_a_registry_file_there_is_no_credential_entry(self):
+		session = self.writer.session(self.folder / "missing.reg")
+		self.assertEqual(session["credentialEntries"], 0)
+		self.assertIsNone(session["credentialWrittenAt"])
+		self.assertTrue(session["updatedAt"].endswith("Z"))
+
+	def test_the_newest_log_files_of_the_program_are_copied_and_older_copies_removed(self):
+		source, target = self.folder / "LOG", self.folder / "status" / "log"
+		source.mkdir()
+		for number in range(7):
+			log = source / f"program-{number}.log"
+			log.write_text(f"line {number}\n", encoding="utf-8")
+			os.utime(log, (1_700_000_000 + number, 1_700_000_000 + number))
+		(source / "notes.txt").write_text("not a log\n", encoding="utf-8")
+		target.mkdir(parents=True)
+		(target / "program-old.log").write_text("gone\n", encoding="utf-8")
+		self.writer.copy_logs(source, target)
+		self.assertEqual(
+			sorted(path.name for path in target.iterdir()),
+			[f"program-{number}.log" for number in range(2, 7)],
+		)
+		self.assertEqual((target / "program-6.log").read_text(encoding="utf-8"), "line 6\n")
+
+	def test_a_missing_log_folder_leaves_an_empty_copy(self):
+		target = self.folder / "status" / "log"
+		self.writer.copy_logs(self.folder / "LOG", target)
+		self.assertEqual(list(target.iterdir()), [])
+
+
+def repository_files():
+	for folder in (DESKTOP, DEPLOY):
+		yield from (path for path in folder.rglob("*") if path.is_file() and "__pycache__" not in path.parts)
+
+
+def kubernetes_documents():
+	documents = []
+	for path in sorted(KUBERNETES.glob("*.yaml")):
+		documents.extend(
+			document for document in yaml.safe_load_all(path.read_text(encoding="utf-8")) if document
+		)
+	return documents
+
+
+class RepositoryRulesTest(TestCase):
+	def test_no_file_of_a_vendor_is_committed(self):
+		names = [path.name for path in repository_files()]
+		self.assertTrue(names)
+		for name in names:
+			with self.subTest(file=name):
+				self.assertNotRegex(name.lower(), r"\.(exe|msi|dll|xsd|zip|cab)$")
+
+	def test_nothing_drives_a_window(self):
+		for path in repository_files():
+			text = path.read_text(encoding="utf-8").lower()
+			for tool in ("xdotool", "wmctrl", "autoit", "pyautogui", "ydotool", "xte "):
+				with self.subTest(file=path.relative_to(ROOT).as_posix(), tool=tool):
+					self.assertNotIn(tool, text)
+
+	def test_the_terms_are_accepted_only_by_an_explicit_switch(self):
+		entrypoint = (DESKTOP / "rootfs/usr/local/bin/desktop-entrypoint").read_text(encoding="utf-8")
+		self.assertIn('"${DESKTOP_ACCEPT_VENDOR_TERMS:-}" != "yes"', entrypoint)
+		self.assertIn("https://go.datev.de/agb", entrypoint)
+		compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+		self.assertEqual(
+			compose["services"]["desktop"]["environment"]["DESKTOP_ACCEPT_VENDOR_TERMS"],
+			"${DESKTOP_ACCEPT_VENDOR_TERMS:-no}",
+		)
+
+	def test_the_example_environment_holds_no_value(self):
+		for line in (DEPLOY / "compose" / ".env.example").read_text(encoding="utf-8").splitlines():
+			if line and not line.startswith("#"):
+				with self.subTest(line=line):
+					self.assertRegex(line, r"^[A-Z_]+=$")
+
+	def test_the_connector_in_compose_never_sees_the_wine_volume_and_runs_hardened(self):
+		services = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+		connector, desktop = services["connector"], services["desktop"]
+		self.assertIn("kanzleibote-wine:/data/wine", desktop["volumes"])
+		self.assertFalse([volume for volume in connector["volumes"] if volume.startswith("kanzleibote-wine")])
+		self.assertEqual(connector["pid"], "service:desktop")
+		self.assertEqual(connector["user"], "1000:1000")
+		self.assertIs(connector["read_only"], True)
+		self.assertEqual(connector["cap_drop"], ["ALL"])
+		self.assertEqual(connector["security_opt"], ["no-new-privileges:true"])
+		for service in (connector, desktop):
+			for port in service.get("ports", []):
+				with self.subTest(port=port):
+					self.assertTrue(port.startswith("127.0.0.1:"))
+
+	def test_the_kubernetes_example_runs_exactly_one_pod_and_keeps_the_wine_volume_from_the_connector(self):
+		documents = kubernetes_documents()
+		deployments = [document for document in documents if document["kind"] == "Deployment"]
+		self.assertEqual(len(deployments), 1)
+		spec = deployments[0]["spec"]
+		self.assertEqual(spec["replicas"], 1)
+		self.assertEqual(spec["strategy"], {"type": "Recreate"})
+		pod = spec["template"]["spec"]
+		self.assertIs(pod["shareProcessNamespace"], True)
+		containers = {container["name"]: container for container in pod["containers"]}
+		self.assertEqual(sorted(containers), ["connector", "desktop"])
+		self.assertIn("wine", [mount["name"] for mount in containers["desktop"]["volumeMounts"]])
+		self.assertNotIn("wine", [mount["name"] for mount in containers["connector"]["volumeMounts"]])
+		security = containers["connector"]["securityContext"]
+		self.assertIs(security["readOnlyRootFilesystem"], True)
+		self.assertIs(security["allowPrivilegeEscalation"], False)
+		self.assertEqual(security["capabilities"], {"drop": ["ALL"]})
+		self.assertEqual(security["runAsUser"], 1000)
+
+	def test_the_kubernetes_example_holds_no_secret_and_exposes_no_remote_view(self):
+		documents = kubernetes_documents()
+		self.assertNotIn("Secret", [document["kind"] for document in documents])
+		self.assertNotIn("Ingress", [document["kind"] for document in documents])
+		services = [document for document in documents if document["kind"] == "Service"]
+		self.assertEqual(len(services), 1)
+		self.assertEqual(services[0]["spec"]["type"], "ClusterIP")
+		self.assertEqual([port["port"] for port in services[0]["spec"]["ports"]], [8090])
