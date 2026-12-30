@@ -145,3 +145,41 @@ def read(raw: Mapping) -> Settings:
 	if problems:
 		raise HandoverRefused(problems)
 	return settings
+
+
+# The options of the Tax Adviser Settings form and the values read takes.
+STORE_VERSION_OPTIONS = {"Previous": "previous", "New": "new"}
+DOCUMENT_STATE_OPTIONS = {"Inbox": "inbox", "Filed": "filed"}
+AUTOMATIC_ACCOUNTS_OPTIONS = {"Refuse": REFUSE, "Tax Key 40": KEY_40}
+PAIRING_FALLBACK_OPTIONS = {"Refuse": REFUSE, "In Order": GREEDY}
+
+
+def from_record(values: Mapping, purpose: str) -> dict:
+	"""The mapping read takes, from the values of a company's Tax Adviser Settings with every account given by its
+	number; an option the form does not offer is passed on as it is, so that read refuses it, and a value the
+	record leaves empty is left out, so that read takes its default."""
+	raw = {
+		"adviser_number": values.get("adviser_number"),
+		"client_number": values.get("client_number"),
+		"account_length": values.get("account_length"),
+		"chart": values.get("chart"),
+		"automatic_accounts": sorted(values.get("automatic_accounts") or []),
+		"tax_accounts": sorted(values.get("tax_accounts") or []),
+		"store_version": STORE_VERSION_OPTIONS.get(values.get("store_version"), values.get("store_version")),
+		"automatic_accounts_mode": AUTOMATIC_ACCOUNTS_OPTIONS.get(
+			values.get("automatic_accounts_mode"), values.get("automatic_accounts_mode")
+		),
+		"batch_lock": bool(values.get("batch_lock")),
+		"document_state": DOCUMENT_STATE_OPTIONS.get(
+			values.get("document_state"), values.get("document_state")
+		),
+		"purpose": purpose,
+		"clearing_account": values.get("clearing_account") or "",
+		"pairing_fallback": PAIRING_FALLBACK_OPTIONS.get(
+			values.get("pairing_fallback"), values.get("pairing_fallback")
+		),
+		"cost_centers": dict(values.get("cost_centers") or {}),
+		"intra_community_accounts": sorted(values.get("intra_community_accounts") or []),
+		"reverse_charge_pairs": dict(values.get("reverse_charge_pairs") or {}),
+	}
+	return {key: value for key, value in raw.items() if value is not None}

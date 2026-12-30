@@ -1,0 +1,149 @@
+"""Every message of the server and every way out the desk shows, in English; translations/de.csv has the German.
+
+The reasons the read side and the format package give for a refusal or a warning stay English: they are written for
+the person who checks a hand-over, like the examples in the documentation. The desk shows each of them next to the
+way out from this module, in the language of the desk."""
+
+NO_SETTINGS = "Company {0} has no Tax Adviser Settings yet; create them first."
+SETTINGS_ACCOUNT_OTHER_COMPANY = "Account {0} belongs to another company than {1}."
+SETTINGS_ACCOUNT_WITHOUT_NUMBER = "Account {0} has no account number; give it one in the chart of accounts."
+SETTINGS_ACCOUNT_IS_GROUP = "Account {0} is a group; choose an account that is booked on."
+SETTINGS_COST_CENTRE_OTHER_COMPANY = "Cost centre {0} belongs to another company than {1}."
+SETTINGS_COST_CENTRE_TWICE = "Cost centre {0} is mapped twice."
+SETTINGS_ELSEWHERE_UNCONFIRMED = "{0}: confirm that another system delivers these documents to the document store, or choose another route."
+SETTINGS_INVALID = "The Tax Adviser Settings of {0} are incomplete: {1}"
+
+PERIOD_REVERSED = "The period ends before it starts."
+PERIOD_OVERLAPS = "The period overlaps with hand-over {0} of the same company."
+CORRECTS_MISSING = "A correction names the submitted regular hand-over it corrects."
+CORRECTS_INVALID = "Hand-over {0} is no submitted regular hand-over of company {1}."
+SUBMIT_WITH_BUTTON = (
+	"Submit the hand-over with its button Submit, which stores the document ids and the files."
+)
+NOT_DRAFT = "Hand-over {0} is no draft."
+NOT_BUILT = "Build hand-over {0} first; it can be submitted once the build went through."
+NOT_SUBMITTED = "Hand-over {0} is not submitted; its files can be downloaded once it is."
+ALREADY_QUEUED = "Hand-over {0} is being built already."
+DELETE_REFUSED = "A cancelled hand-over stays as the record of what went out; it is not deleted."
+NO_ROLE = "Only a Kanzleibote Manager or a Kanzleibote User can do this."
+NO_MANAGER = "Only a Kanzleibote Manager can do this."
+FILE_NOT_OF_HANDOVER = "This file does not belong to hand-over {0}."
+FILE_NOT_FOR_DOWNLOAD = "This file is not delivered by download."
+NO_ACCOUNTING_PERIOD_FOR = "An Accounting Period is offered for a submitted regular hand-over only."
+ACCOUNTING_PERIOD_EXISTS = "Hand-over {0} has Accounting Period {1} already."
+ACCOUNTING_PERIOD_CREATED = "Accounting Period {0} closes {1} to {2} for {3}."
+
+UNINSTALL_REFUSED = (
+	"This site holds {0} hand-overs. Removing Kanzleibote deletes them and their document ids; set "
+	"kanzleibote_remove_handovers in the site configuration to remove it anyway."
+)
+ID_CHANGE_REFUSED = (
+	"Document id {0} keeps what it was issued for; only its state moves from Issued to Handed Over."
+)
+FILE_CHANGED = (
+	"File {0} of hand-over {1} is missing or no longer the file that went out, so it is not downloaded. Ask the "
+	"site's administrator to restore it from a backup."
+)
+VOUCHER_IN_HANDOVER = "{0} {1} is in the submitted hand-over {2}, which keeps it as part of what went out."
+ID_DELETE_REFUSED = "A document id is never deleted: the document store keeps it for good."
+ID_RENAME_REFUSED = "A document id is never renamed: the document store knows it by its name."
+
+BUILD_TITLE = "Building the hand-over"
+SUBMIT_TITLE = "Submitting the hand-over"
+STEP_READING = "Reading the vouchers of the period"
+STEP_BUILDING = "Building and checking the files"
+STEP_STORING = "Storing the result"
+STEP_IDS = "Storing the document ids"
+STEP_FILES = "Storing the files"
+
+# The ways out the desk shows next to a refusal or a warning, by its code (findings.py).
+WAY_OUT_NO_IMAGE = (
+	"Attach the image to the voucher, or enter a reason in its row under Vouchers to release it without one; "
+	"then build again."
+)
+WAY_OUT_CANCELLED_AFTER_HANDOVER = (
+	"Correction hand-overs are not built yet: book the reversal at the tax office by hand, then enter a reason in "
+	"the voucher's row under Vouchers to leave its entries out, and build again."
+)
+WAY_OUT_CANCELLED_ACROSS_PERIODS = "Enter a reason in the voucher's row under Vouchers to leave out the voucher and its reversal, and build again."
+WAY_OUT_IMMUTABLE_LEDGER = "Turn on Enable Immutable Ledger in Accounts Settings, then build again."
+WAY_OUT_SCHEMA = "The server has not fetched the vendor's schema yet: run bench kanzleibote-fetch-schema on it, then build again."
+WAY_OUT_IN_REGULAR = (
+	"A later change goes out as a correction hand-over; leave the voucher to the hand-over it is in."
+)
+WAY_OUT_CHANGED = "Build again; the result of the last build is no longer current."
+WAY_OUT_ID_AGAIN = "No file of the earlier attempt left the system; nothing needs to be checked."
+WAY_OUT_SETTINGS = "Correct the Tax Adviser Settings of the company, then build again."
+WAY_OUT_FAILED = "The Error Log of the site holds the details; build again once the cause is removed."
+
+# Refusals of the app itself, in English like the reasons of the read side.
+IN_REGULAR_HANDOVER = "{0}: is in the submitted regular hand-over {1}"
+CORRECTION_NOT_BUILT = (
+	"correction hand-overs are not built yet: a change after a submitted regular hand-over is booked at the tax "
+	"office by hand until they are"
+)
+CHANGED_SINCE_BUILD = "the vouchers, their files, the releases or the settings changed since the last build"
+FILES_CHANGED = "{0}: its files changed since the last build"
+BUILD_FAILED = "the build stopped with an error"
+DELIVERED_ELSEWHERE = "delivered to the document store by another system"
+
+# The group of the document ids on the tab Connections of a voucher.
+CONNECTIONS_LABEL = "Tax Office"
+
+# The labels of the table of findings on the form of a hand-over.
+LEVEL_REFUSAL = "Refusal"
+LEVEL_WARNING = "Warning"
+
+TEXTS = (
+	NO_SETTINGS,
+	SETTINGS_ACCOUNT_OTHER_COMPANY,
+	SETTINGS_ACCOUNT_WITHOUT_NUMBER,
+	SETTINGS_ACCOUNT_IS_GROUP,
+	SETTINGS_COST_CENTRE_OTHER_COMPANY,
+	SETTINGS_COST_CENTRE_TWICE,
+	SETTINGS_ELSEWHERE_UNCONFIRMED,
+	SETTINGS_INVALID,
+	PERIOD_REVERSED,
+	PERIOD_OVERLAPS,
+	CORRECTS_MISSING,
+	CORRECTS_INVALID,
+	SUBMIT_WITH_BUTTON,
+	NOT_DRAFT,
+	NOT_BUILT,
+	NOT_SUBMITTED,
+	ALREADY_QUEUED,
+	DELETE_REFUSED,
+	NO_ROLE,
+	NO_MANAGER,
+	FILE_NOT_OF_HANDOVER,
+	FILE_NOT_FOR_DOWNLOAD,
+	NO_ACCOUNTING_PERIOD_FOR,
+	ACCOUNTING_PERIOD_EXISTS,
+	ACCOUNTING_PERIOD_CREATED,
+	UNINSTALL_REFUSED,
+	ID_CHANGE_REFUSED,
+	FILE_CHANGED,
+	VOUCHER_IN_HANDOVER,
+	ID_DELETE_REFUSED,
+	ID_RENAME_REFUSED,
+	BUILD_TITLE,
+	SUBMIT_TITLE,
+	STEP_READING,
+	STEP_BUILDING,
+	STEP_STORING,
+	STEP_IDS,
+	STEP_FILES,
+	WAY_OUT_NO_IMAGE,
+	WAY_OUT_CANCELLED_AFTER_HANDOVER,
+	WAY_OUT_CANCELLED_ACROSS_PERIODS,
+	WAY_OUT_IMMUTABLE_LEDGER,
+	WAY_OUT_SCHEMA,
+	WAY_OUT_IN_REGULAR,
+	WAY_OUT_CHANGED,
+	WAY_OUT_ID_AGAIN,
+	WAY_OUT_SETTINGS,
+	WAY_OUT_FAILED,
+	CONNECTIONS_LABEL,
+	LEVEL_REFUSAL,
+	LEVEL_WARNING,
+)

@@ -1,0 +1,332 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "column_break_company",
+  "store_version",
+  "data_set_section",
+  "adviser_number",
+  "client_number",
+  "column_break_data_set",
+  "account_length",
+  "chart",
+  "batch_section",
+  "batch_lock",
+  "column_break_batch",
+  "document_state",
+  "accounts_section",
+  "tax_accounts",
+  "automatic_accounts",
+  "automatic_accounts_mode",
+  "column_break_accounts",
+  "clearing_account",
+  "pairing_fallback",
+  "intra_community_accounts",
+  "reverse_charge_pairs",
+  "cost_centres_section",
+  "cost_centres",
+  "routes_section",
+  "route_batch",
+  "route_package",
+  "column_break_routes",
+  "route_outgoing_invoices",
+  "outgoing_invoices_elsewhere_confirmed",
+  "route_incoming_invoices",
+  "incoming_invoices_elsewhere_confirmed",
+  "route_other_documents",
+  "other_documents_elsewhere_confirmed"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1,
+   "set_only_once": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The settings belong to this company alone; a company without them builds no hand-over."
+  },
+  {
+   "fieldname": "column_break_company",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "store_version",
+   "fieldtype": "Select",
+   "label": "Document Store Version",
+   "options": "Previous\nNew",
+   "default": "Previous",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "New: the company's document store is on the vendor's new version, which takes no document package; the batch then carries no document links, the documents go as plain files and no document ids are issued."
+  },
+  {
+   "fieldname": "data_set_section",
+   "fieldtype": "Section Break",
+   "label": "Data Set"
+  },
+  {
+   "fieldname": "adviser_number",
+   "fieldtype": "Int",
+   "label": "Adviser Number",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "The tax adviser's number, 1001 to 9999999."
+  },
+  {
+   "fieldname": "client_number",
+   "fieldtype": "Int",
+   "label": "Client Number",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "The company's client number at the tax office, 1 to 99999."
+  },
+  {
+   "fieldname": "column_break_data_set",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "account_length",
+   "fieldtype": "Int",
+   "label": "Account Length",
+   "reqd": 1,
+   "default": "4",
+   "description": "The number of digits of a general ledger account, 4 to 8; debtors and creditors have one more."
+  },
+  {
+   "fieldname": "chart",
+   "fieldtype": "Select",
+   "label": "Chart",
+   "options": "SKR03\nSKR04",
+   "default": "SKR03",
+   "reqd": 1
+  },
+  {
+   "fieldname": "batch_section",
+   "fieldtype": "Section Break",
+   "label": "Batch"
+  },
+  {
+   "fieldname": "batch_lock",
+   "fieldtype": "Check",
+   "label": "Lock the Batch on Import",
+   "default": "0",
+   "description": "The tax office's program locks the imported bookings against changes."
+  },
+  {
+   "fieldname": "column_break_batch",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "document_state",
+   "fieldtype": "Select",
+   "label": "State of Delivered Documents",
+   "options": "Inbox\nFiled",
+   "default": "Filed",
+   "reqd": 1,
+   "description": "Where a delivered document lands in the document store."
+  },
+  {
+   "fieldname": "accounts_section",
+   "fieldtype": "Section Break",
+   "label": "Accounts"
+  },
+  {
+   "fieldname": "tax_accounts",
+   "fieldtype": "Table MultiSelect",
+   "label": "Tax Accounts",
+   "options": "Tax Adviser Account",
+   "reqd": 1,
+   "description": "The input and output tax accounts; their rows carry the tax explicitly."
+  },
+  {
+   "fieldname": "automatic_accounts",
+   "fieldtype": "Table MultiSelect",
+   "label": "Automatic Accounts",
+   "options": "Tax Adviser Account",
+   "description": "The accounts with an automatic tax function in the tax adviser's chart."
+  },
+  {
+   "fieldname": "automatic_accounts_mode",
+   "fieldtype": "Select",
+   "label": "Rows on Automatic Accounts",
+   "options": "Refuse\nTax Key 40",
+   "default": "Refuse",
+   "reqd": 1,
+   "description": "Tax Key 40 lifts the automatic function of such an account in each row that touches it."
+  },
+  {
+   "fieldname": "column_break_accounts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "clearing_account",
+   "fieldtype": "Link",
+   "label": "Clearing Account",
+   "options": "Account",
+   "description": "A voucher whose entries have no single centre (two parties, or several entries on both sides) is booked through this account; without it such a voucher is refused. Choose it before the first hand-over."
+  },
+  {
+   "fieldname": "pairing_fallback",
+   "fieldtype": "Select",
+   "label": "Voucher Without Centre",
+   "options": "Refuse\nIn Order",
+   "default": "Refuse",
+   "reqd": 1,
+   "description": "In Order pairs the entries of a voucher without centre in their order, with a warning."
+  },
+  {
+   "fieldname": "intra_community_accounts",
+   "fieldtype": "Table MultiSelect",
+   "label": "Intra-Community Supply Accounts",
+   "options": "Tax Adviser Account",
+   "description": "The rows of a sales invoice on these accounts carry the customer's VAT id."
+  },
+  {
+   "fieldname": "reverse_charge_pairs",
+   "fieldtype": "Table",
+   "label": "Reverse Charge Pairs",
+   "options": "Tax Adviser Account Pair",
+   "description": "Each input tax account with the output tax account it offsets in a reverse charge purchase or an intra-community acquisition; such entries form one row of their own."
+  },
+  {
+   "fieldname": "cost_centres_section",
+   "fieldtype": "Section Break",
+   "label": "Cost Centres",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "cost_centres",
+   "fieldtype": "Table",
+   "label": "Cost Centres",
+   "options": "Tax Adviser Cost Centre",
+   "description": "Without rows no cost centre goes out; with rows every cost centre booked on income or expense needs one."
+  },
+  {
+   "fieldname": "routes_section",
+   "fieldtype": "Section Break",
+   "label": "Routes"
+  },
+  {
+   "fieldname": "route_batch",
+   "fieldtype": "Select",
+   "label": "Batch",
+   "options": "Download",
+   "default": "Download",
+   "reqd": 1,
+   "description": "How the booking batch reaches the tax office."
+  },
+  {
+   "fieldname": "route_package",
+   "fieldtype": "Select",
+   "label": "Document Package",
+   "options": "Download",
+   "default": "Download",
+   "reqd": 1,
+   "description": "How the document package reaches the document store."
+  },
+  {
+   "fieldname": "column_break_routes",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "route_outgoing_invoices",
+   "fieldtype": "Select",
+   "label": "Outgoing Invoices",
+   "options": "Download\nDelivered Elsewhere",
+   "default": "Download",
+   "reqd": 1,
+   "description": "How the documents of these vouchers reach the document store."
+  },
+  {
+   "fieldname": "outgoing_invoices_elsewhere_confirmed",
+   "fieldtype": "Check",
+   "label": "Another System Delivers Them",
+   "default": "0",
+   "depends_on": "eval:doc.route_outgoing_invoices==\"Delivered Elsewhere\"",
+   "description": "Tick to confirm that another system delivers these documents; the hand-over leaves them out and their rows carry no document link."
+  },
+  {
+   "fieldname": "route_incoming_invoices",
+   "fieldtype": "Select",
+   "label": "Incoming Invoices",
+   "options": "Download\nDelivered Elsewhere",
+   "default": "Download",
+   "reqd": 1,
+   "description": "How the documents of these vouchers reach the document store."
+  },
+  {
+   "fieldname": "incoming_invoices_elsewhere_confirmed",
+   "fieldtype": "Check",
+   "label": "Another System Delivers Them",
+   "default": "0",
+   "depends_on": "eval:doc.route_incoming_invoices==\"Delivered Elsewhere\"",
+   "description": "Tick to confirm that another system delivers these documents; the hand-over leaves them out and their rows carry no document link."
+  },
+  {
+   "fieldname": "route_other_documents",
+   "fieldtype": "Select",
+   "label": "Other Documents",
+   "options": "Download\nDelivered Elsewhere",
+   "default": "Download",
+   "reqd": 1,
+   "description": "How the documents of these vouchers reach the document store."
+  },
+  {
+   "fieldname": "other_documents_elsewhere_confirmed",
+   "fieldtype": "Check",
+   "label": "Another System Delivers Them",
+   "default": "0",
+   "depends_on": "eval:doc.route_other_documents==\"Delivered Elsewhere\"",
+   "description": "Tick to confirm that another system delivers these documents; the hand-over leaves them out and their rows carry no document link."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kanzleibote",
+ "name": "Tax Adviser Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "permlevel": 0,
+   "role": "Kanzleibote Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "permlevel": 0,
+   "role": "Kanzleibote User",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "permlevel": 0,
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "description": "The numbers and choices of one company that the hand-over to its tax office needs and ERPNext does not keep.",
+ "autoname": "field:company",
+ "naming_rule": "By fieldname",
+ "title_field": "company",
+ "track_changes": 1
+}

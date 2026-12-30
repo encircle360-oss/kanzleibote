@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 aa575fdfedd0366a612fcaf9cb412004826b90ea8791f42f1e1c91871db67a69 -->
+<!-- translated from docs/en/index.md sha256 e5bfc48aaae2b18ef8603cfad609abfe67b131f3740c58837f9e5d8d71760f2f -->
 # Dokumentation von Kanzleibote
 
 [English](../en/index.md)
@@ -36,7 +36,8 @@ Kanzleibote ist unabhängig von der DATEV eG und enthält keine Datei von DATEV:
 - [Das Formatpaket](formatpaket.md): eine Anleitung zu kanzleibote-format und seiner Kommandozeile, mit Beispielen
 - [Übergabe](uebergabe.md): was die Dateien enthalten, was die Formate verlangen, die getroffenen Entscheidungen und was nicht geprüft ist
 - [Eingabeformat](eingabeformat.md): die neutrale Eingabe des Formatpakets, Feld für Feld, und ihre Kompatibilitätsregel
-- [ERPNext](erpnext.md): was die App liest, die Regel von Hauptbucheinträgen zu Zeilen, was sie abweist und wo die Unternehmensnummern ihren Platz haben sollen
+- [Anleitung](anleitung.md): die Einstellungen eines Unternehmens, eine Übergabe vom Entwurf bis zum Download, Freigaben, Belegkennungen und der Buchungszeitraum
+- [ERPNext](erpnext.md): was die App liest, die Regel von Hauptbucheinträgen zu Zeilen, was sie abweist und wo die Unternehmensnummern ihren Platz haben
 - [Kanzleibote Connector](connector.md): Dateien für ein Unternehmen per HTTP an den überwachten Ordner übergeben, Unternehmen und Arten, Zustände, Fehlersuche
 - [Den Connector ohne Container betreiben](ohne-container.md): das Jar und das native Programm, glibc, eine systemd-Unit
 - [Entwicklung](entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt

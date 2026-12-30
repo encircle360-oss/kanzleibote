@@ -1,0 +1,44 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "input_tax_account",
+  "output_tax_account"
+ ],
+ "fields": [
+  {
+   "fieldname": "input_tax_account",
+   "fieldtype": "Link",
+   "label": "Input Tax Account",
+   "options": "Account",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "output_tax_account",
+   "fieldtype": "Link",
+   "label": "Output Tax Account",
+   "options": "Account",
+   "reqd": 1,
+   "in_list_view": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kanzleibote",
+ "name": "Tax Adviser Account Pair",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "description": "An input tax account and the output tax account whose entries of a reverse charge purchase form one row.",
+ "istable": 1,
+ "editable_grid": 1
+}

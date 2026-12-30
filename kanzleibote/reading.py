@@ -5,22 +5,28 @@ Sales Invoices, Purchase Invoices, Journal Entries and Payment Entries. The docu
 Sales Invoice, which the apps of the family keep in the attach field `invoice_pdf`, and the files attached to the other
 vouchers. A hand-over needs ERPNext's immutable ledger, so that a voucher handed over is never changed in place: a
 cancellation stays a reversal of its own. What it cannot hand over without guessing it refuses, per voucher, with the
-reason and the way out. The company numbers come as an explicit argument (settings.py). Nothing is written to the
-site, and every kind of record is read with one query per period, not one per voucher.
+reason and the way out. The company numbers come as an explicit argument (settings.py), and what earlier hand-overs
+handed over comes from a lookup the caller gives, for the vouchers of the period only: the app reads it from the
+records of its submitted hand-overs. Nothing is written to the site, and every kind of record is read with one query
+per period, not one per voucher.
 """
 
+import copy
+import json
 import os
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 
 import frappe
+import kanzleibote_format
 from frappe.utils import getdate
 from kanzleibote_format import document_files, handover, model
-from kanzleibote_format.document_ids import SOURCE_PREFIX, DocumentIds
+from kanzleibote_format.document_ids import DocumentIds
 from kanzleibote_format.errors import HandoverRefused
 
+from kanzleibote import findings
 from kanzleibote import settings as company_settings
 from kanzleibote.ledger_rows import Entry
 from kanzleibote.vouchers import INVOICES, KINDS, VoucherFacts, handover_input
@@ -96,10 +102,29 @@ IMMUTABLE_LEDGER_OFF = (
 INVOICE_TOTALS = ("base_grand_total", "base_rounded_total", "disable_rounded_total")
 
 
+# What earlier hand-overs handed over of the vouchers asked for, by "<voucher type> <name>": the period, the hand-over,
+# the SHA-256 of each file handed over and the document id, None for a voucher handed over without one.
+HandedOver = Callable[[list[tuple[str, str]]], Mapping[str, Mapping]]
+
+
 @dataclass
 class ReadResult:
 	data: dict
 	notes: list[str] = field(default_factory=list)
+	# The File record of each document image of the input, by its path.
+	files: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class Built:
+	"""A hand-over with the exact input it was built from, the version of the format package that built it, the
+	File record of each document image and the notes and warnings as rows (findings.py)."""
+
+	handover: handover.Handover
+	data: dict
+	format_version: str
+	files: dict[str, str]
+	findings: list[dict]
 
 
 def _decimal(value) -> Decimal:
@@ -194,19 +219,6 @@ def _images(
 			"the files handed over then"
 		)
 	return tuple(by_digest[digest] for digest in recorded)
-
-
-def _state_entry(state: Mapping, doctype: str, name: str) -> Mapping | None:
-	"""The voucher's entry in the state; the key `<kind>|<name>` of states without sources only where no other voucher
-	type of the same kind has a voucher of that name, since a Journal Entry and a Payment Entry may share one."""
-	vouchers = state.get("vouchers", state.get("documents", {})) if state else {}
-	entry = vouchers.get(f"{SOURCE_PREFIX}{doctype} {name}")
-	if entry is not None:
-		return entry
-	same_kind = [other for other, kind in KINDS.items() if kind == KINDS[doctype] and other != doctype]
-	if any(frappe.db.exists(other, name) for other in same_kind):
-		return None
-	return vouchers.get(f"{KINDS[doctype]}|{name}")
 
 
 def facts(
@@ -309,13 +321,15 @@ def read(
 	date_from,
 	date_to,
 	settings: Mapping,
-	document_ids: Mapping | None = None,
+	handed_over: HandedOver,
 	releases: Mapping[str, str] | None = None,
 	settled_cancellations: Iterable[str] = (),
 ) -> ReadResult:
 	"""The input of the hand-over of a company for a period, with notes; HandoverRefused with every problem.
-	releases gives the reason per voucher ("<doctype> <name>") released without a document image;
-	settled_cancellations names cancelled vouchers whose entries are left out."""
+	handed_over looks up what earlier hand-overs handed over of the vouchers of the period; a voucher handed over
+	keeps the files it went out with, and its cancellation is refused instead of left out. releases gives the
+	reason per voucher ("<doctype> <name>") released without a document image; settled_cancellations names
+	cancelled vouchers whose entries are left out."""
 	date_from, date_to = getdate(date_from), getdate(date_to)
 	chosen = company_settings.read(settings)
 	problems: list[str] = []
@@ -354,16 +368,17 @@ def read(
 			problems.append(f"{doctype} {name}: has ledger entries in the period; {_unsupported(doctype)}")
 	documents = {doctype: _vouchers(doctype, names[doctype]) for doctype in DOCTYPES}
 	files = _files(names)
+	records = handed_over([key for key in by_voucher if key[0] in DOCTYPES]) if by_voucher else {}
 	found: list[VoucherFacts] = []
 	for (doctype, name), rows in by_voucher.items():
 		if doctype not in DOCTYPES:
 			continue
 		row = documents[doctype][name]
 		ref = f"{doctype} {name}"
-		handed_over = _state_entry(document_ids, doctype, name)
+		record = records.get(ref)
 		if row.docstatus != 1:
 			original = date_from <= getdate(row.posting_date) <= date_to
-			problem = _cancelled(ref, handed_over, rows, settled, notes, original)
+			problem = _cancelled(ref, record, rows, settled, notes, original)
 			if problem:
 				problems.append(problem)
 			continue
@@ -385,7 +400,7 @@ def read(
 			for entry in rows
 		)
 		is_opening = row.get("is_opening") == "Yes" or any(entry.is_opening == "Yes" for entry in rows)
-		recorded = list((handed_over or {}).get("sha256") or []) if (handed_over or {}).get("guid") else []
+		recorded = list((record or {}).get("sha256") or []) if (record or {}).get("document_id") else []
 		found.append(
 			facts(doctype, row, entries, files.get((doctype, name), []), recorded, notes, is_opening)
 		)
@@ -405,7 +420,19 @@ def read(
 		problems += exc.problems
 	if problems:
 		raise HandoverRefused(problems)
-	return ReadResult(data, notes)
+	paths = {
+		_full_path(file.file_url): file.name
+		for candidates in files.values()
+		for file in candidates
+		if file.file_url
+	}
+	images = {
+		path
+		for voucher in data["vouchers"]
+		for path in (voucher.get("file"), *(voucher.get("attachments") or []))
+		if path
+	}
+	return ReadResult(data, notes, {path: paths[path] for path in sorted(images)})
 
 
 def _references(found: list[VoucherFacts]) -> dict[tuple[str, str], str]:
@@ -430,23 +457,46 @@ def _references(found: list[VoucherFacts]) -> dict[tuple[str, str], str]:
 	}
 
 
+def assemble(
+	data: Mapping,
+	notes: Iterable[str],
+	files: Mapping[str, str],
+	document_ids: Mapping | None,
+	created_at=None,
+	require_schema: bool = True,
+) -> Built:
+	"""The hand-over built from an input: the package and the batch, or for a data set on the new store version the
+	batch without links next to the plain files named by invoice number. document_ids is the state of the document
+	ids of the input's vouchers (registry.py). The document.xml must pass the vendor's schema, unless require_schema
+	is turned off. The caller stores the ids of Handover.document_ids before any file leaves the build."""
+	data = json.loads(json.dumps(data))
+	period = model.load(copy.deepcopy(data))
+	period.warnings.extend(notes)
+	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
+	built = handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
+	return Built(
+		built,
+		data,
+		kanzleibote_format.__version__,
+		dict(files),
+		findings.table(warnings=built.warnings, vouchers=[voucher["id"] for voucher in data["vouchers"]]),
+	)
+
+
 def build(
 	company: str,
 	date_from,
 	date_to,
 	settings: Mapping,
-	document_ids: Mapping | None = None,
+	handed_over: HandedOver,
+	document_ids: Callable[[list[str]], Mapping | None],
 	created_at=None,
 	releases: Mapping[str, str] | None = None,
 	settled_cancellations: Iterable[str] = (),
 	require_schema: bool = True,
-) -> handover.Handover:
-	"""The hand-over itself: the package and the batch, or for a data set on the new store version the batch without
-	links next to the plain files named by invoice number. The document.xml must pass the vendor's schema, unless
-	require_schema is turned off. The caller saves Handover.document_ids.to_state() before the files leave the
-	build, and its confirmed() state once they are delivered."""
-	result = read(company, date_from, date_to, settings, document_ids, releases, settled_cancellations)
-	period = model.load(result.data)
-	period.warnings.extend(result.notes)
-	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
-	return handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
+) -> Built:
+	"""Read and assemble in one step; document_ids gives the state of the document ids of the sources of the input's
+	vouchers."""
+	result = read(company, date_from, date_to, settings, handed_over, releases, settled_cancellations)
+	state = document_ids([voucher["source"] for voucher in result.data["vouchers"]])
+	return assemble(result.data, result.notes, result.files, state, created_at, require_schema)

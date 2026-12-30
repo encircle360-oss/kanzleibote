@@ -1,0 +1,146 @@
+// The form of a hand-over: Build and Submit run as background jobs on the server (kanzleibote/building.py); the
+// findings of a build are shown as a table, and the files of a submitted hand-over are downloaded through the app.
+
+const METHODS = "kanzleibote.api.";
+
+frappe.ui.form.on("Handover", {
+	setup(frm) {
+		frm.set_query("corrects", () => ({
+			filters: { company: frm.doc.company, purpose: "Regular", docstatus: 1 },
+		}));
+	},
+
+	onload(frm) {
+		frappe.realtime.off("kanzleibote_handover_done");
+		frappe.realtime.on("kanzleibote_handover_done", (data) => {
+			if (data && data.name === frm.doc.name) {
+				frm.reload_doc();
+			}
+		});
+	},
+
+	refresh(frm) {
+		frm.set_df_property("vouchers", "cannot_add_rows", true);
+		render_findings(frm);
+		render_files(frm);
+		if (frm.is_new()) {
+			return;
+		}
+		if (frm.doc.docstatus === 0) {
+			if (frm.doc.build_status === "Built" && !frm.is_dirty()) {
+				frm.add_custom_button(__("Build"), () => run(frm, "build"));
+				frm.page.set_primary_action(__("Submit"), () => confirm_submit(frm));
+			} else if (!frm.is_dirty()) {
+				frm.page.set_primary_action(__("Build"), () => run(frm, "build"));
+			}
+			if (frm.doc.build_status === "Queued") {
+				frm.dashboard.set_headline(__("The hand-over is being built; this form reloads when it is done."));
+			}
+		}
+		if (frm.doc.docstatus === 1) {
+			frm.add_custom_button(__("Download All Files"), () => download(frm));
+			if (frm.doc.purpose === "Regular" && !frm.doc.accounting_period) {
+				frm.add_custom_button(__("Create Accounting Period"), () => offer_accounting_period(frm));
+			}
+		}
+	},
+});
+
+function run(frm, method) {
+	frappe.call({
+		method: METHODS + method,
+		args: { handover: frm.doc.name },
+		freeze: true,
+		callback: () => frm.reload_doc(),
+	});
+}
+
+function confirm_submit(frm) {
+	frappe.confirm(
+		__(
+			"Submit stores a document id for each voucher with a document image and the files of the hand-over. A submitted hand-over is not changed any more. Submit now?"
+		),
+		() => run(frm, "submit")
+	);
+}
+
+function offer_accounting_period(frm) {
+	frappe.confirm(
+		__(
+			"An Accounting Period for {0} to {1} stops new and changed vouchers of the company in this period. Create it?",
+			[frappe.datetime.str_to_user(frm.doc.date_from), frappe.datetime.str_to_user(frm.doc.date_to)]
+		),
+		() =>
+			frappe.call({
+				method: METHODS + "create_accounting_period",
+				args: { handover: frm.doc.name },
+				callback: (response) => {
+					frappe.show_alert({ message: response.message, indicator: "green" });
+					frm.reload_doc();
+				},
+			})
+	);
+}
+
+function download(frm, row) {
+	const args = { handover: frm.doc.name };
+	if (row) {
+		args.row = row;
+	}
+	window.open(`/api/method/${METHODS}download?${new URLSearchParams(args).toString()}`);
+}
+
+function render_findings(frm) {
+	const field = frm.get_field("findings_html");
+	let rows = [];
+	try {
+		rows = JSON.parse(frm.doc.findings || "[]");
+	} catch (error) {
+		rows = [];
+	}
+	if (!rows.length) {
+		field.$wrapper.empty();
+		return;
+	}
+	const body = rows
+		.map((row) => {
+			const level = row.level === "refusal" ? __("Refusal") : __("Warning");
+			const indicator = row.level === "refusal" ? "red" : "orange";
+			return `<tr>
+				<td>${frappe.utils.escape_html(row.voucher || "")}</td>
+				<td><span class="indicator-pill ${indicator}">${level}</span></td>
+				<td title="${frappe.utils.escape_html(row.detail || row.text)}">${frappe.utils.escape_html(row.text)}</td>
+				<td>${row.way_out ? frappe.utils.escape_html(__(row.way_out)) : ""}</td>
+			</tr>`;
+		})
+		.join("");
+	field.$wrapper.html(`<table class="table table-bordered table-sm kanzleibote-findings">
+		<thead><tr><th>${__("Voucher")}</th><th>${__("Level")}</th><th>${__("What")}</th><th>${__("Way Out")}</th></tr></thead>
+		<tbody>${body}</tbody>
+	</table>`);
+}
+
+function render_files(frm) {
+	const field = frm.get_field("files_html");
+	if (frm.doc.docstatus !== 1 || !(frm.doc.files || []).length) {
+		field.$wrapper.empty();
+		return;
+	}
+	const body = frm.doc.files
+		.map(
+			(row) => `<tr>
+				<td>${frappe.utils.escape_html(row.file_name)}</td>
+				<td>${__(row.kind)}</td>
+				<td>${__(row.route)}</td>
+				<td>${__(row.state)}</td>
+				<td class="text-right">${frappe.utils.escape_html(String(row.size || 0))}</td>
+				<td>${row.route === "Download" ? `<button class="btn btn-xs btn-default" data-row="${frappe.utils.escape_html(row.name)}">${__("Download")}</button>` : __(row.route)}</td>
+			</tr>`
+		)
+		.join("");
+	field.$wrapper.html(`<table class="table table-bordered table-sm kanzleibote-files">
+		<thead><tr><th>${__("File Name")}</th><th>${__("Kind")}</th><th>${__("Route")}</th><th>${__("State")}</th><th class="text-right">${__("Size in Bytes")}</th><th></th></tr></thead>
+		<tbody>${body}</tbody>
+	</table>`);
+	field.$wrapper.find("button[data-row]").on("click", (event) => download(frm, $(event.currentTarget).data("row")));
+}

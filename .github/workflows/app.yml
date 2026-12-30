@@ -216,9 +216,55 @@ jobs:
           bench --site test_site set-config allow_tests true
           bench --site test_site run-tests --app kanzleibote
 
+      - name: Build the assets of the desk for the browser tests
+        timeout-minutes: 15
+        # bench init --skip-assets leaves out the bundles; the browser tests need the desk of Frappe, ERPNext and the
+        # app in English and German.
+        working-directory: /home/runner/frappe-bench
+        run: |
+          yarn --cwd apps/frappe run production --apps frappe,erpnext,kanzleibote
+          bench compile-po-to-mo --app frappe --locale de
+          bench compile-po-to-mo --app erpnext --locale de
+          bench --site test_site clear-cache
+
+      - name: Make the hand-overs of the browser tests and start the site
+        timeout-minutes: 5
+        working-directory: /home/runner/frappe-bench
+        run: |
+          mkdir -p "$RUNNER_TEMP/browser-results"
+          bench --site test_site execute kanzleibote.tests.e2e_data.make --kwargs "{'path': '$RUNNER_TEMP/browser-results/e2e.json'}"
+          bench use test_site
+          DEV_SERVER=1 nohup bench --site test_site serve --port 8000 --noreload > "$RUNNER_TEMP/browser-results/web.log" 2>&1 &
+          nohup node apps/frappe/socketio.js > "$RUNNER_TEMP/browser-results/socketio.log" 2>&1 &
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused http://localhost:8000/api/method/ping
+
+      - name: Install Playwright and Chromium
+        timeout-minutes: 10
+        run: |
+          python -m venv "$RUNNER_TEMP/browser-venv"
+          "$RUNNER_TEMP/browser-venv/bin/pip" install -r requirements-dev.txt
+          "$RUNNER_TEMP/browser-venv/bin/playwright" install --with-deps --only-shell chromium
+
+      - name: Check the desk in a browser and take the pictures of the user guide
+        timeout-minutes: 20
+        # kanzleibote/tests/e2e: what a person sees of the settings, of a refused build, of a built draft, of a
+        # submitted hand-over and of the registry, in English and German; the pictures go into the artifact.
+        run: |
+          "$RUNNER_TEMP/browser-venv/bin/python" -m pytest kanzleibote/tests/e2e --base-url http://localhost:8000 \
+            --data "$RUNNER_TEMP/browser-results/e2e.json" --output "$RUNNER_TEMP/browser-results"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: browser-tests-${{ matrix.frappe }}
+          path: ${{ runner.temp }}/browser-results
+          if-no-files-found: ignore
+
       - name: Remove the app and check the site without it
         working-directory: /home/runner/frappe-bench
         run: |
+          (cd sites && ../env/bin/python -m kanzleibote.tests.ci test_site leave_records_on_the_site)
+          bench --site test_site set-config kanzleibote_remove_handovers 1
           bench --site test_site uninstall-app kanzleibote --yes --no-backup
           (cd sites && ../env/bin/python -m kanzleibote.tests.ci test_site check_the_site_without_the_app)
           bench --site test_site migrate

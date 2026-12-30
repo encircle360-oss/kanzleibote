@@ -31,6 +31,10 @@ The app names the format package in `pyproject.toml` as `kanzleibote-format @ gi
 
 No file of another vendor is committed: no program, no installer, no schema file, no sample file of a developer portal. A test that needs such a file fetches it in the CI from its publisher, checks a pinned hash and keeps it in a local cache; when it cannot be fetched, the test is skipped with a reason that says so. `.gitignore` refuses schema files as a reminder.
 
+## Pictures of the desk
+
+The pictures of the [User guide](user-guide.md) under `docs/bilder/en` and `docs/bilder/de` are taken by the browser tests of the Frappe site job (`kanzleibote/tests/e2e`), from the app's own forms on the CI's site with the invented hand-overs of `kanzleibote/tests/e2e_data.py`, once with the desk in English and once in German. The job keeps them in its artifact `browser-tests-<frappe>` under `pictures/`; a change to a form is followed by a commit that copies the pictures of the current run into `docs/bilder`. No picture shows a program or page of the vendor.
+
 ## Translations
 
 The user interface has English source texts and German translations. The documentation is English under `docs/en/` with a German mirror under `docs/de/`; `README.md` and `CHANGELOG.md` have `README.de.md` and `CHANGELOG.de.md`. The first line of a German page names the SHA-256 of the English page it was translated from, so `test_docs.py` fails when an English page changes until its mirror follows; the failing test shows the line to write.

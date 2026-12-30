@@ -1,0 +1,109 @@
+# User guide
+
+[Deutsch](../de/anleitung.md)
+
+How a company hands a period to its tax office with the Frappe app: the settings of the company, a hand-over from its draft to the download, the release of a voucher without image, the document ids and the Accounting Period that closes a handed-over month. The pictures are taken by the CI from the app's own forms with invented data ([Development](development.md#pictures-of-the-desk)). What the app reads and the rule from ledger entries to rows are on the page [ERPNext](erpnext.md).
+
+## Before the first hand-over
+
+- **Roles.** A *Kanzleibote Manager* keeps the settings, builds, submits and cancels hand-overs. A *Kanzleibote User* builds, submits and downloads. Both are limited by User Permission on Company: a person with a User Permission for one company sees and builds only that company's hand-overs, settings and document ids.
+- **The immutable ledger** (Accounts Settings, Enable Immutable Ledger) must be on; without it no hand-over is built.
+- **The vendor's schema.** Every `document.xml` is checked against the vendor's schema before anything is stored. Installing and migrating the app fetch it into the folder `kanzleibote-xsd` of the bench's sites folder (or the folder `KANZLEIBOTE_XSD_DIR` names); a server that cannot reach the vendor's portal says so, and `bench kanzleibote-fetch-schema` fetches it later. The schema is never part of the repository or of an image. Without it a build is refused with the way out.
+- **The settings of the company**, see below.
+
+## Settings
+
+Kanzleibote > Tax Adviser: one record per company, named after it. A company without its own settings builds no hand-over; the settings of another company never stand in.
+
+![The settings of a company](../bilder/en/settings.png)
+
+- **Data Set:** adviser and client number at the tax office, account length and chart.
+- **Document Store Version:** *Previous*, or *New* for a company whose document store is on the vendor's new version, which takes no document package: its batch then carries no document links, its documents go as plain files named by invoice number, and no document ids are issued.
+- **Batch:** whether the tax office's program locks the imported bookings, and where a delivered document lands (inbox or filed).
+- **Accounts:** the tax accounts, the automatic accounts of the adviser's chart, what happens with a row on an automatic account, the clearing account, the intra-community supply accounts and the reverse charge pairs (input tax account to output tax account). Each is a link to an account of the company with an account number; the form offers only those. **Choose the clearing account before the first hand-over**: a voucher with two parties or with several entries on both sides is booked through it, and refused without it.
+- **Cost Centres:** the code (KOST1) of each cost centre at the tax office; without rows no cost centre goes out.
+- **Routes:** how the batch, the document package and the documents of outgoing invoices, incoming invoices and other vouchers reach the tax office. Today the route is *Download*; the documents of a kind can also be *Delivered Elsewhere*, when another system already brings them to the document store: tick the confirmation, and the hand-over leaves those documents out, issues no id for them and their rows carry no link.
+
+## A hand-over step by step
+
+### Create the draft
+
+Kanzleibote > Handovers > New: the company, the period (From, To) and the purpose:
+
+- **Regular:** the bookings of the period. One regular hand-over per company and day; a second one for an overlapping period is refused.
+- **Test:** a test period with document ids of its own, whose vouchers must be marked TEST as the format package demands.
+- **Correction:** names the submitted regular hand-over it corrects. Correction hand-overs are not built yet; a build is refused with that sentence, and a change after a submitted regular hand-over is booked at the tax office by hand.
+
+The name comes from the company's abbreviation and the period: `KBM-2026-11`, a correction `KBM-2026-11-C1`, a test `KBM-2026-11-T1`. A regular hand-over made again after a cancelled one is `KBM-2026-11-2`.
+
+### Build
+
+The button **Build** reads the period in a background job; a progress bar shows its steps, and the form reloads when it is done. Building issues no document id and stores no file: it checks the period and the files the format package would build, and stores the result on the draft.
+
+A **refused build** shows every refusal and warning as a row of a table: the voucher, refusal or warning, the sentence, and the way out.
+
+![A refused build with its findings and the row to release an invoice](../bilder/en/handover-refused.png)
+
+### Release a voucher
+
+An incoming or outgoing invoice without an image is refused. If the image cannot be attached (a paper invoice, say), the refused build has added a row for it under **Vouchers**: enter the reason in that row, save, and build again. The person and the time of the release are stored with the reason. Other vouchers without image go out with a warning; their rows carry no document link.
+
+The same row appears for a cancelled voucher whose original and reversal fall into different periods, or that was handed over and cancelled since: once its cancellation is settled at the tax office by hand, the reason releases it, and its entries are left out of this hand-over (the row says *Left Out*).
+
+A release, a change of the period or of the company makes the last build stale: build again.
+
+### Submit
+
+After a build that went through, the form offers **Submit** and lists the vouchers with their rows, amounts and the document id each already has.
+
+![A built draft that waits for its submit](../bilder/en/handover-built.png)
+
+Submit asks once, then works in a background job:
+
+1. It checks that nothing changed since the build: no voucher booked or cancelled in the period, no file attached, no release changed, no setting changed. Otherwise it is refused with *build again*.
+2. It builds the files again from the input stored by the build and checks that every voucher's files are still the same.
+3. It stores the new document ids in the registry and commits them, before any file is stored.
+4. It stores the batch, the package parts and a copy of each plain document under its new name as private files of the hand-over and submits it. The hand-over keeps its own copies: whatever happens later to a voucher's attachment, what went out stays with the hand-over.
+
+A submitted hand-over keeps the exact input it was built from, the version of the format package and of the ledger rule, the creation time written into its files, the warnings and the releases. After submit only the delivery state of its files and the link to an Accounting Period change. Submitting through the API without the button is refused.
+
+### Download
+
+A submitted hand-over lists its files with a button **Download** each, and **Download All Files** gives them as one ZIP file. A downloaded file is marked *Downloaded* with the time. Every download checks that the file is still there and has the SHA-256 recorded when it went out; a file that is missing or changed is refused with a sentence that names it. A voucher that a submitted hand-over names cannot be deleted.
+
+![A submitted hand-over with its downloads](../bilder/en/handover-submitted.png)
+
+### Cancel
+
+A Kanzleibote Manager can cancel a submitted hand-over. Its document ids stay: the document store accepts an id only once, so the next hand-over of the same vouchers gives them the same ids (the change says *Repeated*). A cancelled hand-over stays as the record of what went out and cannot be deleted. A voucher of a submitted regular hand-over never goes into another regular one.
+
+## The document ids
+
+Kanzleibote > Document IDs lists the registry: one row per id, named by the id itself, with company, voucher, the SHA-256 of its files, the hand-over that issued it and its state (*Issued*, *Handed Over*, *Superseded*). The database keeps one live id per company, voucher and purpose, whatever builds run at the same time. No role can create, change or delete an id by hand, and deleting or renaming one is refused for the Administrator too. A voucher shows its ids on the tab Connections of its form, under Tax Office; no field is added to the voucher.
+
+![The registry of document ids](../bilder/en/document-ids.png)
+
+## Close the period
+
+A submitted regular hand-over offers **Create Accounting Period**. After a question it creates an ERPNext Accounting Period for the hand-over's company and period, with the voucher types ERPNext closes, and links it on the hand-over: new or changed vouchers in a handed-over month are then refused by ERPNext. The app never creates one by itself. An Accounting Period cannot end in the future, and it stays when the app is removed.
+
+## What is refused, and how to go on
+
+| What the form says | Way out |
+|---|---|
+| has no document image | attach the image, or release the invoice with a reason in its row under Vouchers |
+| was handed over in period … and is cancelled since | book the reversal at the tax office by hand, then release the voucher with a reason |
+| is cancelled and only part of it … falls into this period | release the voucher with a reason to leave out the voucher and its reversal |
+| the immutable ledger is off | turn on Enable Immutable Ledger in Accounts Settings |
+| cannot be checked against the vendor's schema | run `bench kanzleibote-fetch-schema` on the server |
+| is in the submitted regular hand-over … | a later change goes out as a correction hand-over |
+| … changed since the last build | build again |
+| correction hand-overs are not built yet | book the change at the tax office by hand |
+| settings: … | correct the Tax Adviser Settings of the company |
+| has no centre, or two parties | choose a clearing account in the settings |
+
+The sentences of the read side are English, as in the documentation; the way out next to them is in the language of the desk. The other refusals of the read side are listed on the page [ERPNext](erpnext.md#what-is-refused); each names its voucher and its way out.
+
+## Removing the app
+
+Removing the app is refused while hand-overs exist, unless the site configuration sets `kanzleibote_remove_handovers`: a hand-over and its document ids may be records a company has to keep. Removing it takes away its DocTypes with their records, the files stored on hand-overs, their history, the two roles with their assignments and permissions, the workspace and the rail entry. With the allowance the registry of document ids goes too: the document store keeps the documents it received, and a later install of the app would issue new ids for the same vouchers, so their documents would arrive a second time. The Accounting Periods a person created stay, as ERPNext records. The folder of the vendor's schema serves every site of the bench and stays; delete it by hand once no site has the app.
