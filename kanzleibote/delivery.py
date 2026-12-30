@@ -8,8 +8,9 @@ twice. The states are fetched by the scheduled sweep and the button Check Delive
 
 - a file the connector never placed goes in again with the same key, which the connector has freed, after the same
   growing pause as a temporary refusal and not after two days;
-- a file it refused (failed, not sent, interrupted) goes in again only when a person asks, with a new key, and the
-  earlier item stays in the file's history;
+- a file it refused (failed, not sent, interrupted) goes in again only when a person asks and the connector still
+  reports the item as ended without success, with a new key, and the earlier item stays in the file's history; an
+  item the connector's own retry took further since keeps its new state;
 - a temporary refusal, or a connector that cannot be reached, leaves the file Ready for the sweep, which tries again
   after a pause that grows with each try and stops after two days with a sentence that says so;
 - an item that ends without a result (gone, or unknown to the connector) is not asked about after seven days.
@@ -174,6 +175,25 @@ def gave_up(row, now) -> bool:
 	return False
 
 
+def still_refused(api: connector.Connector, company: str, row) -> bool:
+	"""Whether a file goes in: always, unless its item ended without success; then only when the connector still
+	reports it so, since its own retry may have delivered the file meanwhile. A file whose item the connector
+	reports further takes that state, and one the connector cannot be asked about waits."""
+	if row.state not in REFUSED_LABELS:
+		return True
+	try:
+		item = api.item(company, row.connector_item_id)
+	except (connector.Refusal, connector.ConnectorError) as error:
+		note([row], messages.DELIVERY_NOT_ASKED.format(error), UNREACHABLE)
+		return False
+	found = item.file(row.file_hash) or (item.files[0] if item.files else None)
+	if (found.state if found else item.state) in ("failed", "not_sent", "interrupted"):
+		return True
+	take_item(row, item)
+	note([row], messages.DELIVERY_NOT_AGAIN.format(row.state), row.code)
+	return False
+
+
 def deliver(name: str, retry_refused: bool = False) -> None:
 	doc = frappe.get_doc(HANDOVER, name)
 	if doc.docstatus != 1:
@@ -187,6 +207,21 @@ def deliver(name: str, retry_refused: bool = False) -> None:
 		rows = [row for row in due(doc, False, now) if not gave_up(row, now)]
 	if not rows:
 		return
+	settings = for_company(doc.company)
+	company = connector.company_key(settings.adviser_number, settings.client_number)
+	kinds = voucher_kinds(doc)
+	try:
+		api = client()
+	except connector.ConnectorError as error:
+		for row in rows:
+			if row.state in REFUSED_LABELS:
+				note([row], str(error), UNREACHABLE)
+			else:
+				trouble(row, str(error), UNREACHABLE)
+		return
+	rows = [row for row in rows if still_refused(api, company, row)]
+	if not rows:
+		return
 	for row in rows:
 		if row.state in REFUSED_LABELS:
 			remember(row)
@@ -194,11 +229,7 @@ def deliver(name: str, retry_refused: bool = False) -> None:
 			row.connector_item_id = None
 		elif row.state in (NOT_PLACED, REFUSED):
 			remember(row)
-	settings = for_company(doc.company)
-	company = connector.company_key(settings.adviser_number, settings.client_number)
-	kinds = voucher_kinds(doc)
 	try:
-		api = client()
 		problems = describe_problems(
 			api, company, {connector_kind(row, kinds): row.file_name for row in rows}
 		)

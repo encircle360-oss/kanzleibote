@@ -141,16 +141,17 @@ def download_key() -> bytes:
 
 
 def per_user_limit(fn):
-	"""At most LIMIT calls a minute per signed-in person, counted atomically in the cache, where Frappe offers no
-	limit per user; the minute starts with the first call and is not extended by later ones."""
+	"""At most LIMIT calls a minute per signed-in person, counted by an atomic increment in the cache, where Frappe
+	offers no limit per user. The minute is set on a count that has none, its first call or a count whose key
+	expired between two calls, and is never extended."""
 
 	@functools.wraps(fn)
 	def wrapper(*args, **kwargs):
 		key = download_key()
-		frappe.cache.set(
-			key, 0, ex=60, nx=True
-		)  # nosemgrep: frappe-cache-breaks-multitenancy -- the key is made per site
-		if frappe.cache.incrby(key, 1) > LIMIT:
+		count = frappe.cache.incrby(key, 1)
+		if frappe.cache.ttl(key) < 0:
+			frappe.cache.expire(key, 60)
+		if count > LIMIT:
 			frappe.throw(_(messages.PORTAL_TOO_MANY), frappe.TooManyRequestsError)
 		return fn(*args, **kwargs)
 
