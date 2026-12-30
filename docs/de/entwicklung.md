@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 d1f40f23817956dca32a91c4e214ef6a26688173e008cb8040256199c79490a9 -->
+<!-- translated from docs/en/development.md sha256 fb8e637dd759dc5cf811527c744c531326d3878e5d83381fb768f5b64047c6d6 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -23,6 +23,10 @@ pre-commit run --all-files
 ```
 
 Jeder Teil bringt seine eigenen Tests und seinen eigenen CI-Workflow mit, wenn er hinzukommt.
+
+## Das Formatpaket als Abhängigkeit
+
+Die App nennt das Formatpaket in `pyproject.toml` als `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, einen Commit dieses Repositorys, dessen Ordner `format/` sie braucht, bis das Formatpaket ein Release hat. Auf eine Änderung an `format/`, die die App nutzt, folgt ein Commit, der diese Festlegung auf ihn verschiebt. Die Tests ohne Bench installieren `./format` aus dem Checkout, und der Job mit der Frappe-Site installiert es aus dem Checkout über den festgelegten Commit, so dass die Tests der Site immer gegen das Formatpaket desselben Commits laufen. Ein festgelegter Commit eines Branches bleibt erreichbar, wenn der Branch mit einem Merge-Commit gemergt wird; die Festlegung wandert dann auf den Merge-Commit auf `main`. Solange das Repository privat ist, lässt der Job mit der Frappe-Site git dieses Repository mit dem Token des Laufs holen, nur für dieses Repository; ist es öffentlich, entfallen diese zwei Zeilen des Jobs, und jeder kann die App so, wie sie ist, mit bench installieren.
 
 ## Dateien anderer Hersteller
 

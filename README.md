@@ -51,10 +51,11 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 **Status: in development, not yet fit for use.** This repository holds the scaffolding: licence, documentation, contribution rules, linters and the security checks. The connector, the desktop, the core of the app and the Frappe side follow in their own pull requests.
 
 - **Format package** (`format/`): the booking batch, the document package with document ids, the plain document files named by invoice number (with a batch without links for the new store version) and the state of the document ids, from the input format `kanzleibote-handover/1`, with the command line `check`, `build` and `plain`; tested without a bench, against the vendor's schema where it can be fetched. A batch with links was imported at a tax office and opened its documents; what is still open is on the page [Hand-over](docs/en/handover.md#what-is-not-verified).
+- **App, read side** (`kanzleibote/`): the app with its workspace, rail entry and about box, without DocType or custom field; it builds the input of a hand-over for a company and a period from the submitted Sales Invoices, Purchase Invoices, Journal Entries and Payment Entries and their general ledger entries, turns the entries of each voucher into rows against its party (or its bank account) that balance and carry no tax key, needs the immutable ledger, and refuses per voucher what it cannot hand over without guessing ([ERPNext](docs/en/erpnext.md)). The company numbers are an explicit argument until their record is built; there is no screen yet.
 
 ## Requirements
 
-- Frappe 16 and ERPNext 16. Only the current major version is supported.
+- Frappe 16 and ERPNext 16, at least 16.52.0 of each (removing the app uses a function of the rail that Frappe has from 16.52.0); install and migrate refuse older versions. Only the current major version is supported.
 - Python 3.14 for the app; Java 25 and GraalVM for building the connector; a container runtime for the desktop.
 
 ## Documentation
@@ -63,6 +64,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 - [The format package](docs/en/format-package.md): a guide to kanzleibote-format and its command line, with examples
 - [Hand-over](docs/en/handover.md): what the files contain, what the formats demand, the decisions taken and what is not verified
 - [Input format](docs/en/input-format.md): the neutral input of the format package, field by field, and its compatibility rule
+- [ERPNext](docs/en/erpnext.md): what the app reads, the rule from ledger entries to rows, what it refuses and where the company numbers are proposed to live
 - [Development](docs/en/development.md): tests, linters, translations and how a change reaches `main`
 - [Disclaimer](docs/en/disclaimer.md): no warranty, no tax advice, the vendor's terms and responsibility for every hand-over
 - [Contributing](CONTRIBUTING.md), [Notes for coding agents](AGENTS.md), [Security](SECURITY.md)
