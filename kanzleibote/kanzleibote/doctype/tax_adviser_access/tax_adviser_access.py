@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from kanzleibote import messages
-from kanzleibote.portal import WEBSITE_USER
+from kanzleibote.portal import WEBSITE_USER, sync_role
 
 
 class TaxAdviserAccess(Document):
@@ -20,3 +20,9 @@ class TaxAdviserAccess(Document):
 		)
 		if other:
 			frappe.throw(_(messages.ACCESS_TWICE).format(self.user, self.company))
+
+	def after_insert(self):
+		sync_role(self.user)
+
+	def after_delete(self):
+		sync_role(self.user)
