@@ -114,7 +114,8 @@ def rows(entries: list[Entry], settings: Settings) -> tuple[list[Row], list[str]
 	credit = sorted((item for item in numbered if item.amount < 0), key=_order)
 	debit_total = sum((item.amount for item in debit), Decimal(0))
 	credit_total = -sum((item.amount for item in credit), Decimal(0))
-	if debit_total != credit_total:
+	# An entry without ledger number is left out above, so the sides are compared only when every entry has one.
+	if not problems and debit_total != credit_total:
 		problems.append(f"debit {debit_total} and credit {credit_total} of the entries are not equal")
 	if problems or not debit:
 		return [], problems

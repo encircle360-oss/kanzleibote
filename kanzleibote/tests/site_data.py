@@ -18,21 +18,22 @@ SUPPLIER_NAME = "Muster Lieferant GmbH"
 ITEM = "KANZLEIBOTE-LEISTUNG"
 SELLING = "Kanzleibote Verkauf"
 BUYING = "Kanzleibote Einkauf"
-# Account name, number, parent group of the standard chart, root type, account type.
+# Account name, number, parent group of the standard chart, root type, account type. The names carry a prefix, since
+# the German setup of ERPNext makes tax accounts of its own, without numbers, under names such as "Umsatzsteuer 19 %".
 ACCOUNTS = (
-	("Erlöse 19 %", "8401", "Direct Income", "Income", "Income Account"),
-	("Erlöse 7 %", "8300", "Direct Income", "Income", "Income Account"),
-	("Erlöse 19 % Automatik", "8400", "Direct Income", "Income", "Income Account"),
-	("Gewährte Skonti", "8730", "Direct Income", "Income", "Income Account"),
-	("Umsatzsteuer 19 %", "1776", "Duties and Taxes", "Liability", "Tax"),
-	("Umsatzsteuer 7 %", "1771", "Duties and Taxes", "Liability", "Tax"),
-	("Umsatzsteuer 13b", "1787", "Duties and Taxes", "Liability", "Tax"),
-	("Vorsteuer 19 %", "1576", "Duties and Taxes", "Liability", "Tax"),
-	("Vorsteuer 13b", "1577", "Duties and Taxes", "Liability", "Tax"),
-	("Bürobedarf", "4930", "Indirect Expenses", "Expense", "Expense Account"),
-	("Nebenkosten des Geldverkehrs", "4970", "Indirect Expenses", "Expense", "Expense Account"),
-	("Bank", "1200", "Bank Accounts", "Asset", "Bank"),
-	("Kasse", "1000", "Cash In Hand", "Asset", "Cash"),
+	("KB Erlöse 19 %", "8401", "Direct Income", "Income", "Income Account"),
+	("KB Erlöse 7 %", "8300", "Direct Income", "Income", "Income Account"),
+	("KB Erlöse 19 % Automatik", "8400", "Direct Income", "Income", "Income Account"),
+	("KB Gewährte Skonti", "8730", "Direct Income", "Income", "Income Account"),
+	("KB Umsatzsteuer 19 %", "1776", "Duties and Taxes", "Liability", "Tax"),
+	("KB Umsatzsteuer 7 %", "1771", "Duties and Taxes", "Liability", "Tax"),
+	("KB Umsatzsteuer 13b", "1787", "Duties and Taxes", "Liability", "Tax"),
+	("KB Vorsteuer 19 %", "1576", "Duties and Taxes", "Liability", "Tax"),
+	("KB Vorsteuer 13b", "1577", "Duties and Taxes", "Liability", "Tax"),
+	("KB Bürobedarf", "4930", "Indirect Expenses", "Expense", "Expense Account"),
+	("KB Nebenkosten des Geldverkehrs", "4970", "Indirect Expenses", "Expense", "Expense Account"),
+	("KB Bank", "1200", "Bank Accounts", "Asset", "Bank"),
+	("KB Kasse", "1000", "Cash In Hand", "Asset", "Cash"),
 )
 SETTINGS = {
 	"adviser_number": 1001,
@@ -55,8 +56,7 @@ class SiteTestCase(IntegrationTestCase):
 
 
 def account(number: str) -> str:
-	name = next(name for name, found, *_ in ACCOUNTS if found == number)
-	return frappe.db.get_value("Account", {"account_name": name, "company": COMPANY}, "name")
+	return frappe.db.get_value("Account", {"account_number": number, "company": COMPANY}, "name")
 
 
 def cost_center() -> str:
@@ -116,7 +116,7 @@ def make() -> None:
 			}
 		).insert(ignore_permissions=True)
 	for name, number, parent, root_type, account_type in ACCOUNTS:
-		if frappe.db.exists("Account", {"account_name": name, "company": COMPANY}):
+		if frappe.db.exists("Account", {"account_number": number, "company": COMPANY}):
 			continue
 		frappe.get_doc(
 			{
