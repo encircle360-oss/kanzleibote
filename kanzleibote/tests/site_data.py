@@ -3,6 +3,8 @@ an SKR03 chart has them, customers and suppliers named by their debtor and credi
 the fiscal year 2026; and helpers that submit the vouchers a hand-over reads. Every name is looked up before it is
 made, so a second run finds it; `make` commits, because the data stands under every test class."""
 
+from contextlib import contextmanager
+
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils.nestedset import get_root_of
@@ -10,6 +12,9 @@ from frappe.utils.nestedset import get_root_of
 from kanzleibote.tests.pdfs import minimal_pdf
 
 COMPANY = "Kanzleibote Muster GmbH"
+# A second company with the same chart, numbers, parties and bill numbers, which a hand-over of the first never reads.
+SECOND_COMPANY = "Kanzleibote Zweite GmbH"
+SECOND_ABBR = "KBZ"
 ABBR = "KBM"
 CUSTOMER = "10001"
 CUSTOMER_NAME = "Muster Kunde AG"
@@ -55,19 +60,38 @@ class SiteTestCase(IntegrationTestCase):
 		self.addCleanup(frappe.db.rollback)
 
 
+# The company the helpers book in; use_company switches it for a block.
+ACTIVE = {"company": COMPANY}
+
+
+@contextmanager
+def use_company(company: str):
+	before = ACTIVE["company"]
+	ACTIVE["company"] = company
+	try:
+		yield
+	finally:
+		ACTIVE["company"] = before
+
+
 def account(number: str) -> str:
-	return frappe.db.get_value("Account", {"account_number": number, "company": COMPANY}, "name")
+	return frappe.db.get_value("Account", {"account_number": number, "company": ACTIVE["company"]}, "name")
 
 
 def cost_center() -> str:
-	return frappe.get_cached_value("Company", COMPANY, "cost_center")
+	return frappe.get_cached_value("Company", ACTIVE["company"], "cost_center")
 
 
 def unnumbered_cash() -> str:
 	"""The cash account of the standard chart, which has no account number."""
 	return frappe.db.get_value(
 		"Account",
-		{"company": COMPANY, "account_type": "Cash", "is_group": 0, "account_number": ["is", "not set"]},
+		{
+			"company": ACTIVE["company"],
+			"account_type": "Cash",
+			"is_group": 0,
+			"account_number": ["is", "not set"],
+		},
 		"name",
 	)
 
@@ -91,21 +115,22 @@ def make() -> None:
 	from erpnext.setup.setup_wizard.operations.install_fixtures import install
 	from frappe.desk.page.setup_wizard.install_fixtures import update_genders
 
-	if not frappe.db.exists("Company", COMPANY):
-		if not frappe.db.exists("Item Group", {"is_group": 0}):
-			update_genders()
-			install("Germany")
-		frappe.get_doc(
-			{
-				"doctype": "Company",
-				"company_name": COMPANY,
-				"abbr": ABBR,
-				"default_currency": "EUR",
-				"country": "Germany",
-				"create_chart_of_accounts_based_on": "Standard Template",
-				"chart_of_accounts": "Standard",
-			}
-		).insert(ignore_permissions=True)
+	if not frappe.db.exists("Item Group", {"is_group": 0}):
+		update_genders()
+		install("Germany")
+	for company, abbr in ((COMPANY, ABBR), (SECOND_COMPANY, SECOND_ABBR)):
+		if not frappe.db.exists("Company", company):
+			frappe.get_doc(
+				{
+					"doctype": "Company",
+					"company_name": company,
+					"abbr": abbr,
+					"default_currency": "EUR",
+					"country": "Germany",
+					"create_chart_of_accounts_based_on": "Standard Template",
+					"chart_of_accounts": "Standard",
+				}
+			).insert(ignore_permissions=True)
 	if not frappe.db.exists("Fiscal Year", {"year_start_date": "2026-01-01"}):
 		frappe.get_doc(
 			{
@@ -115,22 +140,23 @@ def make() -> None:
 				"year_end_date": "2026-12-31",
 			}
 		).insert(ignore_permissions=True)
-	for name, number, parent, root_type, account_type in ACCOUNTS:
-		if frappe.db.exists("Account", {"account_number": number, "company": COMPANY}):
-			continue
-		frappe.get_doc(
-			{
-				"doctype": "Account",
-				"account_name": name,
-				"account_number": number,
-				"parent_account": frappe.db.get_value(
-					"Account", {"account_name": parent, "company": COMPANY, "is_group": 1}, "name"
-				),
-				"company": COMPANY,
-				"root_type": root_type,
-				"account_type": account_type,
-			}
-		).insert(ignore_permissions=True)
+	for company in (COMPANY, SECOND_COMPANY):
+		for name, number, parent, root_type, account_type in ACCOUNTS:
+			if frappe.db.exists("Account", {"account_number": number, "company": company}):
+				continue
+			frappe.get_doc(
+				{
+					"doctype": "Account",
+					"account_name": name,
+					"account_number": number,
+					"parent_account": frappe.db.get_value(
+						"Account", {"account_name": parent, "company": company, "is_group": 1}, "name"
+					),
+					"company": company,
+					"root_type": root_type,
+					"account_type": account_type,
+				}
+			).insert(ignore_permissions=True)
 	for doctype, number, name in (
 		("Customer", CUSTOMER, CUSTOMER_NAME),
 		("Supplier", SUPPLIER, SUPPLIER_NAME),
@@ -200,7 +226,7 @@ def sales_invoice(posting_date: str, items: list[dict], taxes: list[dict], submi
 	document = frappe.get_doc(
 		{
 			"doctype": "Sales Invoice",
-			"company": COMPANY,
+			"company": ACTIVE["company"],
 			"customer": CUSTOMER,
 			"posting_date": posting_date,
 			"set_posting_time": 1,
@@ -211,7 +237,7 @@ def sales_invoice(posting_date: str, items: list[dict], taxes: list[dict], submi
 			"price_list_currency": "EUR",
 			"plc_conversion_rate": 1,
 			"disable_rounded_total": 1,
-			"debit_to": frappe.get_cached_value("Company", COMPANY, "default_receivable_account"),
+			"debit_to": frappe.get_cached_value("Company", ACTIVE["company"], "default_receivable_account"),
 			"items": items,
 			"taxes": taxes,
 			**values,
@@ -232,7 +258,7 @@ def purchase_invoice(posting_date: str, taxes: list[dict], supplier: str = SUPPL
 	document = frappe.get_doc(
 		{
 			"doctype": "Purchase Invoice",
-			"company": COMPANY,
+			"company": ACTIVE["company"],
 			"supplier": supplier,
 			"posting_date": posting_date,
 			"set_posting_time": 1,
@@ -244,7 +270,7 @@ def purchase_invoice(posting_date: str, taxes: list[dict], supplier: str = SUPPL
 			"price_list_currency": "EUR",
 			"plc_conversion_rate": 1,
 			"disable_rounded_total": 1,
-			"credit_to": frappe.get_cached_value("Company", COMPANY, "default_payable_account"),
+			"credit_to": frappe.get_cached_value("Company", ACTIVE["company"], "default_payable_account"),
 			"items": [_item(100, "expense_account", "4930")],
 			"taxes": taxes,
 			**values,
@@ -272,7 +298,7 @@ def journal_entry(posting_date: str, lines: list[tuple[str, float, float]]):
 	document = frappe.get_doc(
 		{
 			"doctype": "Journal Entry",
-			"company": COMPANY,
+			"company": ACTIVE["company"],
 			"posting_date": posting_date,
 			"voucher_type": "Journal Entry",
 			"user_remark": "Umbuchung Beispiel",

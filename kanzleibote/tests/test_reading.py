@@ -266,3 +266,57 @@ class RefusalsTest(SiteTestCase):
 		with self.assertRaises(HandoverRefused) as refused:
 			reading.read(site_data.COMPANY, *month(1), {**SETTINGS, "account_length": 3})
 		self.assertIn("'account_length'", refused.exception.problems[0])
+
+
+class CompaniesTest(SiteTestCase):
+	def test_two_companies_with_the_same_numbers_are_never_mixed(self):
+		first, last = month(4)
+		own = (
+			site_data.simple_sales_invoice("2026-04-02"),
+			site_data.purchase_invoice(
+				"2026-04-03", [site_data._tax("1576", rate=19)], bill_no="RE-2026-0815"
+			),
+			site_data.journal_entry("2026-04-04", [(account("4970"), 12.5, 0), (account("1200"), 0, 12.5)]),
+		)
+		with site_data.use_company(site_data.SECOND_COMPANY):
+			other = (
+				site_data.sales_invoice(
+					"2026-04-02",
+					[site_data._item(200, "income_account", "8401")],
+					[site_data._tax("1776", rate=19)],
+				),
+				site_data.purchase_invoice(
+					"2026-04-03", [site_data._tax("1576", rate=19)], bill_no="RE-2026-0815"
+				),
+				site_data.journal_entry("2026-04-04", [(account("4970"), 25, 0), (account("1200"), 0, 25)]),
+			)
+		second_settings = {**SETTINGS, "client_number": 2}
+		one = reading.read(site_data.COMPANY, first, last, SETTINGS).data
+		two = reading.read(site_data.SECOND_COMPANY, first, last, second_settings).data
+		self.assertEqual({v["number"] for v in one["vouchers"]}, {document.name for document in own})
+		self.assertEqual({v["number"] for v in two["vouchers"]}, {document.name for document in other})
+		self.assertEqual(
+			sorted(v["gross_amount"] for v in one["vouchers"]), sorted(["119.00", "119.00", "12.50"])
+		)
+		self.assertEqual(
+			sorted(v["gross_amount"] for v in two["vouchers"]), sorted(["238.00", "119.00", "25.00"])
+		)
+		for data, company in ((one, site_data.COMPANY), (two, site_data.SECOND_COMPANY)):
+			self.assertEqual(data["company"]["name"], company)
+			bills = [b for b in data["bookings"] if b["document_number"] == "RE-2026-0815"]
+			self.assertEqual({b["contra_account"] for b in bills}, {"70001"})
+		self.assertEqual(one["company"]["client_number"], 1)
+		self.assertEqual(two["company"]["client_number"], 2)
+
+		built_one = reading.build(
+			site_data.COMPANY, first, last, SETTINGS, created_at=datetime(2026, 5, 2, 9)
+		)
+		built_two = reading.build(
+			site_data.SECOND_COMPANY, first, last, second_settings, created_at=datetime(2026, 5, 2, 9)
+		)
+		self.assertEqual((built_one.document_ids.client, built_two.document_ids.client), ("1001/1", "1001/2"))
+		with self.assertRaises(HandoverRefused) as refused:
+			reading.build(
+				site_data.SECOND_COMPANY, first, last, second_settings, built_one.document_ids.to_state()
+			)
+		self.assertIn("belongs to client '1001/1'", refused.exception.problems[0])
