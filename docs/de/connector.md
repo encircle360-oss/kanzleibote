@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 07c80a60eaaa772435837519b881e7d32232f664238da58508778e30d34e9783 -->
+<!-- translated from docs/en/connector.md sha256 232caee158e4fb4176f1eeb66cfa621dca3df849d11ac3ec9740bedde7a7247b -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -69,7 +69,7 @@ connector:
   ports: ["127.0.0.1:8090:8090"]
 ```
 
-Das Image baut `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote veröffentlicht noch kein Image.
+Das Image baut `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote veröffentlicht noch kein Image. Das Image enthält `/data/records` (Eigentümer 1001:1000, Modus 0700) und `/data/docs` (1001:1000, 2770), damit ein neues benanntes Volume dort diesen Eigentümer und Modus übernimmt und der Connector es beschreiben kann.
 
 ## Konfiguration
 
