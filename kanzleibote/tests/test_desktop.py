@@ -374,8 +374,12 @@ class ShapesTest(TestCase):
 		values = environment(connector)
 		self.assertEqual(values["KANZLEIBOTE_MODES_MAIL_ENABLED"], "true")
 		self.assertEqual(values["KANZLEIBOTE_MODES_FOLDER_ENABLED"], "false")
-		password = next(v for v in connector["env"] if v["name"] == "KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD")
-		self.assertIn("secretKeyRef", password["valueFrom"])
+		self.assertNotIn("KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD", values)
+		password_file = values["KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE"]
+		mounts = {mount["mountPath"]: mount["name"] for mount in connector["volumeMounts"]}
+		secret_volumes = {volume["name"] for volume in pod["volumes"] if "secret" in volume}
+		self.assertIn(mounts[str(Path(password_file).parent)], secret_volumes)
+		self.assertEqual(values["SPRING_CONFIG_ADDITIONAL_LOCATION"], "file:/config/")
 		self.assertIs(connector["securityContext"]["readOnlyRootFilesystem"], True)
 		services = [document for document in documents if document["kind"] == "Service"]
 		self.assertEqual([service["spec"]["type"] for service in services], ["ClusterIP"])
@@ -415,3 +419,50 @@ class ShapesTest(TestCase):
 		self.assertNotIn("shareProcessNamespace", second["spec"]["template"]["spec"])
 		patch = (TWO_DESKTOPS / "kustomization.yaml").read_text(encoding="utf-8")
 		self.assertNotIn("kanzleibote-2-wine", patch)
+
+
+class MailConfigurationTest(TestCase):
+	"""The mail shape keeps its records and outbox on a persistent volume and mails only for allowed companies."""
+
+	def test_compose_keeps_the_mail_records_on_a_volume_and_reads_the_addresses_from_a_file(self):
+		compose = yaml.safe_load(MAIL_COMPOSE.read_text(encoding="utf-8"))
+		connector = compose["services"]["connector"]
+		targets = {volume.split(":")[1]: volume.split(":")[0] for volume in connector["volumes"]}
+		self.assertIn(targets["/data/docs"], compose["volumes"])
+		self.assertEqual(targets["/config/application.yaml"], "./kanzleibote.yaml")
+		self.assertEqual(connector["environment"]["SPRING_CONFIG_ADDITIONAL_LOCATION"], "file:/config/")
+		self.assertIn("KANZLEIBOTE_MODES_MAIL_SMTP_FROM", connector["environment"])
+		self.assertTrue(connector["environment"]["KANZLEIBOTE_COMPANIES_ALLOWED"].startswith("${"))
+
+	def test_kubernetes_keeps_the_mail_records_on_a_claim_and_mails_only_for_allowed_companies(self):
+		documents = kubernetes_documents(MAIL_KUBERNETES)
+		deployment = next(document for document in documents if document["kind"] == "Deployment")
+		pod = deployment["spec"]["template"]["spec"]
+		connector = pod["containers"][0]
+		mounts = {mount["mountPath"]: mount for mount in connector["volumeMounts"]}
+		self.assertFalse(mounts["/data/docs"].get("readOnly", False))
+		self.assertIn(
+			mounts["/data/docs"]["name"], {v["name"] for v in pod["volumes"] if "persistentVolumeClaim" in v}
+		)
+		config = next(document for document in documents if document["kind"] == "ConfigMap")
+		companies = yaml.safe_load(config["data"]["application.yaml"])["kanzleibote"]["modes"]["mail"][
+			"companies"
+		]
+		allowed = set(environment(connector)["KANZLEIBOTE_COMPANIES_ALLOWED"].split(","))
+		self.assertTrue(companies)
+		self.assertLessEqual({key.strip("[]") for key in companies}, allowed)
+		for company in companies.values():
+			self.assertIn("kinds", company)
+			self.assertNotIn("package", company["kinds"])
+
+	def test_the_second_desktop_is_a_folder_site_in_the_configuration_file(self):
+		second = yaml.safe_load(SECOND_DESKTOP_COMPOSE.read_text(encoding="utf-8"))["services"]["connector"]
+		self.assertFalse([name for name in second.get("environment", {}) if "SITES" in name])
+		sites = yaml.safe_load(
+			(SECOND_DESKTOP_COMPOSE.parent / "second-site.yaml").read_text(encoding="utf-8")
+		)
+		site = sites["kanzleibote"]["modes"]["folder"]["sites"][0]
+		mounted = {volume.split(":")[1] for volume in second["volumes"]}
+		self.assertIn(site["root"], mounted)
+		self.assertIn(site["status"], mounted)
+		self.assertNotIn("proc", site)
