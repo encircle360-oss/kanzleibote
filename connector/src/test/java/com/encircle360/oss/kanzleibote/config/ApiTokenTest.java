@@ -23,6 +23,8 @@ class ApiTokenTest {
     assertThat(token.matches(TOKEN)).isFalse();
     assertThat(token.matches("Basic " + TOKEN)).isFalse();
     assertThat(token.matches(null)).isFalse();
+    assertThat(token.matches("bearer " + TOKEN)).isTrue();
+    assertThat(token.matches("BEARER " + TOKEN)).isTrue();
   }
 
   @Test

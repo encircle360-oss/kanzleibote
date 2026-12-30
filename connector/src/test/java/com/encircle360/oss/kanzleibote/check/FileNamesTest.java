@@ -9,6 +9,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class FileNamesTest {
 
+  @Test
+  void refusesNamesNotInNfcInvisibleCharactersAndSuperscriptDeviceNames() {
+    for (String name :
+        new String[] {
+          "a\u0308.pdf", "a\u200b.pdf", "abc\u202epdf.exe.pdf", "COM\u00b9.pdf", "lpt\u00b2.pdf"
+        }) {
+      org.assertj.core.api.Assertions.assertThatThrownBy(() -> FileNames.check(name))
+          .as(name)
+          .isInstanceOf(Refusal.class);
+    }
+    org.assertj.core.api.Assertions.assertThat(FileNames.check("\u00e4.pdf"))
+        .isEqualTo("\u00e4.pdf");
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {

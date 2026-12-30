@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -263,7 +264,7 @@ class ItemApiTest {
     assertThat(a.path("kinds").get(1).path("kind").asString()).isEqualTo("bank-statement");
     assertThat(a.path("kinds").get(3).path("kind").asString()).isEqualTo("package");
     assertThat(a.path("kinds").get(3).path("folder").asString()).isEqualTo("ohne Belegtyp");
-    assertThat(a.path("unknownFolders").toString()).isEqualTo("[\"Sonderordner\"]");
+    assertThat(a.path("unknown_folders").toString()).isEqualTo("[\"Sonderordner\"]");
     assertThat(companies.get(1).path("company").asString()).isEqualTo(CompanyFolders.NOT_ALLOWED);
     assertThat(companies.get(1).path("allowed").asBoolean()).isFalse();
 
@@ -320,6 +321,41 @@ class ItemApiTest {
         .isEqualTo("[\"invoice-in\",\"bank-statement\",\"no-type\",\"package\"]");
     assertThat(response.body())
         .doesNotContain("belege", "Rechnungseingang", CompanyFolders.NOT_ALLOWED, ROOT.toString());
+  }
+
+  @Test
+  void everyAnswerHasTheShapeTheInterfaceDescribes() throws Exception {
+    assertThat(OpenApiSchema.problems("Description", JSON.readTree(get("/v1", TOKEN).body())))
+        .isEmpty();
+    for (JsonNode company : JSON.readTree(get("/v1/companies", TOKEN).body()).path("companies")) {
+      assertThat(OpenApiSchema.problems("Company", company)).isEmpty();
+    }
+    HttpResponse<String> created =
+        post(A, "invoice-in", "shape.pdf", Samples.PDF, "shape-1", TOKEN);
+    assertThat(OpenApiSchema.problems("Item", JSON.readTree(created.body()))).isEmpty();
+    String id = JSON.readTree(created.body()).path("id").asString();
+    assertThat(
+            OpenApiSchema.problems("Item", JSON.readTree(get(items(A) + "/" + id, TOKEN).body())))
+        .isEmpty();
+    for (HttpResponse<String> refused :
+        List.of(
+            post("4242-42", "cash", "x.pdf", Samples.PDF, "shape-2", TOKEN),
+            post(A, "credit-note-in", "x.pdf", Samples.PDF, "shape-3", TOKEN),
+            post(A, "invoice-in", "x.exe", Samples.PDF, "shape-4", TOKEN),
+            get("/v1", "wrong"),
+            get("/v1/nowhere", TOKEN),
+            client.send(
+                HttpRequest.newBuilder(URI.create(base() + "/v1/companies"))
+                    .header("Authorization", "Bearer " + TOKEN)
+                    .DELETE()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()))) {
+      assertThat(OpenApiSchema.problems("Refusal", JSON.readTree(refused.body())))
+          .as(refused.body())
+          .isEmpty();
+    }
+    assertThat(JSON.readTree(get("/v1/nowhere", TOKEN).body()).path("error").asString())
+        .isEqualTo("not_found");
   }
 
   @Test
