@@ -22,12 +22,12 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
 
 /**
- * The health component {@code links}, part of readiness: whether a file in the staging folder could
- * be hard-linked into every folder of every allowed company, judged without creating anything in
- * those folders: same device and writable. Placement depends on it; when the staging folder and a
- * company folder are on different file systems or mounts, the connector is not ready, and the
- * component names each folder and the reason. It is checked at start, with the result in the log,
- * and then at most once a minute.
+ * The health component {@code links}: per allowed company the folders into which a file from the
+ * staging folder could not be hard-linked, judged without creating anything in them: same device
+ * and writable. Always up, and not part of readiness: a company with such a folder is refused with
+ * {@code folder_not_usable}, every other company goes on. The same device does not prove that a
+ * link works, as two mounts of one file system refuse it too; placement then refuses with the same
+ * code. Checked at start, with the result in the log, and then at most once a minute.
  */
 @Component("links")
 public class LinkCheck implements HealthIndicator, ApplicationRunner {
@@ -54,10 +54,20 @@ public class LinkCheck implements HealthIndicator, ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments arguments) {
-    Health health = health();
-    if (!health.getStatus().equals(org.springframework.boot.health.contributor.Status.UP)) {
-      LOG.warn("files cannot be linked into these folders: {}", health.getDetails().get("failed"));
+    Map<String, Map<String, String>> failed = failed();
+    if (!failed.isEmpty()) {
+      LOG.warn("files cannot be linked into these folders: {}", failed);
     }
+  }
+
+  /** The folders of a company that cannot take a file, with the reason; empty when all can. */
+  public Map<String, String> problems(String company) {
+    return failed().getOrDefault(company, Map.of());
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, Map<String, String>> failed() {
+    return (Map<String, Map<String, String>>) health().getDetails().get("failed");
   }
 
   @Override
@@ -66,7 +76,7 @@ public class LinkCheck implements HealthIndicator, ApplicationRunner {
     if (last != null && now.isBefore(checked.plus(CACHE))) {
       return last;
     }
-    Map<String, String> failed = new TreeMap<>();
+    Map<String, Map<String, String>> failed = new TreeMap<>();
     int folders = 0;
     for (Company company : companies.discover().companies().values()) {
       if (!companies.allowedKeys().contains(company.key())) {
@@ -76,15 +86,13 @@ public class LinkCheck implements HealthIndicator, ApplicationRunner {
         folders++;
         String problem = problem(store.staging(), folder);
         if (problem != null) {
-          failed.put(company.key() + "/" + folder.getFileName(), problem);
+          failed
+              .computeIfAbsent(company.key(), key -> new TreeMap<>())
+              .put(folder.getFileName().toString(), problem);
         }
       }
     }
-    last =
-        (failed.isEmpty() ? Health.up() : Health.down())
-            .withDetail("folders", folders)
-            .withDetail("failed", failed)
-            .build();
+    last = Health.up().withDetail("folders", folders).withDetail("failed", failed).build();
     checked = now;
     return last;
   }

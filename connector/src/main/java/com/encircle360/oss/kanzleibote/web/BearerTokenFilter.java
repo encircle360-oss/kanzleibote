@@ -23,7 +23,20 @@ public class BearerTokenFilter extends OncePerRequestFilter {
   private static final org.slf4j.Logger LOG =
       org.slf4j.LoggerFactory.getLogger(BearerTokenFilter.class);
 
+  static final long LOG_EVERY_NANOS = 60_000_000_000L;
+
   private final ApiToken token;
+  private final java.util.concurrent.atomic.AtomicLong refusals =
+      new java.util.concurrent.atomic.AtomicLong();
+  private long lastLogged = System.nanoTime() - LOG_EVERY_NANOS;
+
+  private synchronized boolean due(long now) {
+    if (now - lastLogged < LOG_EVERY_NANOS) {
+      return false;
+    }
+    lastLogged = now;
+    return true;
+  }
 
   public BearerTokenFilter(ApiToken token) {
     this.token = token;
@@ -38,12 +51,18 @@ public class BearerTokenFilter extends OncePerRequestFilter {
       chain.doFilter(request, response);
       return;
     }
-    // The address and the path, never the header: it may hold a token that is nearly right.
-    LOG.warn(
-        "refused a call without a valid token from {} to {} {}",
-        request.getRemoteAddr(),
-        request.getMethod(),
-        request.getRequestURI());
+    // The address and the path, never the header: it may hold a token that is nearly right. At
+    // most one line a minute, with the number of refusals since the last one.
+    long refused = refusals.incrementAndGet();
+    if (due(System.nanoTime())) {
+      refusals.set(0);
+      LOG.warn(
+          "refused {} call(s) without a valid token, the last from {} to {} {}",
+          refused,
+          request.getRemoteAddr(),
+          request.getMethod(),
+          request.getRequestURI());
+    }
     byte[] body =
         "{\"error\":\"unauthorized\",\"message\":\"missing or wrong bearer token\"}"
             .getBytes(StandardCharsets.UTF_8);

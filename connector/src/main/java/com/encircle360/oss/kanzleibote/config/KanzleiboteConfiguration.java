@@ -31,10 +31,18 @@ public class KanzleiboteConfiguration {
       KanzleiboteProperties properties,
       @Value("${kanzleibote.records:/data/records}") java.nio.file.Path records) {
     KanzleiboteProperties.Watcher watcher = properties.watcher();
-    return new ItemStore(
-        properties.root(),
-        records,
-        new ResultLog(watcher.logDirectory(), watcher.zone()),
-        Clock.systemUTC());
+    ResultLog log = new ResultLog(watcher.logDirectory(), watcher.zone());
+    try {
+      return new ItemStore(properties.root(), records, log, Clock.systemUTC());
+    } catch (java.io.UncheckedIOException e) {
+      throw new InvalidConfigurationException(
+          "kanzleibote.records "
+              + records
+              + " and kanzleibote.root "
+              + properties.root()
+              + " must be folders the connector's user may write ("
+              + e.getCause().getClass().getSimpleName()
+              + "); a records folder must belong to that user");
+    }
   }
 }

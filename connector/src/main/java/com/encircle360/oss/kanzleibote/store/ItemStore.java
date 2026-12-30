@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -25,7 +26,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -65,6 +69,12 @@ public class ItemStore {
   private static final String STATE = "state";
   private static final String RESULT_AT = "result_at";
   private static final String UNTIL = "until";
+  private static final String FOLLOWS = "follows_earlier";
+
+  /** The suffix of a staged file after it was linked into its folder. */
+  static final String LINKED = ".linked";
+
+  private static final String PROBLEM = "last_problem";
 
   /** Log lines may be stamped up to this much before the placement, by a clock a little behind. */
   static final java.time.Duration LOG_TOLERANCE = java.time.Duration.ofSeconds(2);
@@ -87,6 +97,14 @@ public class ItemStore {
   private final Path latest;
   private final Path byCompany;
   private final ReentrantLock lock = new ReentrantLock();
+
+  /** Links a staged file into a watched folder. */
+  @FunctionalInterface
+  interface Linker {
+    void link(Path target, Path source) throws IOException;
+  }
+
+  Linker linker = (target, source) -> Files.createLink(target, source);
 
   /**
    * Opens the records and settles what a stop left: staging folders are removed, and an item that
@@ -117,6 +135,8 @@ public class ItemStore {
       for (Path directory : List.of(own, items, keys, latest, byCompany)) {
         if (!Files.isDirectory(directory)) {
           Files.createDirectories(directory);
+        }
+        if (!Files.getPosixFilePermissions(directory).equals(PRIVATE_DIRECTORY)) {
           Files.setPosixFilePermissions(directory, PRIVATE_DIRECTORY);
         }
       }
@@ -127,14 +147,25 @@ public class ItemStore {
   }
 
   private void reconcile() throws IOException {
+    // Which staged files were linked into a watched folder (a link count of two) is read before the
+    // staging folders go: a file that was linked may have been uploaded since.
+    Map<String, Set<String>> linked = new HashMap<>();
     try (Stream<Path> stages = Files.list(staging)) {
       for (Path stage : stages.toList()) {
+        Set<String> names = new HashSet<>();
         try (Stream<Path> children = Files.list(stage)) {
           for (Path child : children.toList()) {
+            String name = child.getFileName().toString();
+            if (name.endsWith(LINKED)) {
+              names.add(name.substring(0, name.length() - LINKED.length()));
+            } else if (((Number) Files.getAttribute(child, "unix:nlink")).intValue() > 1) {
+              names.add(name);
+            }
             Files.delete(child);
           }
         }
         Files.delete(stage);
+        linked.put(stage.getFileName().toString(), names);
       }
     }
     try (Stream<Path> records = Files.list(items)) {
@@ -142,27 +173,39 @@ public class ItemStore {
         String name = path.getFileName().toString();
         ObjectNode item = load(name.substring(0, name.length() - 5));
         if (FileState.PLACING.json().equals(item.path(STATE).asString())) {
-          settle(item);
+          settle(item, linked.get(item.path("id").asString()));
         }
       }
     }
   }
 
-  private void settle(ObjectNode item) {
+  /**
+   * Settles an item a stop left while it was being placed. A file still in its folder is waiting; a
+   * file that was linked but is gone may have been uploaded and is gone, so the item and its key
+   * stay; a file that was never linked is not placed. Only when no file was linked is the item not
+   * placed, and its key free again. Without its staging folder it is not known what was linked, so
+   * every file counts as linked. Nothing is removed from a watched folder.
+   */
+  private void settle(ObjectNode item, Set<String> linked) {
     Path folder = root.resolve(item.path("folder").asString());
-    List<Path> present = new ArrayList<>();
-    for (JsonNode file : item.withArray("files")) {
-      Path placed = folder.resolve(file.path("name").asString());
-      if (matches(placed, (ObjectNode) file)) {
-        present.add(placed);
+    List<FileState> states = new ArrayList<>();
+    for (JsonNode node : item.withArray("files")) {
+      ObjectNode file = (ObjectNode) node;
+      String name = file.path("name").asString();
+      FileState state =
+          matches(folder.resolve(name), file)
+              ? FileState.WAITING
+              : linked == null || linked.contains(name) ? FileState.GONE : FileState.NOT_PLACED;
+      file.put(STATE, state.json());
+      if (state != FileState.NOT_PLACED) {
+        states.add(state);
       }
     }
-    if (present.size() == item.withArray("files").size()) {
-      setAll(item, FileState.WAITING);
-    } else {
-      remove(present);
-      setAll(item, FileState.NOT_PLACED);
+    if (states.isEmpty()) {
+      item.put(STATE, FileState.NOT_PLACED.json());
       item.put("error", "interrupted");
+    } else {
+      item.put(STATE, aggregate(states).json());
     }
     save(item);
   }
@@ -220,10 +263,10 @@ public class ItemStore {
       save(item);
       index(item);
       writePrivately(keyFile, id);
+      bound(item);
       write(id, folder, documents, item);
       setAll(item, FileState.WAITING);
       save(item);
-      bound(item);
       return new Placed(item, true);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
@@ -248,6 +291,7 @@ public class ItemStore {
                           + file.path("name").asString().toLowerCase(java.util.Locale.ROOT))
                       .getBytes(StandardCharsets.UTF_8)));
       if (Files.exists(pointer)) {
+        ((ObjectNode) file).put(FOLLOWS, true);
         ObjectNode earlier = load(Files.readString(pointer).strip());
         for (JsonNode node : earlier.withArray("files")) {
           if (node.path("name").asString().equalsIgnoreCase(file.path("name").asString())) {
@@ -280,8 +324,11 @@ public class ItemStore {
       }
       for (Document document : documents) {
         Path destination = folder.resolve(document.name());
-        Files.createLink(destination, stage.resolve(document.name()));
+        linker.link(destination, stage.resolve(document.name()));
         placed.add(destination);
+        // Marked in staging, so that a start after a stop knows the file reached the folder even
+        // when the program has deleted it since.
+        Files.move(stage.resolve(document.name()), stage.resolve(document.name() + LINKED));
       }
     } catch (FileAlreadyExistsException e) {
       remove(placed);
@@ -293,8 +340,17 @@ public class ItemStore {
     } catch (IOException e) {
       remove(placed);
       setAll(item, FileState.NOT_PLACED);
-      item.put("error", e.getClass().getSimpleName());
       // A key that leads to an item not placed is free, so the caller can retry with it.
+      if (crossDevice(e)) {
+        item.put("error", "folder_not_usable");
+        save(item);
+        throw new Refusal(
+            503,
+            "folder_not_usable",
+            "the folder is on another mount than the staging folder; no file can be linked there",
+            e);
+      }
+      item.put("error", e.getClass().getSimpleName());
       save(item);
       throw new Refusal(500, "write_failed", "item " + id + " could not be written", e);
     } finally {
@@ -400,6 +456,7 @@ public class ItemStore {
     if (FileState.NOT_PLACED.json().equals(current) || FileState.PLACING.json().equals(current)) {
       return item;
     }
+    boolean changed = false;
     Instant since =
         Instant.parse(item.path("created_at").asString())
             .truncatedTo(ChronoUnit.SECONDS)
@@ -408,17 +465,36 @@ public class ItemStore {
     boolean movedCounts = !Kind.PACKAGE.key().equals(item.path("kind").asString());
     String client = item.path("company").asString();
     Path folder = root.resolve(item.path("folder").asString());
-    boolean changed = false;
     List<FileState> states = new ArrayList<>();
     for (JsonNode node : item.withArray("files")) {
       ObjectNode file = (ObjectNode) node;
       String name = file.path("name").asString();
+      if (FileState.NOT_PLACED.json().equals(file.path(STATE).asString())) {
+        continue;
+      }
       Optional<ResultEntry> entry =
           read.latest(client, name, folderName, since, until(file), movedCounts)
               .filter(e -> replacesStoredResult(file, e));
       entry.ifPresent(e -> record(file, e));
-      if (entry.isPresent() && entry.get().outcome() == Outcome.REFUSED) {
+      if (entry.isPresent()
+          && entry.get().outcome() == Outcome.REFUSED
+          && !(file.path(FOLLOWS).asBoolean()
+              && entry.get().time().isBefore(placed(item).plus(LOG_TOLERANCE)))) {
         takeBackRefused(folder.resolve(name), file);
+      }
+      Optional<ResultEntry> problem =
+          read.latestProblem(client, name, folderName, since, until(file));
+      if (problem.isPresent()
+          && !problem.get().time().toString().equals(file.path(PROBLEM).path("at").asString())) {
+        ObjectNode noted = file.putObject(PROBLEM);
+        noted.put("at", problem.get().time().toString());
+        if (problem.get().reason() != null) {
+          noted.put("details", problem.get().reason());
+        }
+        if (problem.get().code() != null) {
+          noted.put("code", problem.get().code());
+        }
+        changed = true;
       }
       FileState state =
           file.has(RESULT_AT)
@@ -440,6 +516,17 @@ public class ItemStore {
       save(item);
     }
     return item;
+  }
+
+  /** A link across two mounts, which fails even on one file system (EXDEV). */
+  static boolean crossDevice(IOException e) {
+    return e instanceof FileSystemException failure
+        && failure.getReason() != null
+        && failure.getReason().contains("cross-device");
+  }
+
+  private static Instant placed(ObjectNode item) {
+    return Instant.parse(item.path("created_at").asString());
   }
 
   private static Instant until(ObjectNode file) {

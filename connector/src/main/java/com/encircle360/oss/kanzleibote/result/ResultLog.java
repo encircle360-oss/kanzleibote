@@ -176,9 +176,12 @@ public final class ResultLog {
       rest = line.substring(0, details) + " " + after;
     }
     Map<String, String> tokens = tokens(rest);
-    Optional<String> client = ClientNumber.normalise(tokens.get("mandant"));
+    Optional<String> client = ClientNumber.normalise(firstWord(tokens.get("mandant")));
     Optional<String> file = Optional.ofNullable(tokens.get("file")).map(ResultLog::fileName);
-    Optional<Outcome> outcome = Optional.ofNullable(tokens.get("state")).flatMap(Outcome::ofLogged);
+    // A state and a client are single words; anything the program writes after them, such as text
+    // after the code of a refusal, does not drop the line.
+    Optional<Outcome> outcome =
+        Optional.ofNullable(firstWord(tokens.get("state"))).flatMap(Outcome::ofLogged);
     if (client.isEmpty() || file.isEmpty() || outcome.isEmpty()) {
       return Optional.empty();
     }
@@ -216,6 +219,10 @@ public final class ResultLog {
       tokens.putIfAbsent(key, text.substring(found.get(i)[1], end).strip());
     }
     return tokens;
+  }
+
+  private static String firstWord(String value) {
+    return value == null ? null : value.split("\\s+", 2)[0];
   }
 
   private static String fileName(String value) {

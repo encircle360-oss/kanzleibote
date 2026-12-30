@@ -31,6 +31,7 @@ public final class ZipCheck {
   private static final int END_OF_CENTRAL_DIRECTORY = 0x06054b50;
   private static final int END_RECORD_LENGTH = 22;
   private static final int LOCAL_HEADER = 0x04034b50;
+  private static final int DESCRIPTOR = 0x08074b50;
 
   /** As many leading bytes as the check of a content kind reads. */
   private static final int HEAD_BYTES = 4096;
@@ -157,6 +158,9 @@ public final class ZipCheck {
       throw new Refusal(415, "bad_zip", "ZIP64 archives are not accepted");
     }
     List<String> names = new ArrayList<>();
+    // Each entry must begin where the one before it ends, from the first byte on, so that no
+    // header can hide inside the data of a stored entry.
+    long expected = 0;
     int position = (int) Math.min(offset, end);
     for (int i = 0; i < count; i++) {
       if (position + 46 > end || buffer.getInt(position) != CENTRAL_HEADER) {
@@ -172,9 +176,13 @@ public final class ZipCheck {
         throw new Refusal(415, "bad_zip", "ZIP directory is damaged");
       }
       long local = Integer.toUnsignedLong(buffer.getInt(position + 42));
-      if (local + 4 > end || buffer.getInt((int) local) != LOCAL_HEADER) {
+      if (local + 30 > end || buffer.getInt((int) local) != LOCAL_HEADER) {
         throw new Refusal(415, "bad_zip", "ZIP directory points at no entry");
       }
+      if (local != expected) {
+        throw new Refusal(415, "bad_zip", "ZIP entries do not follow each other");
+      }
+      expected = next(buffer, local, Integer.toUnsignedLong(buffer.getInt(position + 20)));
       boolean utf8 = (buffer.getShort(position + 8) & 0x800) != 0;
       names.add(
           new String(
@@ -184,6 +192,25 @@ public final class ZipCheck {
               utf8 ? StandardCharsets.UTF_8 : Charset.forName("IBM437")));
       position += 46 + nameLength + extraLength + commentLength;
     }
+    if (expected > Math.min(offset, end)) {
+      throw new Refusal(415, "bad_zip", "ZIP entries do not follow each other");
+    }
     return names;
+  }
+
+  /** Where the entry with the local header at {@code local} ends, its data descriptor included. */
+  private static long next(ByteBuffer buffer, long local, long compressed) {
+    int at = (int) local;
+    long end =
+        local
+            + 30
+            + Short.toUnsignedInt(buffer.getShort(at + 26))
+            + Short.toUnsignedInt(buffer.getShort(at + 28))
+            + compressed;
+    if ((buffer.getShort(at + 6) & 8) == 0) {
+      return end;
+    }
+    boolean signed = end + 4 <= buffer.limit() && buffer.getInt((int) end) == DESCRIPTOR;
+    return end + (signed ? 16 : 12);
   }
 }

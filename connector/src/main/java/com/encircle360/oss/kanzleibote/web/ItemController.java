@@ -12,6 +12,7 @@ import com.encircle360.oss.kanzleibote.store.Digests;
 import com.encircle360.oss.kanzleibote.store.FileState;
 import com.encircle360.oss.kanzleibote.store.ItemStore;
 import com.encircle360.oss.kanzleibote.store.Placed;
+import com.encircle360.oss.kanzleibote.watcher.LinkCheck;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -59,15 +60,18 @@ public class ItemController {
   private final Companies companies;
   private final BuildProperties build;
   private final long maxExpanded;
+  private final LinkCheck links;
 
   public ItemController(
       ItemStore store,
       Companies companies,
       BuildProperties build,
+      LinkCheck links,
       @Value("${kanzleibote.limits.max-expanded-bytes:200MB}") DataSize maxExpanded) {
     this.store = store;
     this.companies = companies;
     this.build = build;
+    this.links = links;
     this.maxExpanded = maxExpanded.toBytes();
   }
 
@@ -102,6 +106,7 @@ public class ItemController {
       if (companies.allowedKeys().contains(company.key())) {
         ObjectNode entry = allowed.addObject();
         entry.put("company", company.key());
+        entry.put("folders_usable", links.problems(company.key()).isEmpty());
         var offered = entry.putArray("kinds");
         company.kinds().keySet().forEach(kind -> offered.add(kind.key()));
       }
@@ -133,6 +138,8 @@ public class ItemController {
     ObjectNode entry = JsonNodeFactory.instance.objectNode();
     entry.put("company", company.key());
     entry.put("allowed", companies.allowedKeys().contains(company.key()));
+    var unusable = entry.putObject("unusable_folders");
+    links.problems(company.key()).forEach(unusable::put);
     var kinds = entry.putArray("kinds");
     company
         .kinds()
@@ -155,6 +162,15 @@ public class ItemController {
       throws IOException {
     Company allowed = companies.allowed(company);
     companies.folder(allowed, kind);
+    if (!links.problems(allowed.key()).isEmpty()) {
+      throw new Refusal(
+          503,
+          "folder_not_usable",
+          "company "
+              + allowed.key()
+              + " has folders no file can be linked into: "
+              + links.problems(allowed.key()));
+    }
     Kind resolved = Kind.ofKey(kind).orElseThrow();
     if (!IDEMPOTENCY_KEY.matcher(key).matches()) {
       throw new Refusal(
@@ -232,6 +248,9 @@ public class ItemController {
   private static ObjectNode visible(ObjectNode item) {
     ObjectNode copy = item.deepCopy();
     copy.remove("request_digest");
+    for (var file : copy.withArray("files")) {
+      ((ObjectNode) file).remove(List.of("until", "follows_earlier"));
+    }
     return copy;
   }
 
