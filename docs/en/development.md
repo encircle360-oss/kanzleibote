@@ -23,6 +23,10 @@ pre-commit run --all-files
 
 Each part adds its own tests and its own CI workflow when it arrives.
 
+## The format package as a dependency
+
+The app names the format package in `pyproject.toml` as `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, a commit of this repository whose folder `format/` it needs, until the format package has a release. A change to `format/` that the app uses is followed by a commit that moves this pin to it. The tests without a bench install `./format` from the checkout. While the repository is private, the Frappe site job lets git fetch this repository with the token of the run, for this repository only; once it is public, those two lines of the job go and anybody can install the app with bench as it is.
+
 ## Files of other vendors
 
 No file of another vendor is committed: no program, no installer, no schema file, no sample file of a developer portal. A test that needs such a file fetches it in the CI from its publisher, checks a pinned hash and keeps it in a local cache; when it cannot be fetched, the test is skipped with a reason that says so. `.gitignore` refuses schema files as a reminder.

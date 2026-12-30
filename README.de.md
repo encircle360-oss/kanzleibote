@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 21afe1b5c420779a67bb678106bb1e7f899078e3f9ed86f4411d01a5dacb5c98 -->
+<!-- translated from README.md sha256 823fb9b73724343e9a020b5367189f589779c05fe07520a2c372be498c2a06a9 -->
 <div align="center">
 
 # Kanzleibote
@@ -52,10 +52,11 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 **Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält das Gerüst: Lizenz, Dokumentation, Regeln zum Mitmachen, Linter und die Sicherheitsprüfungen. Connector, Desktop, der Kern der App und die Frappe-Seite folgen in eigenen Pull Requests.
 
 - **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die einfachen Belegdateien und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Noch von keiner Kanzlei importiert ([Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist)).
+- **App, Leseseite** (`kanzleibote/`): die App mit Arbeitsbereich, Eintrag in der Leiste und Infobox, ohne DocType oder Custom Field; sie baut die Eingabe einer Übergabe für ein Unternehmen und einen Zeitraum aus den gebuchten Sales Invoices, Purchase Invoices, Journal Entries und Payment Entries und ihren Hauptbucheinträgen, paart die Einträge zu Zeilen, die je Beleg ausgeglichen sind und keinen Steuerschlüssel tragen, und weist ab, was sie nicht ohne Raten übergeben kann ([ERPNext](docs/de/erpnext.md)). Die Unternehmensnummern sind ein ausdrückliches Argument, bis ihr Platz entschieden ist; eine Oberfläche gibt es noch nicht.
 
 ## Voraussetzungen
 
-- Frappe 16 und ERPNext 16. Unterstützt wird nur die aktuelle Hauptversion.
+- Frappe 16 und ERPNext 16, jeweils mindestens 16.52.0 (die App liefert den Eintrag in der Leiste und die Seitenleiste von Frappe 16.52.0); Installation und Migration weisen ältere Versionen ab. Unterstützt wird nur die aktuelle Hauptversion.
 - Python 3.14 für die App; Java 25 und GraalVM zum Bauen des Connectors; eine Container-Laufzeit für den Desktop.
 
 ## Dokumentation
@@ -63,6 +64,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 - [Überblick](docs/de/index.md): was eine Übergabe ist und wie die Teile zusammenpassen
 - [Übergabe](docs/de/uebergabe.md): was die Dateien enthalten, was die Formate verlangen, die getroffenen Entscheidungen und was nicht geprüft ist
 - [Eingabeformat](docs/de/eingabeformat.md): die neutrale Eingabe des Formatpakets, Feld für Feld, und ihre Kompatibilitätsregel
+- [ERPNext](docs/de/erpnext.md): was die App liest, die Regel von Hauptbucheinträgen zu Zeilen, was sie abweist und wo die Unternehmensnummern ihren Platz haben sollen
 - [Entwicklung](docs/de/entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt
 - [Haftungsausschluss](docs/de/haftungsausschluss.md): keine Gewährleistung, keine Steuerberatung, die Bedingungen des Herstellers und die Verantwortung für jede Übergabe
 - [Mitmachen](CONTRIBUTING.md), [Hinweise für Coding-Agenten](AGENTS.md), [Sicherheit](SECURITY.md)

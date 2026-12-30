@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 0e318e0823654659a3819a2320a3d679168f8f8503ec8a7932daf33cbe1c816a -->
+<!-- translated from docs/en/index.md sha256 3f41b1692a7a835895e65d050f437940b267cfebefa119eb8a82c1784e9881d9 -->
 # Dokumentation von Kanzleibote
 
 [English](../en/index.md)
@@ -35,5 +35,6 @@ Kanzleibote ist unabhängig von der DATEV eG und enthält keine Datei von DATEV:
 
 - [Übergabe](uebergabe.md): was die Dateien enthalten, was die Formate verlangen, die getroffenen Entscheidungen und was nicht geprüft ist
 - [Eingabeformat](eingabeformat.md): die neutrale Eingabe des Formatpakets, Feld für Feld, und ihre Kompatibilitätsregel
+- [ERPNext](erpnext.md): was die App liest, die Regel von Hauptbucheinträgen zu Zeilen, was sie abweist und wo die Unternehmensnummern ihren Platz haben sollen
 - [Entwicklung](entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt
 - [Haftungsausschluss](haftungsausschluss.md): keine Gewährleistung, keine Steuerberatung, die Bedingungen des Herstellers und die Verantwortung für jede Übergabe
