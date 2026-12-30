@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: kanzleibote-connector
+
+# Loopback by default; the container sets SERVER_ADDRESS=0.0.0.0 and publishes the port on the
+# host's loopback only.
+server:
+  address: 127.0.0.1
+  port: 8090
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+          show-components: never
+          show-details: never
+        readiness:
+          include: readinessState
+          show-components: never
+          show-details: never
+  health:
+    diskspace:
+      enabled: false
+  info:
+    env:
+      enabled: false
+
+kanzleibote:
+  root: /data/docs

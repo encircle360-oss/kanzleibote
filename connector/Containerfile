@@ -1,0 +1,34 @@
+# syntax=docker/dockerfile:1
+
+# The native image is built with GraalVM Community and runs on a distroless base with nothing but
+# glibc, CA certificates and time zones. Both images are pinned by digest; Dependabot proposes
+# updates.
+FROM ghcr.io/graalvm/native-image-community:25.0.2@sha256:0d936f32bb8acb5bc60c41b33e05f064d7a6aaf36b726538296c54949bd4a3c0 AS build
+
+WORKDIR /src
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY gradle/ gradle/
+RUN ./gradlew --no-daemon --quiet dependencies > /dev/null
+COPY src/main/ src/main/
+RUN ./gradlew --no-daemon nativeCompile
+
+FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b
+
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="Kanzleibote Connector" \
+      org.opencontainers.image.description="Places the files of a hand-over in the folder an upload program watches and reports what became of each" \
+      org.opencontainers.image.source="https://github.com/encircle360-oss/kanzleibote" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.vendor="encircle360 GmbH" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+
+COPY --from=build /src/build/native/nativeCompile/kanzleibote-connector /kanzleibote-connector
+# The embedded Tomcat writes its working files below /tmp, which a read-only root file system has
+# to provide as a tmpfs.
+WORKDIR /
+# 1000 is the user of the desktop container, which shares the documents volume.
+USER 1000:1000
+EXPOSE 8090
+ENTRYPOINT ["/kanzleibote-connector"]
