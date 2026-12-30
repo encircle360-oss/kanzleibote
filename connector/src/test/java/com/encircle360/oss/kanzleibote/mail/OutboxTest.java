@@ -90,8 +90,10 @@ class OutboxTest {
     Placed placed = queue(A, "k1", "a.pdf", "b.pdf");
     assertThat(placed.item().path("state").asString()).isEqualTo("sending");
     assertThat(placed.item().path("mode").asString()).isEqualTo("mail");
-    assertThat(Files.getPosixFilePermissions(outboxFolder()).toString())
-        .isEqualTo("[OWNER_READ, OWNER_WRITE, OWNER_EXECUTE]");
+    assertThat(
+            java.nio.file.attribute.PosixFilePermissions.toString(
+                Files.getPosixFilePermissions(outboxFolder())))
+        .isEqualTo("rwx------");
 
     outbox().process();
 
