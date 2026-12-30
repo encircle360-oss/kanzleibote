@@ -15,14 +15,22 @@ import org.springframework.mock.env.MockEnvironment;
 class BannerTest {
 
   private static final String PROJECT = "https://github.com/encircle360-oss/kanzleibote";
+  private static final String COMPANY = "https://encircle360.com/?ref=kanzleibote";
 
   @Test
   void namesTheProjectItsAddressAndTheCompanyBehindIt() throws IOException {
     String banner = text();
 
     assertThat(banner).contains("Kanzleibote Connector");
-    assertThat(banner).contains("encircle360 GmbH");
+    assertThat(banner).contains("hands documents to the folder your upload program watches");
+    assertThat(banner).contains("encircle360 GmbH - " + COMPANY);
     assertThat(banner).contains(PROJECT);
+    assertThat(banner).contains("${application.formatted-version}");
+  }
+
+  @Test
+  void namesNoVendor() throws IOException {
+    assertThat(text().toLowerCase(java.util.Locale.ROOT)).doesNotContain("datev", "btt");
   }
 
   @Test
