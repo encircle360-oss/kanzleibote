@@ -236,7 +236,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: period-2026-11' 
 
 A ZIP sent to any other kind is unpacked, and each document is placed on its own.
 
-The state of an item, which the connector derives each time it is read, and the 100 most recently changed items of a company:
+The state of an item, which the connector derives each time it is read, and the 100 most recently created items of a company, read from an index of the company without loading any other record:
 
 ```sh
 curl -sS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8090/v1/companies/1001-1/items/<id>
@@ -329,7 +329,7 @@ The connector reads them tolerantly:
 
 ## Health
 
-`/actuator/health/liveness` and `/actuator/health/readiness` need no token and answer `{"status":"UP"}`; they do not depend on the upload program.
+`/actuator/health/liveness` and `/actuator/health/readiness` need no token and answer `{"status":"UP"}`; they do not depend on the upload program. Readiness also includes the component `links`: at start and then at most once a minute, the connector hard-links a probe file from its staging folder into every folder of every allowed company and removes it again. When that fails, because the staging folder and a company folder are on different file systems or mounts, or a folder is not writable, readiness is down; `/actuator/health` names each folder and the reason under `links`, and the start writes them to the log.
 
 `/actuator/health` needs the token. It has two components of its own:
 

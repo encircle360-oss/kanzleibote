@@ -109,6 +109,13 @@ public class Routing {
         company == null ? List.of() : company.unknownFolders());
   }
 
+  /** The company folders of allowed companies on the folder sites. */
+  public List<Company> allowedFolders() {
+    return discover().companies().values().stream()
+        .filter(company -> allowed.contains(company.key()))
+        .toList();
+  }
+
   /** The allowed companies that neither a folder site nor the mail configuration knows. */
   public List<String> missing() {
     Set<String> known = companies().keySet();
