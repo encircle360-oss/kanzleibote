@@ -63,13 +63,13 @@ Submit asks once, then works in a background job:
 1. It checks that nothing changed since the build: no voucher booked or cancelled in the period, no file attached, no release changed, no setting changed. Otherwise it is refused with *build again*.
 2. It builds the files again from the input stored by the build and checks that every voucher's files are still the same.
 3. It stores the new document ids in the registry and commits them, before any file is stored.
-4. It stores the batch and the package parts as private files of the hand-over (a plain document is the voucher's own file under its new name) and submits the hand-over.
+4. It stores the batch, the package parts and a copy of each plain document under its new name as private files of the hand-over and submits it. The hand-over keeps its own copies: whatever happens later to a voucher's attachment, what went out stays with the hand-over.
 
-A submitted hand-over keeps the exact input it was built from, the version of the format package and of the ledger rule, the warnings and the releases. After submit only the delivery state of its files and the link to an Accounting Period change. Submitting through the API without the button is refused.
+A submitted hand-over keeps the exact input it was built from, the version of the format package and of the ledger rule, the creation time written into its files, the warnings and the releases. After submit only the delivery state of its files and the link to an Accounting Period change. Submitting through the API without the button is refused.
 
 ### Download
 
-A submitted hand-over lists its files with a button **Download** each, and **Download All Files** gives them as one ZIP file. A downloaded file is marked *Downloaded* with the time.
+A submitted hand-over lists its files with a button **Download** each, and **Download All Files** gives them as one ZIP file. A downloaded file is marked *Downloaded* with the time. Every download checks that the file is still there and has the SHA-256 recorded when it went out; a file that is missing or changed is refused with a sentence that names it. A voucher that a submitted hand-over names cannot be deleted.
 
 ![A submitted hand-over with its downloads](../bilder/en/handover-submitted.png)
 
@@ -106,4 +106,4 @@ The sentences of the read side are English, as in the documentation; the way out
 
 ## Removing the app
 
-Removing the app is refused while hand-overs exist, unless the site configuration sets `kanzleibote_remove_handovers`: a hand-over and its document ids may be records a company has to keep. Removing it takes away its DocTypes with their records, the files stored on hand-overs, their history, the two roles with their assignments and permissions, the workspace and the rail entry. The Accounting Periods a person created stay, as ERPNext records. The folder of the vendor's schema serves every site of the bench and stays; delete it by hand once no site has the app.
+Removing the app is refused while hand-overs exist, unless the site configuration sets `kanzleibote_remove_handovers`: a hand-over and its document ids may be records a company has to keep. Removing it takes away its DocTypes with their records, the files stored on hand-overs, their history, the two roles with their assignments and permissions, the workspace and the rail entry. With the allowance the registry of document ids goes too: the document store keeps the documents it received, and a later install of the app would issue new ids for the same vouchers, so their documents would arrive a second time. The Accounting Periods a person created stay, as ERPNext records. The folder of the vendor's schema serves every site of the bench and stays; delete it by hand once no site has the app.

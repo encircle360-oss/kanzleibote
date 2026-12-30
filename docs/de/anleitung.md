@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 7e7141e85b024c609dc098bd725e42b09551249e9cbb058b2ba8c6b09ee5d46e -->
+<!-- translated from docs/en/user-guide.md sha256 d6c9fa8f59cb9391762c840544e730ab88d93e8cb1811070e0e0ecd7c3904a84 -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -64,13 +64,13 @@ Buchen fragt einmal und arbeitet dann in einem Hintergrundjob:
 1. Es prüft, dass sich seit der Erstellung nichts geändert hat: kein Beleg im Zeitraum gebucht oder storniert, keine Datei angehängt, keine Freigabe geändert, keine Einstellung geändert. Sonst wird es mit *erneut erstellen* abgewiesen.
 2. Es baut die Dateien noch einmal aus der Eingabe, die die Erstellung aufbewahrt hat, und prüft, dass die Dateien jedes Belegs dieselben sind.
 3. Es speichert die neuen Belegkennungen im Verzeichnis und schreibt sie dauerhaft fest, bevor irgendeine Datei gespeichert wird.
-4. Es speichert den Stapel und die Teile des Pakets als private Dateien der Übergabe (ein einzelner Beleg ist die eigene Datei des Belegs unter ihrem neuen Namen) und bucht die Übergabe.
+4. Es speichert den Stapel, die Teile des Pakets und eine Kopie jedes einzelnen Belegs unter seinem neuen Namen als private Dateien der Übergabe und bucht sie. Die Übergabe bewahrt eigene Kopien auf: Was auch später mit dem Anhang eines Belegs geschieht, was hinausging, bleibt bei der Übergabe.
 
-Eine gebuchte Übergabe bewahrt die genaue Eingabe, aus der sie gebaut wurde, die Versionen des Formatpakets und der Buchungsregel, die Warnungen und die Freigaben auf. Nach dem Buchen ändern sich nur noch der Lieferstatus ihrer Dateien und die Verknüpfung zu einem Buchungszeitraum. Buchen über die API ohne die Schaltfläche wird abgewiesen.
+Eine gebuchte Übergabe bewahrt die genaue Eingabe, aus der sie gebaut wurde, die Versionen des Formatpakets und der Buchungsregel, die in ihre Dateien geschriebene Erstellungszeit, die Warnungen und die Freigaben auf. Nach dem Buchen ändern sich nur noch der Lieferstatus ihrer Dateien und die Verknüpfung zu einem Buchungszeitraum. Buchen über die API ohne die Schaltfläche wird abgewiesen.
 
 ### Herunterladen
 
-Eine gebuchte Übergabe listet ihre Dateien mit je einer Schaltfläche **Herunterladen**, und **Alle Dateien herunterladen** liefert sie als eine ZIP-Datei. Eine heruntergeladene Datei wird mit der Zeit als *Heruntergeladen* markiert.
+Eine gebuchte Übergabe listet ihre Dateien mit je einer Schaltfläche **Herunterladen**, und **Alle Dateien herunterladen** liefert sie als eine ZIP-Datei. Eine heruntergeladene Datei wird mit der Zeit als *Heruntergeladen* markiert. Jeder Download prüft, dass die Datei noch da ist und den SHA-256 hat, der beim Hinausgehen festgehalten wurde; eine fehlende oder geänderte Datei wird mit einem Satz abgewiesen, der sie nennt. Ein Beleg, den eine gebuchte Übergabe nennt, lässt sich nicht löschen.
 
 ![Eine gebuchte Übergabe mit ihren Downloads](../bilder/de/handover-submitted.png)
 
@@ -107,4 +107,4 @@ Die Sätze der Leseseite sind Englisch, wie in der Dokumentation; der Ausweg dan
 
 ## Die App entfernen
 
-Das Entfernen der App wird abgewiesen, solange es Übergaben gibt, außer die Site-Konfiguration setzt `kanzleibote_remove_handovers`: Eine Übergabe und ihre Belegkennungen können Unterlagen sein, die ein Unternehmen aufbewahren muss. Das Entfernen nimmt ihre DocTypes mit ihren Datensätzen, die in Übergaben gespeicherten Dateien, deren Verlauf, die beiden Rollen mit ihren Zuweisungen und Berechtigungen, den Arbeitsbereich und den Eintrag in der Leiste weg. Die Buchungszeiträume, die eine Person angelegt hat, bleiben als Datensätze von ERPNext. Der Ordner mit dem Schema des Herstellers dient jeder Site der Bench und bleibt; löschen Sie ihn von Hand, sobald keine Site die App mehr hat.
+Das Entfernen der App wird abgewiesen, solange es Übergaben gibt, außer die Site-Konfiguration setzt `kanzleibote_remove_handovers`: Eine Übergabe und ihre Belegkennungen können Unterlagen sein, die ein Unternehmen aufbewahren muss. Das Entfernen nimmt ihre DocTypes mit ihren Datensätzen, die in Übergaben gespeicherten Dateien, deren Verlauf, die beiden Rollen mit ihren Zuweisungen und Berechtigungen, den Arbeitsbereich und den Eintrag in der Leiste weg. Mit dieser Erlaubnis geht auch das Verzeichnis der Belegkennungen: Die Belegablage behält die Belege, die sie erhalten hat, und eine spätere Installation der App würde für dieselben Belege neue Kennungen vergeben, so dass ihre Belege ein zweites Mal ankämen. Die Buchungszeiträume, die eine Person angelegt hat, bleiben als Datensätze von ERPNext. Der Ordner mit dem Schema des Herstellers dient jeder Site der Bench und bleibt; löschen Sie ihn von Hand, sobald keine Site die App mehr hat.
