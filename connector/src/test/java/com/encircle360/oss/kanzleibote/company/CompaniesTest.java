@@ -1,20 +1,21 @@
 package com.encircle360.oss.kanzleibote.company;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.encircle360.oss.kanzleibote.check.Refusal;
 import com.encircle360.oss.kanzleibote.testing.CompanyFolders;
+import com.encircle360.oss.kanzleibote.testing.Sites;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class CompaniesTest {
+
+  private static final ZoneOffset UTC = ZoneOffset.UTC;
 
   @TempDir Path temp;
   private Path base;
@@ -22,8 +23,8 @@ class CompaniesTest {
 
   @BeforeEach
   void setUp() throws IOException {
-    base = CompanyFolders.create(temp.resolve("belege"));
-    companies = new Companies(base, Set.of(CompanyFolders.A, CompanyFolders.B, "7777-7"));
+    base = CompanyFolders.create(temp.resolve("docs/belege"));
+    companies = new Companies(List.of(Sites.site("default", temp.resolve("docs"), null, UTC)));
   }
 
   @Test
@@ -46,40 +47,32 @@ class CompaniesTest {
   }
 
   @Test
-  void usesOnlyAllowedCompaniesAndTellsUnknownFromNotAllowed() {
-    assertThat(companies.allowed(CompanyFolders.A).key()).isEqualTo(CompanyFolders.A);
-    assertThat(companies.allowed("01001-0001").key()).isEqualTo(CompanyFolders.A);
-    assertRefused(() -> companies.allowed(CompanyFolders.NOT_ALLOWED), 403, "company_not_allowed");
-    assertRefused(() -> companies.allowed("7777-7"), 404, "unknown_company");
-    assertRefused(() -> companies.allowed("4242-42"), 404, "unknown_company");
-    assertRefused(() -> companies.allowed("Muster GmbH"), 404, "unknown_company");
+  void nothingIsFoundWithoutABase() {
+    assertThat(
+            new Companies(List.of(Sites.site("default", temp.resolve("missing"), null, UTC)))
+                .discover()
+                .companies())
+        .isEmpty();
   }
 
   @Test
-  void offersOnlyTheKindsOfTheCompanysFolders() {
-    Company a = companies.allowed(CompanyFolders.A);
-    Company b = companies.allowed(CompanyFolders.B);
+  void aCompanyOnTwoSitesIsAConflictAndUsedOnNeither() throws IOException {
+    Path other = temp.resolve("other");
+    Files.createDirectories(other.resolve("belege").resolve(CompanyFolders.A).resolve("Kasse"));
+    Files.createDirectories(other.resolve("belege/4242-42/Kasse"));
+    Companies two =
+        new Companies(
+            List.of(
+                Sites.site("default", temp.resolve("docs"), null, UTC),
+                Sites.site("second", other, null, UTC)));
 
-    assertThat(companies.folder(a, "bank-statement")).isEqualTo(base.resolve("1001-1/Kontoauszug"));
-    assertThat(companies.folder(b, "credit-note-in"))
-        .isEqualTo(base.resolve("29098-55003/Gutschriftseingang"));
-    assertRefused(() -> companies.folder(a, "credit-note-in"), 404, "kind_not_offered");
-    assertRefused(() -> companies.folder(b, "bank-statement"), 404, "kind_not_offered");
-    assertRefused(() -> companies.folder(a, "Kontoauszug"), 404, "kind_not_offered");
-  }
+    Discovery discovery = two.discover();
 
-  @Test
-  void namesAllowedCompaniesWithoutAFolder() {
-    assertThat(companies.allowedKeys())
-        .containsExactly(CompanyFolders.A, CompanyFolders.B, "7777-7");
-    assertThat(companies.missing()).containsExactly("7777-7");
-  }
-
-  @Test
-  void nothingIsAllowedByDefaultAndNothingIsFoundWithoutABase() {
-    assertRefused(
-        () -> new Companies(base, Set.of()).allowed(CompanyFolders.A), 403, "company_not_allowed");
-    assertThat(new Companies(temp.resolve("missing"), Set.of()).discover().companies()).isEmpty();
+    assertThat(discovery.conflicts()).containsExactly(CompanyFolders.A);
+    assertThat(discovery.companies()).doesNotContainKey(CompanyFolders.A);
+    assertThat(discovery.companies().get("4242-42").site().name()).isEqualTo("second");
+    assertThat(discovery.companies().get(CompanyFolders.B).site().name()).isEqualTo("default");
+    assertThat(two.sites()).hasSize(2);
   }
 
   @Test
@@ -120,15 +113,5 @@ class CompaniesTest {
     assertThat(Kind.PACKAGE.zip()).isEqualTo("placed unopened, with document.xml at its root");
     assertThat(Kind.CASH.accepts()).contains("pdf", "zip");
     assertThat(Kind.CASH.zip()).isEqualTo("unpacked");
-  }
-
-  private static void assertRefused(Runnable call, int status, String code) {
-    assertThatThrownBy(call::run)
-        .isInstanceOfSatisfying(
-            Refusal.class,
-            r -> {
-              assertThat(r.status()).isEqualTo(status);
-              assertThat(r.code()).isEqualTo(code);
-            });
   }
 }

@@ -8,9 +8,11 @@ import com.encircle360.oss.kanzleibote.check.Refusal;
 import com.encircle360.oss.kanzleibote.company.Companies;
 import com.encircle360.oss.kanzleibote.company.Company;
 import com.encircle360.oss.kanzleibote.company.Kind;
-import com.encircle360.oss.kanzleibote.result.ResultLog;
+import com.encircle360.oss.kanzleibote.delivery.Route;
+import com.encircle360.oss.kanzleibote.folder.Site;
 import com.encircle360.oss.kanzleibote.testing.ResultLines;
 import com.encircle360.oss.kanzleibote.testing.Samples;
+import com.encircle360.oss.kanzleibote.testing.Sites;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -21,7 +23,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,10 +54,11 @@ class ItemStoreTest {
     Files.createDirectories(root.resolve(FOLDER_B));
     Files.createDirectories(root.resolve("archiv"));
     Files.createDirectories(log);
-    store = new ItemStore(root, new ResultLog(log, BERLIN), Clock.fixed(PLACED, ZoneOffset.UTC));
-    Companies companies = new Companies(root.resolve("belege"), Set.of(CLIENT_A, CLIENT_B));
-    a = companies.allowed(CLIENT_A);
-    b = companies.allowed(CLIENT_B);
+    Site site = Sites.site("default", root, log, BERLIN);
+    store = new ItemStore(root, List.of(site), Clock.fixed(PLACED, ZoneOffset.UTC));
+    var found = new Companies(List.of(site)).discover().companies();
+    a = found.get(CLIENT_A);
+    b = found.get(CLIENT_B);
   }
 
   private Placed place(String key, String name, byte[] data) {
@@ -64,8 +66,11 @@ class ItemStoreTest {
   }
 
   private Placed place(String key, Company company, String name, byte[] data) {
-    return store.place(
-        key, company, Kind.INVOICE_IN, List.of(new Document(name, data)), key + name);
+    return store.place(key, route(company), List.of(new Document(name, data)), key + name);
+  }
+
+  private static Route.Folder route(Company company) {
+    return new Route.Folder(company, Kind.INVOICE_IN, company.kinds().get(Kind.INVOICE_IN));
   }
 
   private void logLines(String name, String... lines) throws IOException {
@@ -121,7 +126,7 @@ class ItemStoreTest {
     Files.setPosixFilePermissions(
         other.resolve(".kanzleibote"), PosixFilePermissions.fromString("rwxr-x---"));
 
-    new ItemStore(other, new ResultLog(null, BERLIN), Clock.systemUTC());
+    new ItemStore(other, List.of(), Clock.systemUTC());
 
     assertThat(mode(other.resolve(".kanzleibote"))).isEqualTo(0750);
     assertThat(mode(other.resolve(".kanzleibote/items"))).isEqualTo(02770);
@@ -316,8 +321,7 @@ class ItemStoreTest {
     Placed placed =
         store.place(
             "multi",
-            a,
-            Kind.INVOICE_IN,
+            route(a),
             List.of(new Document("a.pdf", Samples.PDF), new Document("b.png", Samples.PNG)),
             "multi");
     logLines("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
@@ -350,7 +354,7 @@ class ItemStoreTest {
   void aRootThatIsNoFolderStopsTheStart() throws IOException {
     Path file = Files.writeString(temp.resolve("file"), "x");
 
-    assertThatThrownBy(() -> new ItemStore(file, new ResultLog(null, BERLIN), Clock.systemUTC()))
+    assertThatThrownBy(() -> new ItemStore(file, List.of(), Clock.systemUTC()))
         .isInstanceOf(UncheckedIOException.class);
   }
 
@@ -359,8 +363,7 @@ class ItemStoreTest {
     assertThatThrownBy(() ->
             store.place(
                 "dup",
-                a,
-                Kind.INVOICE_IN,
+                route(a),
                 List.of(new Document("a.pdf", Samples.PDF), new Document("a.pdf", Samples.PDF)),
                 "dup"))
         .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.code()).isEqualTo("name_in_use"));
@@ -374,8 +377,7 @@ class ItemStoreTest {
     assertThatThrownBy(() ->
             store.place(
                 "race",
-                a,
-                Kind.INVOICE_IN,
+                route(a),
                 List.of(new Document("a.pdf", Samples.PDF), new Document("b.pdf", Samples.PDF)),
                 "race"))
         .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.code()).isEqualTo("name_in_use"));
@@ -456,6 +458,16 @@ class ItemStoreTest {
     assertThat(state(changed)).isEqualTo("gone");
     assertThat(state(unreadable)).isEqualTo("gone");
     assertThat(state(sameSize)).isEqualTo("gone");
+  }
+
+  @Test
+  void anItemOfASiteNoLongerConfiguredIsGone() {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    ItemStore withoutSites = new ItemStore(root, List.of(), Clock.fixed(PLACED, ZoneOffset.UTC));
+
+    ObjectNode item = withoutSites.get(CLIENT_A, placed.item().path("id").asString()).orElseThrow();
+
+    assertThat(item.path("state").asString()).isEqualTo("gone");
   }
 
   @Test
