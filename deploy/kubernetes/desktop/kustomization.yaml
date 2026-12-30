@@ -1,0 +1,29 @@
+# The desktop shape, folder mode, for one person's sign-in in one namespace (docs/en/deployment.md):
+#   kubectl apply -k deploy/kubernetes/desktop
+#
+# The Secret "kanzleibote" is created by you, not by this example, for example:
+#   kubectl -n <namespace> create secret generic kanzleibote \
+#     --from-literal=desktop-view-password='<at least 12 characters>' \
+#     --from-literal=api-token='<at least 32 characters>'
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# namespace: <namespace>
+
+resources:
+  - persistentvolumeclaim-wine.yaml
+  - persistentvolumeclaim-documents.yaml
+  - persistentvolumeclaim-records.yaml
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+
+# No image of the desktop or the connector is published yet: build both and push them to a registry the cluster
+# can pull from, then name it and the version here.
+images:
+  - name: kanzleibote-desktop
+    newName: registry.example.com/kanzleibote-desktop
+    newTag: "0.1.0"
+  - name: ghcr.io/encircle360-oss/kanzleibote-connector
+    newName: registry.example.com/kanzleibote-connector
+    newTag: "0.1.0"

@@ -1,0 +1,194 @@
+# The desktop and the connector of Kanzleibote in one pod, in folder mode (docs/en/deployment.md). One desktop holds
+# the sign-in of one person and serves every company that person may serve; a second person's sign-in needs a
+# second desktop (../two-desktops, a sketch, not tested end to end).
+#
+# EXACTLY ONE REPLICA. Never scale this Deployment up and never run a second copy of it for the same company:
+# two instances would upload the same files twice and would share, and break, one person's sign-in. Recreate
+# stops the old pod before the new one starts, so that even an update never runs two.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kanzleibote
+  labels:
+    app.kubernetes.io/name: kanzleibote
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kanzleibote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kanzleibote
+    spec:
+      # The connector sees whether the program runs in the desktop container.
+      shareProcessNamespace: true
+      # The upload program is a Windows x64 program: the desktop image exists for amd64 only, and so the pod, the
+      # connector with it, runs on amd64 nodes.
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      automountServiceAccountToken: false
+      # Time for the program to end and Wine to write the registry with the sign-in.
+      terminationGracePeriodSeconds: 60
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        # Without it, every start would open the group bits of each file on the volumes, the sign-in among them.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: desktop
+          image: kanzleibote-desktop
+          env:
+            # "yes" = the first start downloads the upload program (DATEV Belegtransfer) and Microsoft's .NET
+            # runtimes from their publishers and installs them silently; you thereby accept DATEV's terms
+            # (https://go.datev.de/agb) and Microsoft's .NET licence
+            # (https://github.com/dotnet/core/blob/main/license-information.md). Anything else downloads nothing.
+            - name: DESKTOP_ACCEPT_VENDOR_TERMS
+              value: "no"
+            - name: DESKTOP_VIEW_USER
+              value: desktop
+            # The remote view on the pod's loopback only: kubectl port-forward reaches it, other pods do not.
+            - name: DESKTOP_VIEW_ADDRESS
+              value: 127.0.0.1
+            - name: DESKTOP_VIEW_PASSWORD_FILE
+              value: /run/secrets/kanzleibote-view/password
+            - name: APP_AFTER_UPLOAD
+              value: archive
+            # One time zone for both containers: the program's log carries times without an offset.
+            - name: TZ
+              value: Europe/Berlin
+          # The remote view. No Service points at it; reach it with kubectl port-forward.
+          ports:
+            - name: remote-view
+              containerPort: 6080
+          volumeMounts:
+            - name: wine
+              mountPath: /data/wine
+            - name: documents
+              mountPath: /data/docs
+            - name: status
+              mountPath: /data/status
+            - name: shm
+              mountPath: /dev/shm
+            - name: view-password
+              mountPath: /run/secrets/kanzleibote-view
+              readOnly: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 3Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+        - name: connector
+          image: ghcr.io/encircle360-oss/kanzleibote-connector
+          env:
+            - name: KANZLEIBOTE_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kanzleibote
+                  key: api-token
+            - name: KANZLEIBOTE_WATCHER_STATUS
+              value: /watch/status
+            - name: KANZLEIBOTE_WATCHER_LOG_DIRECTORY
+              value: /watch/status/log
+            - name: SERVER_ADDRESS
+              value: 0.0.0.0
+            # Folder mode: files go to the folders the desktop's program watches. The mail mode may be enabled as
+            # well, with the SMTP settings of ../mail/deployment.yaml.
+            - name: KANZLEIBOTE_MODES_FOLDER_ENABLED
+              value: "true"
+            - name: KANZLEIBOTE_MODES_MAIL_ENABLED
+              value: "false"
+            # The companies of the upload program (adviser-client, comma-separated, for example 29098-55003) the
+            # connector serves; empty = none.
+            - name: KANZLEIBOTE_COMPANIES_ALLOWED
+              value: ""
+            # Of these, the companies whose document store is on the previous version, the only ones that take the
+            # package kind; empty = none.
+            - name: KANZLEIBOTE_COMPANIES_PREVIOUS_STORE
+              value: ""
+            # The desktop's zone, in which the connector reads the times of the program's log.
+            - name: TZ
+              value: Europe/Berlin
+            - name: KANZLEIBOTE_WATCHER_LOG_TIME_ZONE
+              value: Europe/Berlin
+          ports:
+            - name: http
+              containerPort: 8090
+          # Never the Wine volume: the desktop publishes what the connector may know in the status volume.
+          volumeMounts:
+            - name: documents
+              mountPath: /data/docs
+            - name: status
+              mountPath: /watch/status
+              readOnly: true
+            - name: records
+              mountPath: /data/records
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          # Its own user id, in the desktop's group: it reads the status and writes the documents through the group,
+          # and it cannot reach the desktop's processes, their files or their environment.
+          securityContext:
+            runAsUser: 1001
+            runAsGroup: 1000
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+      volumes:
+        # Holds the user's sign-in to the upload program; see persistentvolumeclaim-wine.yaml.
+        - name: wine
+          persistentVolumeClaim:
+            claimName: kanzleibote-wine
+        - name: documents
+          persistentVolumeClaim:
+            claimName: kanzleibote-documents
+        # Rewritten by the desktop at every start and every 30 seconds; nothing in it needs to outlive the pod.
+        - name: status
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+        - name: view-password
+          secret:
+            secretName: kanzleibote
+            items:
+              - key: desktop-view-password
+                path: password
+        # The connector's own records (KANZLEIBOTE_RECORDS), never mounted into the desktop.
+        - name: records
+          persistentVolumeClaim:
+            claimName: kanzleibote-records
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

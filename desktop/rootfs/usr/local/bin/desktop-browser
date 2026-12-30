@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Browser hand-off target for Wine (registered as the only entry of
+# HKCU\Software\Wine\WineBrowser\Browsers). Records where the sign-in starts,
+# without query values, and opens Firefox on the virtual display.
+set -euo pipefail
+
+url="${1:-about:blank}"
+log_dir="$WINEPREFIX/desktop-logs"
+mkdir -p "$log_dir"
+
+redirect_uri="$(python3 -I -c '
+import sys, urllib.parse
+query = urllib.parse.parse_qs(urllib.parse.urlsplit(sys.argv[1]).query)
+print(query.get("redirect_uri", [""])[0])
+' "$url" 2>/dev/null || true)"
+printf '%s browser-handoff target=%s redirect_uri=%s\n' \
+  "$(date -Iseconds)" "${url%%\?*}" "$redirect_uri" >> "$log_dir/browser-handoff.log"
+
+exec firefox-esr --new-window "$url"
