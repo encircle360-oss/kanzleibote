@@ -191,7 +191,7 @@ paths:
     get:
       tags: [items]
       operationId: items
-      summary: The 100 most recently changed items of the company.
+      summary: The 100 most recently created items of the company.
       parameters:
         - $ref: '#/components/parameters/Company'
       responses:

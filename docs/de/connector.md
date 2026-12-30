@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 0ff981d546beedac7f4e31e6a5dc803368c83ca7d5c88579217512b68fd7a8e2 -->
+<!-- translated from docs/en/connector.md sha256 07c80a60eaaa772435837519b881e7d32232f664238da58508778e30d34e9783 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -149,7 +149,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: period-2026-11' 
 
 Ein ZIP an jede andere Art wird entpackt, und jeder Beleg wird einzeln abgelegt.
 
-Der Zustand eines Eintrags, den der Connector bei jedem Lesen ableitet, und die 100 zuletzt geänderten Einträge eines Unternehmens:
+Der Zustand eines Eintrags, den der Connector bei jedem Lesen ableitet, und die 100 zuletzt angelegten Einträge eines Unternehmens, gelesen aus einem Verzeichnis des Unternehmens, ohne einen anderen Datensatz zu laden:
 
 ```sh
 curl -sS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8090/v1/companies/1001-1/items/<id>
@@ -237,7 +237,7 @@ Der Connector liest sie tolerant:
 
 ## Health
 
-`/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen nicht vom Upload-Programm ab.
+`/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen nicht vom Upload-Programm ab. Zur Bereitschaft gehört auch die Komponente `links`: Beim Start und danach höchstens einmal je Minute verlinkt der Connector eine Probedatei aus seinem Staging-Ordner fest in jeden Ordner jedes erlaubten Unternehmens und entfernt sie wieder. Schlägt das fehl, weil Staging-Ordner und ein Unternehmensordner auf verschiedenen Dateisystemen oder Mounts liegen oder ein Ordner nicht beschreibbar ist, ist die Bereitschaft unten; `/actuator/health` nennt unter `links` jeden Ordner und den Grund, und der Start schreibt sie ins Log.
 
 `/actuator/health` braucht das Token. Seine Komponente `watcher` ist oben, solange das Upload-Programm läuft, und zeigt den Prozess des Programms, die Anmeldung, wie der Desktop sie in `session.json` meldet (nie eine Zugangsinformation), den Einrichtungszustand des Desktops, die erlaubten Unternehmen mit Ordner mit ihren Arten und Ordnernamen und unter `missingCompanies` die erlaubten Unternehmen ohne Ordner:
 
