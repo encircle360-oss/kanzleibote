@@ -1,0 +1,35 @@
+# Python, the Frappe app
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Gradle, the connector
+connector/.gradle/
+connector/build/
+
+# Editors
+.idea/
+*.iml
+.vscode/
+*.swp
+.DS_Store
+
+# Local configuration and secrets
+.env
+*.pem
+*.key
+*.p12
+secrets/
+application-local.yaml
+
+# Files of other vendors are fetched into a local cache and never committed
+*.xsd

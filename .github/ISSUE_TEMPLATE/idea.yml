@@ -1,0 +1,28 @@
+name: Propose a feature
+description: A mapping, a delivery channel or a function is missing.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem should be solved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What could the solution look like? Which published documentation describes the behaviour it relies on?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Booking batch and mapping
+        - Document package and document ids
+        - Connector
+        - Desktop
+        - User interface and translations
+        - Documentation
+        - Security
+        - Other

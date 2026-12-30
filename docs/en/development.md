@@ -1,0 +1,35 @@
+# Development
+
+[Deutsch](../de/entwicklung.md)
+
+## Layout
+
+The repository holds three parts with one version:
+
+- the Frappe app at the root as the Python package `kanzleibote`; its modules without a Frappe import are tested without a bench and covered to 100 % of their lines and branches, and the modules that read and write a site are tested on a site with ERPNext 16 in the CI;
+- the service Kanzleibote Connector, a Gradle project in `connector/`; Gradle commands run there;
+- the desktop in `desktop/`, a container build with its scripts.
+
+## Tests and linters
+
+At the root of the repository:
+
+```sh
+python -m pip install -r requirements-dev.txt
+pytest
+pre-commit run --all-files
+```
+
+Each part adds its own tests and its own CI workflow when it arrives.
+
+## Files of other vendors
+
+No file of another vendor is committed: no program, no installer, no schema file, no sample file of a developer portal. A test that needs such a file fetches it in the CI from its publisher, checks a pinned hash and keeps it in a local cache; when it cannot be fetched, the test is skipped with a reason that says so. `.gitignore` refuses schema files as a reminder.
+
+## Translations
+
+The user interface has English source texts and German translations. The documentation is English under `docs/en/` with a German mirror under `docs/de/`; `README.md` and `CHANGELOG.md` have `README.de.md` and `CHANGELOG.de.md`. The first line of a German page names the SHA-256 of the English page it was translated from, so `test_docs.py` fails when an English page changes until its mirror follows; the failing test shows the line to write.
+
+## A change
+
+Every change reaches `main` through a pull request with green CI: first a commit with the failing test, then the commit that makes it pass, with the documentation in both languages and the entry in both changelogs ([CONTRIBUTING.md](../../CONTRIBUTING.md)).

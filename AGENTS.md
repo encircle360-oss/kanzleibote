@@ -1,0 +1,34 @@
+# Notes for coding agents
+
+Coding agents may work on this project, for maintainers and contributors alike. The person who opens a pull request remains responsible for it and must understand the change. This file is the entry point; the rules are in [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/en/development.md](docs/en/development.md) and apply to people and agents alike.
+
+## What an agent needs to know
+
+- **Project:** Kanzleibote hands a company's bookkeeping from ERPNext 16 to its tax office: per period a hand-over with a booking batch in the DATEV format, the document images and a document id per voucher ([docs/en/index.md](docs/en/index.md)). Three parts with one version: the Frappe app `kanzleibote` at the root (Python 3.14, tabs, `ruff`), the service Kanzleibote Connector in `connector/` (Java 25, Spring Boot 4, Gradle wrapper, GraalVM native image) and the desktop container in `desktop/`.
+- **Vocabulary:** name things by what they are for the tax office: a hand-over, a period, a delivery channel, a download. The vendor's upload program is one delivery channel, not the name of anything.
+- **Tests:** the app's tests without a bench run with `pytest --cov`; the tests on a site run with a bench, which the CI provides. The connector's tests run with `./gradlew check` in `connector/`. Do not build a bench or a native image locally when memory is short.
+- **Languages:** code, comments, commit messages and pull requests are English. The user interface has English source texts and a complete German translation. The documentation is English with a German mirror; `test_docs.py` fails when they drift apart.
+- **Commits:** English, imperative, lower case, without prefixes and without trailers, completing "If applied, this commit will …".
+
+## Guard rails
+
+1. **Test first, visible in the history.** First a commit with the failing test, then the commit that makes it pass. No test is weakened, skipped or deleted to get green.
+2. **A document id is issued once and never lost.** The vendor's document store accepts an id only once; a correction after a hand-over is a later entry.
+3. **Fail closed.** What cannot be mapped, checked or confirmed is reported, never passed on.
+4. **No vendor files.** No program, installer, schema file, sample file or other content of the vendor's developer portal in the repository or in an image. Tests fetch schema files from the vendor's portal with a pinned hash and are skipped with a clear reason when they cannot.
+5. **No automation of the vendor's program and no advice to automate it.** Nothing clicks or types in its window; nothing enters, stores or forwards its sign-in; no screenshots of the vendor's programs or pages.
+6. **The vendor's name only as a functional description.** Never in the name of the project, a package, an image, a class or a configuration key; no logos; nothing that reads as approved or supported by the vendor.
+7. **Invented data only.** No real names, companies, adviser or client numbers, account numbers, amounts, credentials or host names in code, tests, fixtures, logs, issues, commits or pull requests. Test data is invented; the vendor's public example numbers are fine.
+8. **No secrets.** An agent never asks for, reads, stores or logs a password, API key, token, sign-in or certificate of a real system.
+9. **One pull request, one topic.** Documentation in both languages and the entry in both changelogs come in the same pull request.
+10. **Nothing unreviewed on `main`.** Every change reaches `main` through a pull request with green CI.
+11. **Pinned dependencies.** Whatever is added is pinned exactly and justified; actions by commit SHA with the version as a comment, base images by digest.
+12. **New DocTypes and custom fields only with the maintainer's approval.**
+13. **No mention of AI tools.** Code, documentation, commits and pull requests do not name AI tools, coding agents or assistants as authors of or contributors to a change, not even in trailers or footers.
+14. **The documentation describes what exists.** Planned behaviour is not described as if it were built.
+15. **No import of another app of the family.** Other apps are read by name at call time and through declared hooks, and every such interface is documented.
+
+## Recurring tasks
+
+- **A text in the user interface:** English source text in the code, its German row in `kanzleibote/translations/de.csv`.
+- **A page of the documentation:** the English page under `docs/en/`, the German page under `docs/de/` with the same headings and a link to each other, and the first line of the German page as the failing `test_docs.py` shows it.
