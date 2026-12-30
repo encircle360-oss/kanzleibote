@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -172,6 +173,26 @@ class ZipCheckTest {
     longName[central + 29] = (byte) 0xff;
     assertThatThrownBy(() -> ZipCheck.centralDirectory(longName))
         .hasMessage("ZIP directory is damaged");
+  }
+
+  @Test
+  void readsEachEntryAgainWhenItIsWrittenAndRefusesADirectoryThatPointsAtNoEntry()
+      throws IOException {
+    byte[] data =
+        Samples.zip(ordered("dir/", new byte[0], "a.pdf", Samples.PDF, "b.png", Samples.PNG));
+    List<Document> documents = ZipCheck.check(data, false);
+
+    assertThat(documents.get(1).content().open().readAllBytes()).isEqualTo(Samples.PNG);
+    assertThat(documents.get(0).size()).isEqualTo(Samples.PDF.length);
+    byte[] moved = data.clone();
+    int central = lastIndexOf(moved, new byte[] {'P', 'K', 1, 2});
+    moved[central + 42] = 1;
+    assertThatThrownBy(() -> ZipCheck.centralDirectory(moved))
+        .hasMessage("ZIP directory points at no entry");
+    byte[] far = data.clone();
+    far[central + 45] = 0x7f;
+    assertThatThrownBy(() -> ZipCheck.centralDirectory(far))
+        .hasMessage("ZIP directory points at no entry");
   }
 
   private static byte[] patchedEnd(int offset, int... bytes) {

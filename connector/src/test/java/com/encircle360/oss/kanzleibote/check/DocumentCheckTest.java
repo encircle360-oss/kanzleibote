@@ -29,7 +29,9 @@ class DocumentCheckTest {
   void keepsAZipForTheXmlInterfacePacked() {
     byte[] zip = Samples.zip(Map.of("document.xml", Samples.XML));
     var documents = DocumentCheck.documents(Kind.PACKAGE, "export.zip", zip);
-    assertThat(documents).singleElement().satisfies(d -> assertThat(d.data()).isEqualTo(zip));
+    assertThat(documents)
+        .singleElement()
+        .satisfies(d -> assertThat(d.content().open().readAllBytes()).isEqualTo(zip));
   }
 
   @Test

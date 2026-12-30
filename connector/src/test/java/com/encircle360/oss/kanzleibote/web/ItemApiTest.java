@@ -68,6 +68,7 @@ class ItemApiTest {
   static void properties(DynamicPropertyRegistry registry) {
     registry.add("kanzleibote.api-token", () -> TOKEN);
     registry.add("kanzleibote.root", ROOT::toString);
+    registry.add("kanzleibote.records", () -> ROOT.getParent().resolve("records").toString());
     registry.add("kanzleibote.companies.allowed", () -> A + "," + B + ",7777-7");
     registry.add("kanzleibote.watcher.proc", PROC::toString);
     registry.add("kanzleibote.watcher.process-name", () -> "Program.exe");
@@ -303,7 +304,7 @@ class ItemApiTest {
     assertThat(description.path("version").asString()).isNotBlank();
     assertThat(description.path("interface").asInt()).isEqualTo(1);
     assertThat(description.path("states").toString())
-        .isEqualTo("[\"not_placed\",\"failed\",\"waiting\",\"gone\",\"uploaded\"]");
+        .isEqualTo("[\"not_placed\",\"failed\",\"placing\",\"waiting\",\"gone\",\"uploaded\"]");
     assertThat(description.path("limits").path("max_file_bytes").asInt()).isEqualTo(20971520);
     JsonNode kinds = description.path("kinds");
     assertThat(kinds.size()).isEqualTo(8);
