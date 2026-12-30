@@ -62,7 +62,7 @@ class MirrorTest(TestCase):
 		self.assertEqual(english, sorted(GERMAN_NAMES))
 		self.assertEqual(german, sorted(GERMAN_NAMES.values()))
 		self.assertIn("index.md", english)
-		self.assertEqual(sorted(path.name for path in (ROOT / "docs").iterdir()), ["de", "en"])
+		self.assertEqual(sorted(path.name for path in (ROOT / "docs").iterdir()), ["bilder", "de", "en"])
 		for english_page, german_page in ROOT_PAGES.items():
 			with self.subTest(page=english_page.name):
 				self.assertTrue(english_page.is_file())
