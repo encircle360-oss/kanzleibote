@@ -1,0 +1,272 @@
+package com.encircle360.oss.kanzleibote.result;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.encircle360.oss.kanzleibote.testing.ResultLines;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ResultLogTest {
+
+  private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+  private static final Instant BEFORE = Instant.parse("2026-12-30T13:00:00Z");
+
+  @TempDir Path log;
+
+  private Optional<ResultEntry> parse(String line) {
+    return ResultLog.parse(line, BERLIN);
+  }
+
+  @Test
+  void readsARefusalWithItsReasonAndCode() {
+    ResultEntry entry =
+        parse(ResultLines.refused("2026-12-30 14:05:12,431", "1001-1", "ER-2026-0041.pdf"))
+            .orElseThrow();
+
+    assertThat(entry.time()).isEqualTo(Instant.parse("2026-12-30T13:05:12.431Z"));
+    assertThat(entry.client()).isEqualTo("1001-1");
+    assertThat(entry.file()).isEqualTo("ER-2026-0041.pdf");
+    assertThat(entry.outcome()).isEqualTo(Outcome.REFUSED);
+    assertThat(entry.reason()).isEqualTo(ResultLines.REASON);
+    assertThat(entry.code()).isEqualTo(ResultLines.CODE);
+  }
+
+  @Test
+  void readsASuccessAndAFileThatLeftTheFolder() {
+    assertThat(parse(ResultLines.succeeded("2026-12-30 14:06:00", "29098-55003", "a.pdf")))
+        .get()
+        .satisfies(
+            e -> {
+              assertThat(e.outcome()).isEqualTo(Outcome.UPLOADED);
+              assertThat(e.reason()).isNull();
+              assertThat(e.code()).isNull();
+            });
+    assertThat(parse(ResultLines.moved("2026-12-30 14:06:01", "29098-55003", "a.pdf")))
+        .get()
+        .extracting(ResultEntry::outcome)
+        .isEqualTo(Outcome.DELETED_OR_MOVED);
+  }
+
+  @Test
+  void takesTheTokensInAnyOrderAndAFileNameWithSpacesOrAPath() {
+    ResultEntry entry =
+        parse(
+                "2026-12-30T14:05:12 state=JobCreationFailed file=D:\\belege\\1001\\Rechnung"
+                    + " 7.pdf details=Wert ungültig: betrag=0 @@#DCO01302 mandant=01001-00001")
+            .orElseThrow();
+
+    assertThat(entry.file()).isEqualTo("Rechnung 7.pdf");
+    assertThat(entry.client()).isEqualTo("1001-1");
+    assertThat(entry.reason()).isEqualTo("Wert ungültig: betrag=0");
+    assertThat(entry.code()).isEqualTo("DCO01302");
+  }
+
+  @Test
+  void aReasonWithoutCodeRunsToTheEndOfTheLine() {
+    ResultEntry entry =
+        parse("2026-12-30 14:05:12 mandant=1001-1 file=a.pdf state=JobCreationFailed details=nein")
+            .orElseThrow();
+
+    assertThat(entry.reason()).isEqualTo("nein");
+    assertThat(entry.code()).isNull();
+  }
+
+  @Test
+  void anEmptyReasonOrCodeIsNoReasonOrCode() {
+    ResultEntry entry =
+        parse("2026-12-30 14:05:12 mandant=1001-1 file=a.pdf state=JobCreationFailed details= @@#")
+            .orElseThrow();
+
+    assertThat(entry.reason()).isNull();
+    assertThat(entry.code()).isNull();
+  }
+
+  @Test
+  void understandsTheTimestampsItCanReadAndTheirZones() {
+    String tail = " mandant=1001-1 file=a.pdf state=JobProtocolEntriesSuccess";
+    assertThat(parse("30.12.2026 14:05:12" + tail).orElseThrow().time())
+        .isEqualTo(Instant.parse("2026-12-30T13:05:12Z"));
+    assertThat(parse("[30.12.2026 14:05:12.5]" + tail).orElseThrow().time())
+        .isEqualTo(Instant.parse("2026-12-30T13:05:12.500Z"));
+    assertThat(parse("2026-12-30T14:05:12Z" + tail).orElseThrow().time())
+        .isEqualTo(Instant.parse("2026-12-30T14:05:12Z"));
+    assertThat(parse("2026-12-30T14:05:12.25+02:00" + tail).orElseThrow().time())
+        .isEqualTo(Instant.parse("2026-12-30T12:05:12.250Z"));
+    assertThat(parse("2026-12-30 14:05:12-0100" + tail).orElseThrow().time())
+        .isEqualTo(Instant.parse("2026-12-30T15:05:12Z"));
+    assertThat(ResultLog.parse("2026-12-30 14:05:12" + tail, ZoneId.of("UTC")).orElseThrow().time())
+        .isEqualTo(Instant.parse("2026-12-30T14:05:12Z"));
+  }
+
+  @Test
+  void ignoresLinesItCannotReadCompletely() {
+    String[] malformed = {
+      "",
+      "garbage",
+      "INFO mandant=1001-1 file=a.pdf state=JobProtocolEntriesSuccess",
+      "2026-13-45 14:05:12 mandant=1001-1 file=a.pdf state=JobProtocolEntriesSuccess",
+      "31.02.2026 14:05:12 mandant=1001-1 file=a.pdf state=JobProtocolEntriesSuccess",
+      "2026-12-30 14:05:12 file=a.pdf state=JobProtocolEntriesSuccess",
+      "2026-12-30 14:05:12 mandant=1001 file=a.pdf state=JobProtocolEntriesSuccess",
+      "2026-12-30 14:05:12 mandant=1001-1 state=JobProtocolEntriesSuccess",
+      "2026-12-30 14:05:12 mandant=1001-1 file= state=JobProtocolEntriesSuccess",
+      "2026-12-30 14:05:12 mandant=1001-1 file=a.pdf",
+      "2026-12-30 14:05:12 mandant=1001-1 file=a.pdf state=UploadStarted",
+      "2026-12-30 14:05:12 mandant=1001-1 file=D:\\belege\\ state=JobProtocolEntriesSuccess",
+    };
+    for (String line : malformed) {
+      assertThat(parse(line)).as(line).isEmpty();
+    }
+  }
+
+  @Test
+  void normalisesClientNumbersAndRefusesOthers() {
+    assertThat(ClientNumber.normalise("29098-55003")).contains("29098-55003");
+    assertThat(ClientNumber.normalise(" 0001001-00001 ")).contains("1001-1");
+    assertThat(ClientNumber.normalise("0-0")).contains("0-0");
+    assertThat(ClientNumber.normalise(null)).isEmpty();
+    assertThat(ClientNumber.normalise("1001")).isEmpty();
+    assertThat(ClientNumber.normalise("12345678-1")).isEmpty();
+    assertThat(ClientNumber.normalise("1001-123456")).isEmpty();
+    assertThat(ClientNumber.normalise("a-b")).isEmpty();
+  }
+
+  @Test
+  void nothingWithoutALogFolder() {
+    assertThat(new ResultLog(null, BERLIN).read().latest("1001-1", "a.pdf", BEFORE)).isEmpty();
+    assertThat(new ResultLog(log.resolve("missing"), BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
+        .isEmpty();
+  }
+
+  @Test
+  void readsOnlyLogFilesAndSkipsWhatItCannotRead() throws IOException {
+    Files.writeString(log.resolve("notes.txt"), ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"));
+    Files.createDirectory(log.resolve("folder.log"));
+
+    assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE)).isEmpty();
+  }
+
+  @Test
+  void theNewestEntryWinsAcrossRotatedFiles() throws IOException {
+    write("upload_1.log", ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
+    write("upload_2.log", ResultLines.succeeded("2026-12-30 14:20:00", "1001-1", "a.pdf"), 2);
+    write("upload_3.log", ResultLines.succeeded("2026-12-30 14:21:00", "1001-1", "b.pdf"), 3);
+
+    assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
+        .get()
+        .extracting(ResultEntry::outcome)
+        .isEqualTo(Outcome.UPLOADED);
+  }
+
+  @Test
+  void aRefusalWrittenAfterASuccessWins() throws IOException {
+    write(
+        "upload.log",
+        ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf")
+            + "\r\n"
+            + ResultLines.refused("2026-12-30 14:06:00", "1001-1", "a.pdf")
+            + "\r\n",
+        1);
+
+    assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
+        .get()
+        .extracting(ResultEntry::outcome)
+        .isEqualTo(Outcome.REFUSED);
+  }
+
+  @Test
+  void ofTwoEntriesAtTheSameTimeTheOneReadLaterWins() throws IOException {
+    write("a.log", ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"), 2);
+    write("b.log", ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
+
+    assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
+        .get()
+        .extracting(ResultEntry::outcome)
+        .isEqualTo(Outcome.UPLOADED);
+  }
+
+  @Test
+  void aFileThatLeftTheFolderNeverOutweighsARefusalOrASuccess() throws IOException {
+    write(
+        "upload.log",
+        ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf")
+            + "\n"
+            + ResultLines.moved("2026-12-30 14:05:13", "1001-1", "a.pdf")
+            + "\n"
+            + ResultLines.moved("2026-12-30 14:05:14", "1001-1", "b.pdf")
+            + "\n"
+            + ResultLines.moved("2026-12-30 14:05:10", "1001-1", "b.pdf")
+            + "\n",
+        1);
+    Results results = new ResultLog(log, BERLIN).read();
+
+    assertThat(results.latest("1001-1", "a.pdf", BEFORE))
+        .get()
+        .extracting(ResultEntry::outcome)
+        .isEqualTo(Outcome.REFUSED);
+    assertThat(results.latest("1001-1", "b.pdf", BEFORE))
+        .get()
+        .extracting(ResultEntry::time)
+        .isEqualTo(Instant.parse("2026-12-30T13:05:14Z"));
+  }
+
+  @Test
+  void entriesBeforeTheGivenTimeForAnotherClientOrAnotherFileDoNotCount() throws IOException {
+    write(
+        "upload.log",
+        ResultLines.refused("2026-12-30 13:59:59", "1001-1", "a.pdf")
+            + "\n"
+            + ResultLines.succeeded("2026-12-30 14:05:12", "29098-55003", "a.pdf")
+            + "\n"
+            + ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "other.pdf")
+            + "\n",
+        1);
+    Results results = new ResultLog(log, BERLIN).read();
+
+    assertThat(results.latest("1001-1", "a.pdf", BEFORE)).isEmpty();
+    assertThat(results.latest("1001-1", "A.PDF", BEFORE.minusSeconds(1))).isPresent();
+    assertThat(results.latest("29098-55003", "a.pdf", BEFORE)).isPresent();
+  }
+
+  @Test
+  void decodesUtf8Utf16AndTheWindowsCodePage() throws IOException {
+    String line = ResultLines.refused("2026-12-30 14:05:12", "1001-1", "a.pdf");
+    byte[][] encodings = {
+      line.getBytes(StandardCharsets.UTF_8),
+      concat(new byte[] {(byte) 0xef, (byte) 0xbb, (byte) 0xbf}, line.getBytes(StandardCharsets.UTF_8)),
+      concat(new byte[] {(byte) 0xff, (byte) 0xfe}, line.getBytes(StandardCharsets.UTF_16LE)),
+      concat(new byte[] {(byte) 0xfe, (byte) 0xff}, line.getBytes(StandardCharsets.UTF_16BE)),
+      line.getBytes(Charset.forName("windows-1252")),
+    };
+    for (byte[] content : encodings) {
+      Files.write(log.resolve("upload.log"), content);
+
+      assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE))
+          .get()
+          .extracting(ResultEntry::reason)
+          .isEqualTo(ResultLines.REASON);
+    }
+  }
+
+  private void write(String name, String content, int minute) throws IOException {
+    Path file = log.resolve(name);
+    Files.writeString(file, content);
+    Files.setLastModifiedTime(file, FileTime.from(BEFORE.plusSeconds(60L * minute)));
+  }
+
+  private static byte[] concat(byte[] a, byte[] b) {
+    byte[] result = new byte[a.length + b.length];
+    System.arraycopy(a, 0, result, 0, a.length);
+    System.arraycopy(b, 0, result, a.length, b.length);
+    return result;
+  }
+}

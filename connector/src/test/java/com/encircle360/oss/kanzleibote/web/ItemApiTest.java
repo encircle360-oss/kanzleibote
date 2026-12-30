@@ -2,6 +2,7 @@ package com.encircle360.oss.kanzleibote.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.encircle360.oss.kanzleibote.testing.ResultLines;
 import com.encircle360.oss.kanzleibote.testing.Samples;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -15,6 +16,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,8 +33,10 @@ import tools.jackson.databind.json.JsonMapper;
 class ItemApiTest {
 
   private static final String TOKEN = "s".repeat(40);
-  private static final String FOLDER = "belege/10001 Muster/Rechnungseingang";
+  private static final String FOLDER = "belege/1001-1 Muster/Rechnungseingang";
+  private static final String XML_FOLDER = "belege/1001-1 Muster/XML";
   private static final Path ROOT;
+  private static final Path LOG;
   private static final Path PROC;
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -39,6 +45,7 @@ class ItemApiTest {
       Path temp = Files.createTempDirectory("kanzleibote-api");
       ROOT = temp.resolve("docs");
       PROC = temp.resolve("proc");
+      LOG = Files.createDirectories(temp.resolve("status/log"));
       Files.createDirectories(PROC.resolve("42"));
       Files.writeString(PROC.resolve("42/cmdline"), "C:\\app\\Program.exe\0");
       Files.createDirectories(temp.resolve("status"));
@@ -60,6 +67,8 @@ class ItemApiTest {
     registry.add("kanzleibote.watcher.proc", PROC::toString);
     registry.add("kanzleibote.watcher.process-name", () -> "Program.exe");
     registry.add("kanzleibote.watcher.status", () -> ROOT.getParent().resolve("status").toString());
+    registry.add("kanzleibote.watcher.log-directory", LOG::toString);
+    registry.add("kanzleibote.watcher.log-time-zone", () -> "UTC");
   }
 
   @Value("${local.server.port}")
@@ -69,7 +78,7 @@ class ItemApiTest {
 
   @BeforeEach
   void folders() throws IOException {
-    for (String folder : new String[] {FOLDER, "belege/10001 Muster/XML", "archiv"}) {
+    for (String folder : new String[] {FOLDER, XML_FOLDER, "archiv", "../status/log"}) {
       Files.createDirectories(ROOT.resolve(folder));
       try (var files = Files.list(ROOT.resolve(folder))) {
         for (Path file : files.toList()) {
@@ -79,7 +88,14 @@ class ItemApiTest {
     }
     Files.writeString(
         ROOT.resolve(".kanzleibote/targets.json"),
-        "{\"invoice-in\": \"" + FOLDER + "\", \"xml\": \"belege/10001 Muster/XML\"}");
+        """
+        {
+          "invoice-in": {"folder": "%s", "client": "1001-1"},
+          "xml": {"folder": "%s", "client": "1001-1"},
+          "cash": {"folder": "%s"}
+        }
+        """
+            .formatted(FOLDER, XML_FOLDER, FOLDER));
   }
 
   @Test
@@ -195,7 +211,7 @@ class ItemApiTest {
 
     byte[] export = Samples.zip(Map.of("document.xml", Samples.XML, "d.pdf", Samples.PDF));
     assertThat(post("xml", "export.zip", export, "zip-2", TOKEN).statusCode()).isEqualTo(201);
-    assertThat(Files.readAllBytes(ROOT.resolve("belege/10001 Muster/XML/export.zip")))
+    assertThat(Files.readAllBytes(ROOT.resolve("belege/1001-1 Muster/XML/export.zip")))
         .isEqualTo(export);
   }
 
@@ -210,8 +226,27 @@ class ItemApiTest {
     assertThat(session.path("estimatedSessionEnd").asString()).isEqualTo("2027-01-29T12:00:00Z");
     assertThat(watcher.path("details").path("setup").path("state").asString())
         .isEqualTo("installed");
-    assertThat(watcher.path("details").path("targets").path("invoice-in").asString())
-        .isEqualTo(FOLDER);
+    JsonNode target = watcher.path("details").path("targets").path("invoice-in");
+    assertThat(target.path("folder").asString()).isEqualTo(FOLDER);
+    assertThat(target.path("client").asString()).isEqualTo("1001-1");
+    assertThat(watcher.path("details").path("refusedTargets").path("cash").asString())
+        .isEqualTo("names no client");
+  }
+
+  @Test
+  void anItemTheProgramRefusedShowsTheReasonAndTheCode() throws Exception {
+    HttpResponse<String> created = post("invoice-in", "refused.pdf", Samples.PDF, "log-1", TOKEN);
+    String id = JSON.readTree(created.body()).path("id").asString();
+    String later =
+        OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1).truncatedTo(ChronoUnit.SECONDS).toString();
+    Files.writeString(
+        LOG.resolve("upload.log"), ResultLines.refused(later, "1001-1", "refused.pdf") + "\n");
+
+    JsonNode item = JSON.readTree(get("/v1/items/" + id, TOKEN).body());
+
+    assertThat(item.path("state").asString()).isEqualTo("failed");
+    assertThat(item.path("files").get(0).path("reason").asString()).isEqualTo(ResultLines.REASON);
+    assertThat(item.path("files").get(0).path("code").asString()).isEqualTo(ResultLines.CODE);
   }
 
   private HttpResponse<String> get(String path, String token) throws Exception {

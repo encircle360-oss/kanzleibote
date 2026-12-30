@@ -5,18 +5,32 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.encircle360.oss.kanzleibote.check.Document;
 import com.encircle360.oss.kanzleibote.check.Refusal;
+import com.encircle360.oss.kanzleibote.result.ResultLog;
+import com.encircle360.oss.kanzleibote.testing.ResultLines;
 import com.encircle360.oss.kanzleibote.testing.Samples;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 class ItemStoreTest {
 
-  private static final String FOLDER = "belege/10001 Muster/Rechnungseingang";
+  private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+  // 14:00:00.250 in Berlin; the log lines of the tests name Berlin's local time.
+  private static final Instant PLACED = Instant.parse("2026-12-30T13:00:00.250Z");
+  private static final String FOLDER_A = "belege/1001-1 Muster/Rechnungseingang";
+  private static final String FOLDER_B = "belege/29098-55003 Beispiel/Rechnungseingang";
+  private static final String CLIENT_A = "1001-1";
+  private static final String CLIENT_B = "29098-55003";
 
   @TempDir Path temp;
   private Path root;
@@ -27,28 +41,56 @@ class ItemStoreTest {
   void setUp() throws IOException {
     root = temp.resolve("docs");
     log = temp.resolve("log");
-    Files.createDirectories(root.resolve(FOLDER));
+    Files.createDirectories(root.resolve(FOLDER_A));
+    Files.createDirectories(root.resolve(FOLDER_B));
     Files.createDirectories(root.resolve("archiv"));
     Files.createDirectories(log);
-    store = new ItemStore(root, root.resolve("archiv"), log);
+    store =
+        new ItemStore(
+            root,
+            root.resolve("archiv"),
+            new ResultLog(log, BERLIN),
+            Clock.fixed(PLACED, ZoneOffset.UTC));
     Files.writeString(
         store.targetsFile(),
-        "{\"invoice-in\": \""
-            + FOLDER
-            + "\", \"cash\": \"../outside\", \"other\": \".kanzleibote/items\","
-            + " \"invoice-out\": \"archiv\", \"xml\": 5, \"unknown\": \"belege\"}");
+        """
+        {
+          "invoice-in": {"folder": "%s", "client": "%s"},
+          "invoice-out": {"folder": "%s", "client": "%s"}
+        }
+        """
+            .formatted(FOLDER_A, CLIENT_A, FOLDER_B, CLIENT_B));
   }
 
   private Placed place(String key, String name, byte[] data) {
-    return store.place(key, Target.INVOICE_IN, List.of(new Document(name, data)), key + name);
+    return place(key, Target.INVOICE_IN, name, data);
+  }
+
+  private Placed place(String key, Target target, String name, byte[] data) {
+    return store.place(key, target, List.of(new Document(name, data)), key + name);
+  }
+
+  private void logLines(String name, String... lines) throws IOException {
+    Files.writeString(log.resolve(name), String.join("\n", lines) + "\n");
+  }
+
+  private ObjectNode read(Placed placed) {
+    return store.get(placed.item().path("id").asString()).orElseThrow();
+  }
+
+  private String state(Placed placed) {
+    return read(placed).path("state").asString();
   }
 
   @Test
   void placesTheFileCompleteAndLeavesNoStaging() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
+
     assertThat(placed.created()).isTrue();
-    assertThat(Files.readAllBytes(root.resolve(FOLDER).resolve("a.pdf"))).isEqualTo(Samples.PDF);
+    assertThat(Files.readAllBytes(root.resolve(FOLDER_A).resolve("a.pdf"))).isEqualTo(Samples.PDF);
     assertThat(placed.item().path("state").asString()).isEqualTo("waiting");
+    assertThat(placed.item().path("client").asString()).isEqualTo(CLIENT_A);
+    assertThat(placed.item().path("created_at").asString()).isEqualTo("2026-12-30T13:00:00.250Z");
     try (var staging = Files.list(root.resolve(".kanzleibote/staging"))) {
       assertThat(staging).isEmpty();
     }
@@ -57,64 +99,204 @@ class ItemStoreTest {
   @Test
   void aRepeatedCallReturnsTheItemWithoutASecondCopy() throws IOException {
     Placed first = place("k1", "a.pdf", Samples.PDF);
-    Files.delete(root.resolve(FOLDER).resolve("a.pdf"));
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+
     Placed second = place("k1", "a.pdf", Samples.PDF);
+
     assertThat(second.created()).isFalse();
     assertThat(second.item().path("id")).isEqualTo(first.item().path("id"));
-    assertThat(root.resolve(FOLDER).resolve("a.pdf")).doesNotExist();
+    assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).doesNotExist();
   }
 
   @Test
   void theSameKeyForAnotherRequestConflicts() {
     place("k1", "a.pdf", Samples.PDF);
+
     assertThatThrownBy(() -> place("k1", "b.pdf", Samples.PDF))
         .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.status()).isEqualTo(409));
   }
 
   @Test
   void aWaitingFileIsNeverReplaced() throws IOException {
-    Files.writeString(root.resolve(FOLDER).resolve("a.pdf"), "%PDF-other");
+    Files.writeString(root.resolve(FOLDER_A).resolve("a.pdf"), "%PDF-other");
+
     assertThatThrownBy(() -> place("k2", "a.pdf", Samples.PDF))
         .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.code()).isEqualTo("name_in_use"));
-    assertThat(Files.readString(root.resolve(FOLDER).resolve("a.pdf"))).isEqualTo("%PDF-other");
+    assertThat(Files.readString(root.resolve(FOLDER_A).resolve("a.pdf"))).isEqualTo("%PDF-other");
   }
 
   @Test
-  void onlyFoldersInsideTheRootAndOutsideReservedOnesAreTargets() {
-    assertThat(store.targets()).containsOnlyKeys(Target.INVOICE_IN);
-    assertThatThrownBy(
-            () -> store.place("k", Target.CASH, List.of(new Document("a.pdf", Samples.PDF)), "d"))
-        .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.status()).isEqualTo(503));
+  void aTargetWithoutAClientTakesNoFile() throws IOException {
+    Files.writeString(
+        store.targetsFile(), "{\"invoice-in\": {\"folder\": \"" + FOLDER_A + "\"}}");
+
+    assertThatThrownBy(() -> place("k1", "a.pdf", Samples.PDF))
+        .isInstanceOfSatisfying(
+            Refusal.class,
+            r -> {
+              assertThat(r.status()).isEqualTo(503);
+              assertThat(r.code()).isEqualTo("target_not_configured");
+              assertThat(r.getMessage()).contains("client");
+            });
+    assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).doesNotExist();
   }
 
   @Test
-  void noTargetsWithoutAReadableMapping() throws IOException {
-    Files.writeString(store.targetsFile(), "not json");
-    assertThat(store.targets()).isEmpty();
+  void anUnmappedTargetTakesNoFile() {
+    assertThatThrownBy(() -> place("k1", Target.CASH, "a.pdf", Samples.PDF))
+        .isInstanceOfSatisfying(
+            Refusal.class,
+            r -> {
+              assertThat(r.status()).isEqualTo(503);
+              assertThat(r.getMessage()).isEqualTo("target cash has no watched folder yet");
+            });
   }
 
   @Test
-  void archivedWhenTheProgramMovedTheFileToTheArchive() throws IOException {
+  void waitingWhileTheFileIsInItsFolder() {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    Path archived = Files.createDirectories(root.resolve("archiv/10001 Muster/261230-120000"));
-    Files.move(root.resolve(FOLDER).resolve("a.pdf"), archived.resolve("a_1.pdf"));
-    assertThat(state(placed)).isEqualTo("archived");
-    assertThat(state(placed)).isEqualTo("archived");
+
+    assertThat(state(placed)).isEqualTo("waiting");
   }
 
   @Test
-  void goneWhenTheFileDisappeared() throws IOException {
+  void goneWhenTheFileLeftTheFolderWithoutAResultInTheLog() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    Files.delete(root.resolve(FOLDER).resolve("a.pdf"));
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+
     assertThat(state(placed)).isEqualTo("gone");
   }
 
   @Test
-  void takenWhenTheProgramsLogNamesTheFile() throws IOException {
+  void failedWithReasonAndCodeWhenTheProgramRefusedIt() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    Files.delete(root.resolve(FOLDER).resolve("a.pdf"));
-    Files.writeString(log.resolve("final20261230.log"), "30.12.26 12:00 INF uploaded a.pdf\n");
-    assertThat(state(placed)).isEqualTo("taken");
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    logLines("upload.log", ResultLines.refused("2026-12-30 14:05:12,431", CLIENT_A, "a.pdf"));
+
+    ObjectNode item = read(placed);
+
+    assertThat(item.path("state").asString()).isEqualTo("failed");
+    JsonNode file = item.path("files").get(0);
+    assertThat(file.path("state").asString()).isEqualTo("failed");
+    assertThat(file.path("reason").asString()).isEqualTo(ResultLines.REASON);
+    assertThat(file.path("code").asString()).isEqualTo(ResultLines.CODE);
+    assertThat(file.path("result_at").asString()).isEqualTo("2026-12-30T13:05:12.431Z");
+  }
+
+  @Test
+  void failedForOneClientAlthoughTheSameContentWasArchivedForAnother() throws IOException {
+    Placed forB = place("kb", Target.INVOICE_OUT, "a.pdf", Samples.PDF);
+    Placed forA = place("ka", Target.INVOICE_IN, "a.pdf", Samples.PDF);
+    Path archived = Files.createDirectories(root.resolve("archiv/29098-55003 Beispiel/261230"));
+    Files.move(root.resolve(FOLDER_B).resolve("a.pdf"), archived.resolve("a.pdf"));
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    logLines(
+        "upload.log",
+        ResultLines.succeeded("2026-12-30 14:05:00", CLIENT_B, "a.pdf"),
+        ResultLines.refused("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+
+    ObjectNode a = read(forA);
+
+    assertThat(a.path("state").asString()).isEqualTo("failed");
+    assertThat(a.path("files").get(0).path("reason").asString()).isEqualTo(ResultLines.REASON);
+    assertThat(a.path("files").get(0).path("code").asString()).isEqualTo(ResultLines.CODE);
+    assertThat(state(forB)).isEqualTo("uploaded");
+  }
+
+  @Test
+  void anArchivedCopyAloneDecidesNothing() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    Path archived = Files.createDirectories(root.resolve("archiv/1001-1 Muster/261230"));
+    Files.move(root.resolve(FOLDER_A).resolve("a.pdf"), archived.resolve("a.pdf"));
+
+    assertThat(state(placed)).isEqualTo("gone");
+  }
+
+  @Test
+  void uploadedWhenTheLogReportsSuccess() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    logLines("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+
+    assertThat(state(placed)).isEqualTo("uploaded");
+  }
+
+  @Test
+  void uploadedWhenTheLogReportsTheFileDeletedOrMoved() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    logLines("upload.log", ResultLines.moved("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+
+    assertThat(state(placed)).isEqualTo("uploaded");
+  }
+
+  @Test
+  void entriesOlderThanThePlacementAreIgnored() throws IOException {
+    logLines(
+        "upload.log",
+        ResultLines.refused("2026-12-30 13:59:59", CLIENT_A, "a.pdf"),
+        ResultLines.succeeded("2026-12-30 13:59:59,999", CLIENT_A, "b.pdf"));
+    Placed a = place("k1", "a.pdf", Samples.PDF);
+    Placed b = place("k2", "b.pdf", Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("b.pdf"));
+
+    assertThat(state(a)).isEqualTo("waiting");
+    assertThat(state(b)).isEqualTo("gone");
+  }
+
+  @Test
+  void anEntryInTheSecondOfThePlacementCounts() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    logLines("upload.log", ResultLines.succeeded("2026-12-30 14:00:00", CLIENT_A, "a.pdf"));
+
+    assertThat(state(placed)).isEqualTo("uploaded");
+  }
+
+  @Test
+  void theSameFileNameInTwoClientsIsResolvedPerClient() throws IOException {
+    Placed forA = place("ka", Target.INVOICE_IN, "a.pdf", Samples.PDF);
+    Placed forB = place("kb", Target.INVOICE_OUT, "a.pdf", Samples.PNG);
+    logLines("upload.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_B, "a.pdf"));
+
+    assertThat(state(forA)).isEqualTo("waiting");
+    assertThat(state(forB)).isEqualTo("failed");
+  }
+
+  @Test
+  void aResultSurvivesTheRotationOfItsLog() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    logLines("upload_1.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    assertThat(state(placed)).isEqualTo("failed");
+
+    Files.delete(log.resolve("upload_1.log"));
+    logLines("upload_2.log", ResultLines.moved("2026-12-30 14:06:00", CLIENT_A, "a.pdf"));
+
+    ObjectNode item = read(placed);
+    assertThat(item.path("state").asString()).isEqualTo("failed");
+    assertThat(item.path("files").get(0).path("code").asString()).isEqualTo(ResultLines.CODE);
+  }
+
+  @Test
+  void aLaterSuccessInANewerLogReplacesARefusal() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    logLines("upload_1.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    assertThat(state(placed)).isEqualTo("failed");
+
+    logLines("upload_2.log", ResultLines.succeeded("2026-12-30 14:30:00", CLIENT_A, "a.pdf"));
+
+    ObjectNode item = read(placed);
+    assertThat(item.path("state").asString()).isEqualTo("uploaded");
+    assertThat(item.path("files").get(0).has("reason")).isFalse();
+    assertThat(item.path("files").get(0).has("code")).isFalse();
+  }
+
+  @Test
+  void aStoredResultStaysWhenTheSameEntryIsReadAgain() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    logLines("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    String first = read(placed).path("files").get(0).path("observed_at").asString();
+
+    assertThat(read(placed).path("files").get(0).path("observed_at").asString()).isEqualTo(first);
   }
 
   @Test
@@ -125,27 +307,35 @@ class ItemStoreTest {
             Target.INVOICE_IN,
             List.of(new Document("a.pdf", Samples.PDF), new Document("b.png", Samples.PNG)),
             "multi");
-    Files.delete(root.resolve(FOLDER).resolve("a.pdf"));
+    logLines("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
     assertThat(state(placed)).isEqualTo("waiting");
-    Files.delete(root.resolve(FOLDER).resolve("b.png"));
+
+    Files.delete(root.resolve(FOLDER_A).resolve("b.png"));
     assertThat(state(placed)).isEqualTo("gone");
+
+    logLines(
+        "upload.log",
+        ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"),
+        ResultLines.succeeded("2026-12-30 14:05:13", CLIENT_A, "b.png"));
+    assertThat(state(placed)).isEqualTo("uploaded");
     assertThat(store.list(10)).hasSize(1);
   }
 
   @Test
   void aggregateRules() {
-    assertThat(ItemStore.aggregate(List.of("failed", "waiting"))).isEqualTo("failed");
-    assertThat(ItemStore.aggregate(List.of("archived", "archived"))).isEqualTo("archived");
-    assertThat(ItemStore.aggregate(List.of("archived", "gone"))).isEqualTo("taken");
+    assertThat(ItemStore.aggregate(List.of(FileState.FAILED, FileState.WAITING)))
+        .isEqualTo(FileState.FAILED);
+    assertThat(ItemStore.aggregate(List.of(FileState.UPLOADED, FileState.WAITING)))
+        .isEqualTo(FileState.WAITING);
+    assertThat(ItemStore.aggregate(List.of(FileState.UPLOADED, FileState.GONE)))
+        .isEqualTo(FileState.GONE);
+    assertThat(ItemStore.aggregate(List.of(FileState.UPLOADED, FileState.UPLOADED)))
+        .isEqualTo(FileState.UPLOADED);
   }
 
   @Test
   void unknownOrMalformedIdsFindNothing() {
     assertThat(store.get("../../etc/passwd")).isEmpty();
     assertThat(store.get("0".repeat(32))).isEmpty();
-  }
-
-  private String state(Placed placed) {
-    return store.get(placed.item().path("id").asString()).orElseThrow().path("state").asString();
   }
 }
