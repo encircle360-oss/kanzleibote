@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Starts the Windows program on the virtual display. Applies the scripted settings once per
 # prefix, before the program's first start, because the program rewrites its files while it runs.
+# On TERM it ends Wine through wineserver and waits for it, so that the registry, which holds the
+# sign-in, is written before the container stops.
 set -euo pipefail
 
 marker="$WINEPREFIX/desktop-configured"
@@ -15,5 +17,13 @@ if [ ! -f "$marker" ]; then
   date -Iseconds > "$marker"
 fi
 
+stop() {
+  wineserver -k || true
+  wineserver -w || true
+  exit 0
+}
+trap stop TERM INT
+
 cd "$(dirname "$WINEPREFIX/drive_c/$APP_EXE")"
-exec wine "$(basename "$APP_EXE")"
+wine "$(basename "$APP_EXE")" &
+wait "$!"
