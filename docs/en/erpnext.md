@@ -2,37 +2,16 @@
 
 [Deutsch](../de/erpnext.md)
 
-How the Frappe app builds the input of a hand-over from ERPNext's own records: what it reads, the rule that turns general ledger entries into rows of the booking batch, what the batch carries and what it does not, what the app refuses, and where the company numbers it needs are to live. The app is one client of the format package ([Input format](input-format.md)); it makes no DocType and no custom field yet. The functions are `kanzleibote.reading.read` (the input and notes) and `kanzleibote.reading.build` (the hand-over itself); there is no screen for them yet.
+How the Frappe app builds the input of a hand-over from ERPNext's own records: what it reads, the rule that turns general ledger entries into rows of the booking batch, what the batch carries and what it does not, what the app refuses, and where the company numbers it needs live. The app is one client of the format package ([Input format](input-format.md)); it makes no custom field. The forms on the desk are described in the [User guide](user-guide.md); underneath them are `kanzleibote.reading.read` (the input and notes) and `kanzleibote.reading.assemble` (the hand-over built from an input), which the background jobs of `kanzleibote.building` call.
 
 ## How a hand-over is built
 
 1. The read side checks the settings, requires the immutable ledger, finds the fiscal year and reads the general ledger entries of the period with their vouchers, accounts, parties, cost centres and document images ([What is read](#what-is-read)).
 2. It turns the entries of each voucher into rows ([From ledger entries to rows](#from-ledger-entries-to-rows)) and assembles the neutral input `kanzleibote-handover/1`; every problem of every voucher is collected, each named with its voucher and the way out, and any problem refuses the whole hand-over ([What is refused](#what-is-refused)).
 3. The format package reads that input, checks it again and builds the files: the document package with a document id per voucher and the booking batch, or for a data set on the new store version the batch without document links and the plain document files named by invoice number ([The format package](format-package.md)). The `document.xml` must pass the vendor's schema; a build without the schema in the cache is refused.
-4. The caller saves the new state of the document ids (`handover.document_ids.to_state()`) before the files leave the build, delivers the files, and saves `handover.document_ids.confirmed().to_state()` afterwards.
+4. The app takes the document ids of the period's vouchers from its registry (`Document Store ID`), never from a state file, and what earlier hand-overs handed over from their records (`Handover Voucher`). On submit it commits the new ids before it stores any file ([User guide](user-guide.md#submit)).
 
-Until there is a screen, a hand-over can be built in `bench --site <site> console`, with invented numbers here:
-
-```python
-from kanzleibote import reading
-
-settings = {
-	"adviser_number": 1001,
-	"client_number": 1,
-	"account_length": 4,
-	"chart": "SKR03",
-	"automatic_accounts": ["8400"],
-	"tax_accounts": ["1571", "1576", "1771", "1776"],
-}
-releases = {"Sales Invoice ACC-SINV-2026-00007": "Rechnung nur auf Papier vorhanden"}
-result = reading.read("Muster GmbH", "2026-11-01", "2026-11-30", settings, releases=releases)
-handover = reading.build(
-	"Muster GmbH", "2026-11-01", "2026-11-30", settings, document_ids=None, releases=releases
-)
-handover.names(), handover.warnings, handover.document_ids.to_state()
-```
-
-`kanzleibote_format.handover.write(handover, folder)` writes the files into a folder; keep the state and pass it as `document_ids` to the next hand-over of the same data set.
+`reading.read` takes, besides the company, the period and the settings, a lookup of what earlier hand-overs handed over: a function that gets the period's vouchers as (voucher type, name) and returns, by `"<voucher type> <name>"`, the period, the hand-over, the SHA-256 of each file and the document id. A voucher handed over keeps the files it went out with, and its cancellation is refused instead of left out; the app always passes its records, so that "handed over and cancelled since" never turns into a silent omission. `reading.assemble` returns the hand-over with the exact input it was built from, the version of the format package, the File record of each document image and the notes and warnings as rows of voucher, code and sentence.
 
 ## What is read
 
@@ -146,36 +125,37 @@ The read side collects every problem and refuses the whole hand-over, naming eac
 With the immutable ledger a cancellation leaves the voucher's entries as they are and books their reversal on the day of the cancellation. Every voucher handed over is recorded in the state of the document ids, with or without an id. A cancelled voucher whose entries fall into the period is
 
 - **left out with a note** when it was never handed over and its entries and their reversal both fall into the period, so that they net to zero;
-- **refused, for this voucher alone,** when it was handed over and its reversal falls into this period, or when only its original or only its reversal falls into the period. The way out until correction hand-overs exist: book the reversal at the tax office by hand (or settle the voucher otherwise) and pass it in `settled_cancellations`; its entries are then left out of every period, with a note.
+- **refused, for this voucher alone,** when it was handed over and its reversal falls into this period, or when only its original or only its reversal falls into the period. The way out until correction hand-overs exist: book the reversal at the tax office by hand (or settle the voucher otherwise) and release the voucher on the hand-over with a reason (the row the refused build adds under Vouchers; the read side's argument `settled_cancellations`); its entries are then left out of that hand-over, with a note, and the release is stored with the person and the time.
 
 Other vouchers and later periods are not blocked: the check looks only at the cancelled vouchers whose entries are in the period being built.
 
-To protect a handed-over month in ERPNext, an Accounting Period (Accounting > Accounting Period) for the company and the month, with the voucher types closed, stops new or changed entries in it; the app does not create one by itself.
+To protect a handed-over month in ERPNext, an Accounting Period (Accounting > Accounting Period) for the company and the month, with the voucher types closed, stops new or changed entries in it. A submitted regular hand-over offers the button Create Accounting Period, which asks first and then creates it for the hand-over's company and period; the app never creates one by itself ([User guide](user-guide.md#close-the-period)).
 
 ## Permissions and performance
 
-There is no endpoint yet. The endpoint that will build a hand-over must check the user's role and that the user may act for the company (User Permission on Company), and run the build as a background job, since a month with many vouchers reads and hashes many files. The read side already reads each kind of record with one query per period and only the period itself, not the whole history.
+Every method behind a button of a hand-over (`kanzleibote.api`) checks the role (Kanzleibote Manager or Kanzleibote User), that the person may act for the hand-over's company (User Permission on Company, through `frappe.has_permission("Company", "select", doc=company)`: select is the right every desk user has on Company, and a User Permission narrows it to the companies it names) and the permission on the hand-over itself. Build and submit run as background jobs with progress, since a month with many vouchers reads and hashes many files; each job locks the company's Tax Adviser Settings row before it reads, so that the builds of one company run one after the other. The read side reads each kind of record with one query per period and only the period itself, not the whole history, and the registry and the records of earlier hand-overs only for the period's vouchers.
 
 ## Company numbers
 
-The hand-over needs numbers ERPNext does not keep. They belong to one ERPNext Company each, and so does a hand-over: `read` and `build` take the company and its settings, every query filters by that company, and nothing site-wide applies to a second company. Until the record for them exists, the read side takes the numbers as an explicit argument, a mapping checked by `kanzleibote.settings.read`:
+The hand-over needs numbers ERPNext does not keep. They belong to one ERPNext Company each, in its record `Tax Adviser Settings`, and so does a hand-over: every query filters by that company, and a company without its own settings builds nothing; no other company's settings stand in. Accounts and cost centres are links to the company's records; the numbers the read side takes come from those records (`kanzleibote.settings.from_record`), so that nobody types an account number a second time. The read side checks them as a mapping (`kanzleibote.settings.read`):
 
-| Setting | Meaning |
-|---|---|
-| `adviser_number`, `client_number` | the tax adviser's number and the client number at the tax office |
-| `account_length` | the length of the general ledger accounts, 4 to 8 |
-| `chart` | `SKR03` or `SKR04` |
-| `automatic_accounts`, `tax_accounts` | account numbers of the adviser's chart, as strings |
-| `automatic_accounts_mode` | `refuse` (default) or `key_40` |
-| `clearing_account` | the account number a voucher without centre is booked through (empty by default) |
-| `pairing_fallback` | `refuse` (default) or `greedy`: pair a voucher without centre in order, with a warning |
-| `cost_centers` | ERPNext cost centre → KOST1 code (1 to 8 letters and digits); empty: no cost centres |
-| `intra_community_accounts` | the accounts of intra-community supplies, whose rows carry the customer's VAT id |
-| `reverse_charge_pairs` | input tax account → output tax account of reverse charge, whose entries of the same amount form one row |
-| `store_version` | `previous` (default) or `new`; with `new`, `build` gives the batch without document links and the plain files named by invoice number, and no document ids |
-| `batch_lock`, `document_state`, `purpose` | header field 21, how a document is filed, `real` or `test` |
+| Field of the form | Setting of the read side | Meaning |
+|---|---|---|
+| Adviser Number, Client Number | `adviser_number`, `client_number` | the tax adviser's number and the client number at the tax office |
+| Account Length | `account_length` | the length of the general ledger accounts, 4 to 8 |
+| Chart | `chart` | SKR03 or SKR04 |
+| Automatic Accounts, Tax Accounts | `automatic_accounts`, `tax_accounts` | the numbers of the linked accounts |
+| Rows on Automatic Accounts | `automatic_accounts_mode` | Refuse (default) or Tax Key 40 |
+| Clearing Account | `clearing_account` | the number of the linked account a voucher without centre is booked through; a voucher with two parties or several entries on both sides is refused without it, so choose it before the first hand-over |
+| Voucher Without Centre | `pairing_fallback` | Refuse (default) or In Order: pair a voucher without centre in order, with a warning |
+| Cost Centres | `cost_centers` | ERPNext cost centre → KOST1 code (1 to 8 letters and digits); no rows: no cost centres |
+| Intra-Community Supply Accounts | `intra_community_accounts` | the accounts of intra-community supplies, whose rows carry the customer's VAT id |
+| Reverse Charge Pairs | `reverse_charge_pairs` | input tax account → output tax account of reverse charge, whose entries of the same amount form one row |
+| Document Store Version | `store_version` | Previous (default) or New; with New the batch carries no document links, the documents go as plain files named by invoice number, and no document ids are issued |
+| Lock the Batch on Import, State of Delivered Documents | `batch_lock`, `document_state` | header field 21, and how a document is filed |
+| Purpose of the hand-over | `purpose` | Regular and Correction are `real`, Test is `test` |
 
-**Planned, not built:** a record `Tax Adviser Settings` per company holding these values, a `Handover` record per company and period that keeps what went out, and a `Document Store ID` record per issued id, so that the issued ids live in the database with the company. They follow in their own pull request; until then the caller passes the values, the releases and the state.
+The fiscal-year start comes from ERPNext's Fiscal Year. The routes of the batch, the package and the documents of each kind of voucher are described in the [User guide](user-guide.md#settings).
 
 ## Not verified
 

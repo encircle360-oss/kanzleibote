@@ -1,39 +1,18 @@
-<!-- translated from docs/en/erpnext.md sha256 62e5f73871620bf7f528164e00a2bd6d35b9ff482bdff5457a966ab0a7406c2a -->
+<!-- translated from docs/en/erpnext.md sha256 0ed4dca781b7e84fcee8c322d97fca8170d0165505519186dc4c1f7bd0d4cf5f -->
 # ERPNext
 
 [English](../en/erpnext.md)
 
-Wie die Frappe-App die Eingabe einer Übergabe aus den eigenen Datensätzen von ERPNext baut: was sie liest, die Regel, die Hauptbucheinträge zu Zeilen des Buchungsstapels macht, was der Stapel trägt und was nicht, was die App abweist und wo die Unternehmensnummern, die sie braucht, ihren Platz haben sollen. Die App ist ein Nutzer des Formatpakets ([Eingabeformat](eingabeformat.md)); sie legt noch keinen DocType und kein Custom Field an. Die Funktionen sind `kanzleibote.reading.read` (die Eingabe und Hinweise) und `kanzleibote.reading.build` (die Übergabe selbst); eine Oberfläche dafür gibt es noch nicht.
+Wie die Frappe-App die Eingabe einer Übergabe aus den eigenen Datensätzen von ERPNext baut: was sie liest, die Regel, die Hauptbucheinträge zu Zeilen des Buchungsstapels macht, was der Stapel trägt und was nicht, was die App abweist und wo die Unternehmensnummern, die sie braucht, ihren Platz haben. Die App ist ein Nutzer des Formatpakets ([Eingabeformat](eingabeformat.md)); sie legt kein Custom Field an. Die Formulare im Desk beschreibt die [Anleitung](anleitung.md); darunter liegen `kanzleibote.reading.read` (die Eingabe und Hinweise) und `kanzleibote.reading.assemble` (die aus einer Eingabe gebaute Übergabe), die die Hintergrundjobs von `kanzleibote.building` aufrufen.
 
 ## Wie eine Übergabe entsteht
 
 1. Die Leseseite prüft die Einstellungen, verlangt das unveränderliche Hauptbuch, findet das Wirtschaftsjahr und liest die Hauptbucheinträge des Zeitraums mit ihren Belegen, Konten, Parteien, Kostenstellen und Belegbildern ([Was gelesen wird](#was-gelesen-wird)).
 2. Sie macht aus den Einträgen jedes Belegs Zeilen ([Von Hauptbucheinträgen zu Zeilen](#von-hauptbucheinträgen-zu-zeilen)) und setzt die neutrale Eingabe `kanzleibote-handover/1` zusammen; jedes Problem jedes Belegs wird gesammelt, jeweils mit seinem Beleg und dem Ausweg benannt, und jedes Problem weist die ganze Übergabe ab ([Was abgewiesen wird](#was-abgewiesen-wird)).
 3. Das Formatpaket liest diese Eingabe, prüft sie noch einmal und baut die Dateien: das Belegpaket mit einer Beleg-ID je Beleg und den Buchungsstapel, oder für einen Bestand auf der neuen Version des Belegspeichers den Stapel ohne Belegverknüpfungen und die nach der Rechnungsnummer benannten einfachen Belegdateien ([Das Formatpaket](formatpaket.md)). Die `document.xml` muss das Schema des Herstellers bestehen; ein Bau ohne das Schema im Cache wird abgewiesen.
-4. Der Aufrufer bewahrt den neuen Stand der Beleg-IDs auf (`handover.document_ids.to_state()`), bevor die Dateien den Bau verlassen, liefert die Dateien aus und bewahrt danach `handover.document_ids.confirmed().to_state()` auf.
+4. Die App nimmt die Belegkennungen der Belege des Zeitraums aus ihrem Verzeichnis (`Document Store ID`), nie aus einer Stand-Datei, und was frühere Übergaben übergeben haben aus deren Aufzeichnungen (`Handover Voucher`). Beim Buchen speichert sie die neuen Kennungen dauerhaft, bevor sie irgendeine Datei ablegt ([Anleitung](anleitung.md#buchen)).
 
-Solange es keine Oberfläche gibt, lässt sich eine Übergabe in `bench --site <site> console` bauen, hier mit erfundenen Nummern:
-
-```python
-from kanzleibote import reading
-
-settings = {
-	"adviser_number": 1001,
-	"client_number": 1,
-	"account_length": 4,
-	"chart": "SKR03",
-	"automatic_accounts": ["8400"],
-	"tax_accounts": ["1571", "1576", "1771", "1776"],
-}
-releases = {"Sales Invoice ACC-SINV-2026-00007": "Rechnung nur auf Papier vorhanden"}
-result = reading.read("Muster GmbH", "2026-11-01", "2026-11-30", settings, releases=releases)
-handover = reading.build(
-	"Muster GmbH", "2026-11-01", "2026-11-30", settings, document_ids=None, releases=releases
-)
-handover.names(), handover.warnings, handover.document_ids.to_state()
-```
-
-`kanzleibote_format.handover.write(handover, folder)` schreibt die Dateien in einen Ordner; bewahren Sie den Stand auf und übergeben Sie ihn als `document_ids` an die nächste Übergabe desselben Bestands.
+`reading.read` nimmt neben Unternehmen, Zeitraum und Einstellungen eine Abfrage dessen, was frühere Übergaben übergeben haben: eine Funktion, die die Belege des Zeitraums als (Belegart, Name) bekommt und je `"<Belegart> <Name>"` den Zeitraum, die Übergabe, den SHA-256 jeder Datei und die Belegkennung zurückgibt. Ein übergebener Beleg behält die Dateien, mit denen er hinausging, und seine Stornierung wird abgewiesen statt weggelassen; die App übergibt ihre Aufzeichnungen immer, damit aus "übergeben und seitdem storniert" nie ein stilles Weglassen wird. `reading.assemble` gibt die Übergabe mit der genauen Eingabe zurück, aus der sie gebaut wurde, der Version des Formatpakets, dem File-Datensatz jedes Belegbilds und den Hinweisen und Warnungen als Zeilen aus Beleg, Code und Satz.
 
 ## Was gelesen wird
 
@@ -147,36 +126,37 @@ Die Leseseite sammelt jedes Problem und weist die ganze Übergabe ab, mit jedem 
 Mit dem unveränderlichen Hauptbuch lässt eine Stornierung die Einträge des Belegs, wie sie sind, und bucht ihre Umkehrung am Tag der Stornierung. Jeder übergebene Beleg steht im Stand der Beleg-IDs, mit oder ohne ID. Ein stornierter Beleg, dessen Einträge in den Zeitraum fallen, wird
 
 - **mit Hinweis weggelassen**, wenn er nie übergeben wurde und seine Einträge und ihre Umkehrung beide in den Zeitraum fallen, so dass sie sich zu null saldieren;
-- **abgewiesen, für diesen Beleg allein,** wenn er übergeben wurde und seine Umkehrung in diesen Zeitraum fällt, oder wenn nur sein Original oder nur seine Umkehrung in den Zeitraum fällt. Der Ausweg, bis es Korrekturübergaben gibt: die Umkehrung in der Kanzlei von Hand buchen (oder den Beleg anders ausgleichen) und ihn in `settled_cancellations` übergeben; seine Einträge werden dann in jedem Zeitraum mit Hinweis weggelassen.
+- **abgewiesen, für diesen Beleg allein,** wenn er übergeben wurde und seine Umkehrung in diesen Zeitraum fällt, oder wenn nur sein Original oder nur seine Umkehrung in den Zeitraum fällt. Der Ausweg, bis es Korrekturübergaben gibt: die Umkehrung in der Kanzlei von Hand buchen (oder den Beleg anders ausgleichen) und den Beleg in der Übergabe mit einem Grund freigeben (die Zeile, die die abgewiesene Erstellung unter Belege anlegt; das Argument `settled_cancellations` der Leseseite); seine Einträge werden dann in dieser Übergabe mit Hinweis weggelassen, und die Freigabe wird mit Person und Zeit aufbewahrt.
 
 Andere Belege und spätere Zeiträume werden nicht blockiert: Die Prüfung sieht nur die stornierten Belege, deren Einträge im zu bauenden Zeitraum liegen.
 
-Um einen übergebenen Monat in ERPNext zu schützen, hält ein Accounting Period (Accounting > Accounting Period) für das Unternehmen und den Monat, mit geschlossenen Belegtypen, neue oder geänderte Einträge darin auf; die App legt keinen von selbst an.
+Um einen übergebenen Monat in ERPNext zu schützen, hält ein Accounting Period (Accounting > Accounting Period) für das Unternehmen und den Monat, mit geschlossenen Belegtypen, neue oder geänderte Einträge darin auf. Eine gebuchte reguläre Übergabe bietet die Schaltfläche Buchungszeitraum anlegen an, die erst fragt und ihn dann für Unternehmen und Zeitraum der Übergabe anlegt; von selbst legt die App keinen an ([Anleitung](anleitung.md#den-zeitraum-schließen)).
 
 ## Berechtigungen und Leistung
 
-Einen Endpunkt gibt es noch nicht. Der Endpunkt, der eine Übergabe baut, muss die Rolle des Benutzers prüfen und dass der Benutzer für das Unternehmen handeln darf (User Permission auf Company), und den Bau als Hintergrundjob laufen lassen, da ein Monat mit vielen Belegen viele Dateien liest und hasht. Die Leseseite liest schon jede Art von Datensatz mit einer Abfrage je Zeitraum und nur den Zeitraum selbst, nicht die ganze Geschichte.
+Jede Methode hinter einer Schaltfläche einer Übergabe (`kanzleibote.api`) prüft die Rolle (Kanzleibote Manager oder Kanzleibote User), dass die Person für das Unternehmen der Übergabe handeln darf (User Permission auf Company, über `frappe.has_permission("Company", "select", doc=company)`: Select ist das Recht, das jeder Desk-Benutzer auf Company hat, und eine User Permission beschränkt es auf die Unternehmen, die sie nennt) und die Berechtigung auf die Übergabe selbst. Erstellen und Buchen laufen als Hintergrundjobs mit Fortschritt, da ein Monat mit vielen Belegen viele Dateien liest und hasht; jeder Job sperrt die Zeile der Einstellungen Steuerkanzlei des Unternehmens, bevor er liest, so dass die Erstellungen eines Unternehmens nacheinander laufen. Die Leseseite liest jede Art von Datensatz mit einer Abfrage je Zeitraum und nur den Zeitraum selbst, nicht die ganze Geschichte, und das Verzeichnis und die Aufzeichnungen früherer Übergaben nur für die Belege des Zeitraums.
 
 ## Unternehmensnummern
 
-Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu einer ERPNext-Company, ebenso eine Übergabe: `read` und `build` nehmen das Unternehmen und seine Einstellungen, jede Abfrage filtert nach diesem Unternehmen, und nichts Siteweites gilt für ein zweites Unternehmen. Bis es den Datensatz dafür gibt, nimmt die Leseseite die Nummern als ausdrückliches Argument, ein Mapping, das `kanzleibote.settings.read` prüft:
+Die Übergabe braucht Nummern, die ERPNext nicht führt. Sie gehören je zu einer ERPNext-Company, in deren Datensatz `Tax Adviser Settings` (Einstellungen Steuerkanzlei), ebenso eine Übergabe: Jede Abfrage filtert nach diesem Unternehmen, und ein Unternehmen ohne eigene Einstellungen erstellt nichts; die Einstellungen eines anderen Unternehmens springen nie ein. Konten und Kostenstellen sind Verknüpfungen zu den Datensätzen des Unternehmens; die Nummern, die die Leseseite nimmt, kommen aus diesen Datensätzen (`kanzleibote.settings.from_record`), so dass niemand eine Kontonummer ein zweites Mal eintippt. Die Leseseite prüft sie als Mapping (`kanzleibote.settings.read`):
 
-| Einstellung | Bedeutung |
-|---|---|
-| `adviser_number`, `client_number` | die Beraternummer und die Mandantennummer in der Kanzlei |
-| `account_length` | die Sachkontenlänge, 4 bis 8 |
-| `chart` | `SKR03` oder `SKR04` |
-| `automatic_accounts`, `tax_accounts` | Kontonummern des Kontenrahmens der Kanzlei, als Zeichenketten |
-| `automatic_accounts_mode` | `refuse` (Vorgabe) oder `key_40` |
-| `clearing_account` | die Kontonummer, über die ein Beleg ohne Zentrum gebucht wird (als Vorgabe leer) |
-| `pairing_fallback` | `refuse` (Vorgabe) oder `greedy`: einen Beleg ohne Zentrum der Reihe nach paaren, mit Warnung |
-| `cost_centers` | ERPNext-Kostenstelle → KOST1-Code (1 bis 8 Buchstaben und Ziffern); leer: keine Kostenstellen |
-| `intra_community_accounts` | die Konten innergemeinschaftlicher Lieferungen, deren Zeilen die USt-IdNr. des Kunden tragen |
-| `reverse_charge_pairs` | Vorsteuerkonto → Umsatzsteuerkonto der Steuerschuld des Leistungsempfängers, deren Einträge desselben Betrags eine Zeile bilden |
-| `store_version` | `previous` (Vorgabe) oder `new`; mit `new` liefert `build` den Stapel ohne Belegverknüpfungen und die nach der Rechnungsnummer benannten einfachen Dateien, ohne Beleg-IDs |
-| `batch_lock`, `document_state`, `purpose` | Header-Feld 21, wie ein Dokument abgelegt wird, `real` oder `test` |
+| Feld des Formulars | Einstellung der Leseseite | Bedeutung |
+|---|---|---|
+| Beraternummer, Mandantennummer | `adviser_number`, `client_number` | die Beraternummer und die Mandantennummer in der Kanzlei |
+| Sachkontenlänge | `account_length` | die Länge der Sachkonten, 4 bis 8 |
+| Kontenrahmen | `chart` | SKR03 oder SKR04 |
+| Automatikkonten, Steuerkonten | `automatic_accounts`, `tax_accounts` | die Nummern der verknüpften Konten |
+| Zeilen auf Automatikkonten | `automatic_accounts_mode` | Ablehnen (Vorgabe) oder Steuerschlüssel 40 |
+| Verrechnungskonto | `clearing_account` | die Nummer des verknüpften Kontos, über das ein Beleg ohne Zentrum gebucht wird; ein Beleg mit zwei Parteien oder mehreren Einträgen auf beiden Seiten wird ohne es abgewiesen, wählen Sie es also vor der ersten Übergabe |
+| Beleg ohne Mittelpunkt | `pairing_fallback` | Ablehnen (Vorgabe) oder Der Reihe nach: einen Beleg ohne Zentrum der Reihe nach paaren, mit Warnung |
+| Kostenstellen | `cost_centers` | ERPNext-Kostenstelle → KOST1-Code (1 bis 8 Buchstaben und Ziffern); ohne Zeilen keine Kostenstellen |
+| Konten innergemeinschaftlicher Lieferungen | `intra_community_accounts` | die Konten innergemeinschaftlicher Lieferungen, deren Zeilen die USt-IdNr. des Kunden tragen |
+| Paare der Steuerschuldumkehr | `reverse_charge_pairs` | Vorsteuerkonto → Umsatzsteuerkonto der Steuerschuld des Leistungsempfängers, deren Einträge desselben Betrags eine Zeile bilden |
+| Version der Belegablage | `store_version` | Bisherige (Vorgabe) oder Neu; mit Neu trägt der Stapel keine Belegverknüpfungen, die Belege gehen als einfache, nach der Rechnungsnummer benannte Dateien hinaus, und es werden keine Belegkennungen vergeben |
+| Stapel beim Import festschreiben, Status gelieferter Belege | `batch_lock`, `document_state` | Header-Feld 21, und wie ein Dokument abgelegt wird |
+| Zweck der Übergabe | `purpose` | Regulär und Korrektur sind `real`, Test ist `test` |
 
-**Geplant, nicht gebaut:** ein Datensatz `Tax Adviser Settings` je Unternehmen mit diesen Werten, ein Datensatz `Handover` je Unternehmen und Zeitraum, der festhält, was hinausging, und ein Datensatz `Document Store ID` je vergebener ID, damit die vergebenen IDs mit dem Unternehmen in der Datenbank liegen. Sie folgen in einem eigenen Pull Request; bis dahin übergibt der Aufrufer die Werte, die Freigaben und den Stand.
+Der Beginn des Wirtschaftsjahrs kommt aus dem Fiscal Year von ERPNext. Die Wege des Stapels, des Pakets und der Belege jeder Belegart beschreibt die [Anleitung](anleitung.md#einstellungen).
 
 ## Nicht geprüft
 

@@ -1,0 +1,110 @@
+<!-- translated from docs/en/user-guide.md sha256 7e7141e85b024c609dc098bd725e42b09551249e9cbb058b2ba8c6b09ee5d46e -->
+# Anleitung
+
+[English](../en/user-guide.md)
+
+Wie ein Unternehmen mit der Frappe-App einen Zeitraum an seine Kanzlei übergibt: die Einstellungen des Unternehmens, eine Übergabe vom Entwurf bis zum Download, die Freigabe eines Belegs ohne Bild, die Belegkennungen und der Buchungszeitraum, der einen übergebenen Monat schließt. Die Bilder nimmt die CI von den eigenen Formularen der App mit erfundenen Daten auf ([Entwicklung](entwicklung.md#bilder-des-desks)). Was die App liest und die Regel von Hauptbucheinträgen zu Zeilen stehen auf der Seite [ERPNext](erpnext.md).
+
+## Vor der ersten Übergabe
+
+- **Rollen.** Ein *Kanzleibote Manager* pflegt die Einstellungen, erstellt, bucht und storniert Übergaben. Ein *Kanzleibote User* erstellt, bucht und lädt herunter. Beide sind durch User Permission auf Company beschränkt: Eine Person mit einer User Permission für ein Unternehmen sieht und erstellt nur dessen Übergaben, Einstellungen und Belegkennungen.
+- **Das unveränderliche Hauptbuch** (Buchhaltungseinstellungen, Enable Immutable Ledger) muss eingeschaltet sein; ohne es wird keine Übergabe erstellt.
+- **Das Schema des Herstellers.** Jede `document.xml` wird gegen das Schema des Herstellers geprüft, bevor etwas gespeichert wird. Installation und Migration der App laden es in den Ordner `kanzleibote-xsd` im Ordner sites der Bench (oder in den Ordner, den `KANZLEIBOTE_XSD_DIR` nennt); ein Server, der das Portal des Herstellers nicht erreicht, sagt das, und `bench kanzleibote-fetch-schema` lädt es später. Das Schema ist nie Teil des Repositorys oder eines Images. Ohne es wird eine Erstellung mit dem Ausweg abgewiesen.
+- **Die Einstellungen des Unternehmens**, siehe unten.
+
+## Einstellungen
+
+Kanzleibote > Steuerkanzlei: ein Datensatz je Unternehmen, nach ihm benannt. Ein Unternehmen ohne eigene Einstellungen erstellt keine Übergabe; die Einstellungen eines anderen Unternehmens springen nie ein.
+
+![Die Einstellungen eines Unternehmens](../bilder/de/settings.png)
+
+- **Datenbestand:** Berater- und Mandantennummer in der Kanzlei, Sachkontenlänge und Kontenrahmen.
+- **Version der Belegablage:** *Bisherige*, oder *Neu* für ein Unternehmen, dessen Belegablage auf der neuen Version des Herstellers läuft, die kein Belegpaket annimmt: Sein Stapel trägt dann keine Beleglinks, seine Belege gehen als einzelne, nach der Rechnungsnummer benannte Dateien hinaus, und es werden keine Belegkennungen vergeben.
+- **Buchungsstapel:** ob das Programm der Kanzlei die importierten Buchungen festschreibt, und wo ein gelieferter Beleg landet (Posteingang oder abgelegt).
+- **Konten:** die Steuerkonten, die Automatikkonten des Kontenrahmens der Kanzlei, was mit einer Zeile auf einem Automatikkonto geschieht, das Verrechnungskonto, die Konten innergemeinschaftlicher Lieferungen und die Paare der Steuerschuldumkehr (Vorsteuerkonto zu Umsatzsteuerkonto). Jedes ist eine Verknüpfung zu einem Konto des Unternehmens mit Kontonummer; das Formular bietet nur solche an. **Wählen Sie das Verrechnungskonto vor der ersten Übergabe**: Ein Beleg mit zwei Parteien oder mit mehreren Buchungen auf beiden Seiten wird darüber gebucht und ohne es abgewiesen.
+- **Kostenstellen:** die Kennung (KOST1) jeder Kostenstelle bei der Kanzlei; ohne Zeilen geht keine Kostenstelle hinaus.
+- **Wege:** wie der Stapel, das Belegpaket und die Belege von Ausgangsrechnungen, Eingangsrechnungen und sonstigen Belegen die Kanzlei erreichen. Heute ist der Weg *Herunterladen*; die Belege einer Art können auch *Anderweitig geliefert* sein, wenn ein anderes System sie schon in die Belegablage bringt: Kreuzen Sie die Bestätigung an, dann lässt die Übergabe diese Belegbilder aus, vergibt für sie keine Kennung, und ihre Zeilen tragen keinen Link.
+
+## Eine Übergabe Schritt für Schritt
+
+### Den Entwurf anlegen
+
+Kanzleibote > Übergaben > Neu: das Unternehmen, der Zeitraum (Von, Bis) und der Zweck:
+
+- **Regulär:** die Buchungen des Zeitraums. Eine reguläre Übergabe je Unternehmen und Tag; eine zweite für einen überschneidenden Zeitraum wird abgewiesen.
+- **Test:** ein Testzeitraum mit eigenen Belegkennungen, dessen Belege mit TEST gekennzeichnet sein müssen, wie es das Formatpaket verlangt.
+- **Korrektur:** nennt die gebuchte reguläre Übergabe, die sie korrigiert. Korrektur-Übergaben gibt es noch nicht; eine Erstellung wird mit diesem Satz abgewiesen, und eine Änderung nach einer gebuchten regulären Übergabe wird in der Kanzlei von Hand gebucht.
+
+Der Name kommt aus dem Kürzel des Unternehmens und dem Zeitraum: `KBM-2026-11`, eine Korrektur `KBM-2026-11-C1`, ein Test `KBM-2026-11-T1`. Eine reguläre Übergabe, die nach einer stornierten neu angelegt wird, heißt `KBM-2026-11-2`.
+
+### Erstellen
+
+Die Schaltfläche **Erstellen** liest den Zeitraum in einem Hintergrundjob; ein Fortschrittsbalken zeigt die Schritte, und das Formular lädt neu, wenn er fertig ist. Das Erstellen vergibt keine Belegkennung und speichert keine Datei: Es prüft den Zeitraum und die Dateien, die das Formatpaket bauen würde, und hält das Ergebnis im Entwurf fest.
+
+Eine **abgewiesene Erstellung** zeigt jede Ablehnung und Warnung als Zeile einer Tabelle: den Beleg, Ablehnung oder Warnung, den Satz und den Ausweg.
+
+![Eine abgewiesene Erstellung mit ihren Befunden und der Zeile zur Freigabe einer Rechnung](../bilder/de/handover-refused.png)
+
+### Einen Beleg freigeben
+
+Eine Ein- oder Ausgangsrechnung ohne Bild wird abgewiesen. Lässt sich das Bild nicht anhängen (etwa bei einer Papierrechnung), hat die abgewiesene Erstellung unter **Belege** eine Zeile für sie angelegt: Geben Sie dort den Grund ein, speichern Sie und erstellen Sie erneut. Person und Zeit der Freigabe werden mit dem Grund aufbewahrt. Andere Belege ohne Bild gehen mit einer Warnung hinaus; ihre Zeilen tragen keinen Beleglink.
+
+Dieselbe Zeile erscheint für einen stornierten Beleg, dessen Original und Stornierung in verschiedene Zeiträume fallen, oder der übergeben und seitdem storniert wurde: Sobald seine Stornierung in der Kanzlei von Hand erledigt ist, gibt der Grund ihn frei, und seine Buchungen werden in dieser Übergabe ausgelassen (die Zeile sagt *Ausgelassen*).
+
+Eine Freigabe, eine Änderung des Zeitraums oder des Unternehmens macht die letzte Erstellung veraltet: Erstellen Sie erneut.
+
+### Buchen
+
+Nach einer Erstellung, die durchgelaufen ist, bietet das Formular **Buchen** an und listet die Belege mit ihren Zeilen, Beträgen und der Belegkennung, die jeder schon hat.
+
+![Ein erstellter Entwurf, der auf das Buchen wartet](../bilder/de/handover-built.png)
+
+Buchen fragt einmal und arbeitet dann in einem Hintergrundjob:
+
+1. Es prüft, dass sich seit der Erstellung nichts geändert hat: kein Beleg im Zeitraum gebucht oder storniert, keine Datei angehängt, keine Freigabe geändert, keine Einstellung geändert. Sonst wird es mit *erneut erstellen* abgewiesen.
+2. Es baut die Dateien noch einmal aus der Eingabe, die die Erstellung aufbewahrt hat, und prüft, dass die Dateien jedes Belegs dieselben sind.
+3. Es speichert die neuen Belegkennungen im Verzeichnis und schreibt sie dauerhaft fest, bevor irgendeine Datei gespeichert wird.
+4. Es speichert den Stapel und die Teile des Pakets als private Dateien der Übergabe (ein einzelner Beleg ist die eigene Datei des Belegs unter ihrem neuen Namen) und bucht die Übergabe.
+
+Eine gebuchte Übergabe bewahrt die genaue Eingabe, aus der sie gebaut wurde, die Versionen des Formatpakets und der Buchungsregel, die Warnungen und die Freigaben auf. Nach dem Buchen ändern sich nur noch der Lieferstatus ihrer Dateien und die Verknüpfung zu einem Buchungszeitraum. Buchen über die API ohne die Schaltfläche wird abgewiesen.
+
+### Herunterladen
+
+Eine gebuchte Übergabe listet ihre Dateien mit je einer Schaltfläche **Herunterladen**, und **Alle Dateien herunterladen** liefert sie als eine ZIP-Datei. Eine heruntergeladene Datei wird mit der Zeit als *Heruntergeladen* markiert.
+
+![Eine gebuchte Übergabe mit ihren Downloads](../bilder/de/handover-submitted.png)
+
+### Stornieren
+
+Ein Kanzleibote Manager kann eine gebuchte Übergabe stornieren. Ihre Belegkennungen bleiben: Die Belegablage nimmt eine Kennung nur einmal an, darum gibt die nächste Übergabe derselben Belege ihnen dieselben Kennungen (die Änderung sagt *Wiederholt*). Eine stornierte Übergabe bleibt als Nachweis dessen, was hinausging, und lässt sich nicht löschen. Ein Beleg einer gebuchten regulären Übergabe kommt nie in eine andere reguläre.
+
+## Die Belegkennungen
+
+Kanzleibote > Belegkennungen listet das Verzeichnis: eine Zeile je Kennung, benannt nach der Kennung selbst, mit Unternehmen, Beleg, dem SHA-256 seiner Dateien, der Übergabe, die sie vergeben hat, und ihrem Status (*Vergeben*, *Übergeben*, *Ersetzt*). Die Datenbank hält eine gültige Kennung je Unternehmen, Beleg und Zweck, welche Erstellungen auch gleichzeitig laufen. Keine Rolle kann eine Kennung von Hand anlegen, ändern oder löschen, und das Löschen oder Umbenennen wird auch dem Administrator verweigert. Ein Beleg zeigt seine Kennungen im Reiter Verbindungen seines Formulars, unter Steuerkanzlei; dem Beleg wird kein Feld hinzugefügt.
+
+![Das Verzeichnis der Belegkennungen](../bilder/de/document-ids.png)
+
+## Den Zeitraum schließen
+
+Eine gebuchte reguläre Übergabe bietet **Buchungszeitraum anlegen** an. Nach einer Rückfrage legt sie einen Accounting Period von ERPNext für Unternehmen und Zeitraum der Übergabe an, mit den Belegarten, die ERPNext schließt, und verknüpft ihn in der Übergabe: Neue oder geänderte Belege in einem übergebenen Monat weist ERPNext dann ab. Von selbst legt die App keinen an. Ein Buchungszeitraum kann nicht in der Zukunft enden, und er bleibt, wenn die App entfernt wird.
+
+## Was abgewiesen wird, und wie es weitergeht
+
+| Was das Formular sagt | Ausweg |
+|---|---|
+| has no document image | das Bild anhängen oder die Rechnung in ihrer Zeile unter Belege mit einem Grund freigeben |
+| was handed over in period … and is cancelled since | die Stornierung in der Kanzlei von Hand buchen, dann den Beleg mit einem Grund freigeben |
+| is cancelled and only part of it … falls into this period | den Beleg mit einem Grund freigeben, um ihn und seine Stornierung auszulassen |
+| the immutable ledger is off | in den Buchhaltungseinstellungen Enable Immutable Ledger einschalten |
+| cannot be checked against the vendor's schema | `bench kanzleibote-fetch-schema` auf dem Server ausführen |
+| is in the submitted regular hand-over … | eine spätere Änderung geht als Korrektur-Übergabe hinaus |
+| … changed since the last build | erneut erstellen |
+| correction hand-overs are not built yet | die Änderung in der Kanzlei von Hand buchen |
+| settings: … | die Einstellungen Steuerkanzlei des Unternehmens korrigieren |
+| has no centre, or two parties | in den Einstellungen ein Verrechnungskonto wählen |
+
+Die Sätze der Leseseite sind Englisch, wie in der Dokumentation; der Ausweg daneben steht in der Sprache des Desks. Die übrigen Ablehnungen der Leseseite stehen auf der Seite [ERPNext](erpnext.md#was-abgewiesen-wird); jede nennt ihren Beleg und ihren Ausweg.
+
+## Die App entfernen
+
+Das Entfernen der App wird abgewiesen, solange es Übergaben gibt, außer die Site-Konfiguration setzt `kanzleibote_remove_handovers`: Eine Übergabe und ihre Belegkennungen können Unterlagen sein, die ein Unternehmen aufbewahren muss. Das Entfernen nimmt ihre DocTypes mit ihren Datensätzen, die in Übergaben gespeicherten Dateien, deren Verlauf, die beiden Rollen mit ihren Zuweisungen und Berechtigungen, den Arbeitsbereich und den Eintrag in der Leiste weg. Die Buchungszeiträume, die eine Person angelegt hat, bleiben als Datensätze von ERPNext. Der Ordner mit dem Schema des Herstellers dient jeder Site der Bench und bleibt; löschen Sie ihn von Hand, sobald keine Site die App mehr hat.

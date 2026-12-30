@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 fb8e637dd759dc5cf811527c744c531326d3878e5d83381fb768f5b64047c6d6 -->
+<!-- translated from docs/en/development.md sha256 c0e5d9035ea6c5019c9790f60e81bff5c07882d4010e76169baea061581cc179 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -31,6 +31,10 @@ Die App nennt das Formatpaket in `pyproject.toml` als `kanzleibote-format @ git+
 ## Dateien anderer Hersteller
 
 Keine Datei eines anderen Herstellers wird eingecheckt: kein Programm, kein Installer, keine Schemadatei, keine Musterdatei eines Developer Portals. Ein Test, der eine solche Datei braucht, holt sie in der CI bei ihrem Herausgeber, prüft einen festgelegten Hash und legt sie in einem lokalen Cache ab; kann sie nicht geholt werden, wird der Test mit einem Grund übersprungen, der das sagt. `.gitignore` weist Schemadateien zur Erinnerung ab.
+
+## Bilder des Desks
+
+Die Bilder der [Anleitung](anleitung.md) unter `docs/bilder/en` und `docs/bilder/de` nehmen die Browsertests des Frappe-Site-Jobs auf (`kanzleibote/tests/e2e`), von den eigenen Formularen der App auf der Site der CI mit den erfundenen Übergaben aus `kanzleibote/tests/e2e_data.py`, einmal mit dem Desk auf Englisch und einmal auf Deutsch. Der Job bewahrt sie in seinem Artefakt `browser-tests-<frappe>` unter `pictures/` auf; auf eine Änderung an einem Formular folgt ein Commit, der die Bilder des aktuellen Laufs nach `docs/bilder` kopiert. Kein Bild zeigt ein Programm oder eine Seite des Herstellers.
 
 ## Übersetzungen
 
