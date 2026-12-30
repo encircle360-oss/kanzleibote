@@ -21,6 +21,7 @@ DOCTYPES = (
 	"Handover File",
 	"Document Store ID",
 	"Kanzleibote Settings",
+	"Tax Adviser Access",
 )
 SWEEP = "kanzleibote.delivery.sweep"
 ROLES = ("Kanzleibote Manager", "Kanzleibote User")

@@ -136,6 +136,7 @@ class DataModelTest(TestCase):
 				"Handover File",
 				"Handover Voucher",
 				"Kanzleibote Settings",
+				"Tax Adviser Access",
 				"Tax Adviser Account",
 				"Tax Adviser Account Pair",
 				"Tax Adviser Cost Centre",
@@ -263,6 +264,13 @@ class DataModelTest(TestCase):
 		self.assertEqual(fields(settings)["connector_token"]["fieldtype"], "Password")
 		self.assertEqual(set(rights(settings)), {MANAGER, SYSTEM})
 		self.assertEqual(hooks.scheduler_events, {"cron": {"*/5 * * * *": ["kanzleibote.delivery.sweep"]}})
+
+	def test_the_tax_office_has_no_permission_on_any_doctype_of_the_app(self):
+		"""Its people are website users; what they see comes from portal.py alone."""
+		for name, definition in definitions().items():
+			with self.subTest(doctype=name):
+				self.assertLessEqual(set(rights(definition)), {MANAGER, USER, SYSTEM})
+		self.assertEqual(set(rights(definitions()["Tax Adviser Access"])), {MANAGER, SYSTEM})
 
 	def test_install_migrate_and_removal(self):
 		self.assertEqual(hooks.after_install, ["kanzleibote.install.after_install"])
