@@ -107,13 +107,19 @@ def test_the_state_is_saved_before_the_files_and_confirmed_after(example, monkey
 	"""An id issued and never used does no harm; an id used and forgotten uploads a duplicate."""
 	inp, _, out, _ = example
 	state = tmp_path / "fresh.json"
+	state.write_text(
+		json.dumps(
+			{"format": "kanzleibote-document-ids/2", "client": "1001/1", "purpose": "real", "vouchers": {}}
+		),
+		encoding="utf-8",
+	)
 
 	def crash(*_):
 		raise OSError("disk full")
 
 	monkeypatch.setattr(handover.shutil, "copyfile", crash)
 	monkeypatch.setattr(handover.Path, "write_bytes", crash)
-	assert main(["build", str(inp), "--out", str(out), "--state", str(state), "--new-state"]) == FILE_ERROR
+	assert main(["build", str(inp), "--out", str(out), "--state", str(state)]) == FILE_ERROR
 	saved = json.loads(state.read_text(encoding="utf-8"))
 	assert len(saved["vouchers"]) == 4 and all(entry["pending"] for entry in saved["vouchers"].values())
 	assert [path.name for path in out.iterdir()] == []
@@ -258,3 +264,30 @@ def test_a_creation_time_that_is_no_date_is_wrong_use(example, capsys):
 		main(["build", str(inp), "--out", str(out), "--state", str(state), "--created-at", "x"])
 	assert exit_.value.code == USAGE
 	assert "no ISO date and time" in capsys.readouterr().err
+
+
+def test_a_refused_build_with_a_new_state_leaves_no_state_behind(example, monkeypatch, tmp_path, capsys):
+	"""Otherwise a third build with that state would issue every id again."""
+	inp, _, out, _ = example
+	assert main(["build", str(inp), "--out", str(out), "--new-state"]) == 0
+	elsewhere = tmp_path / "elsewhere"
+	monkeypatch.setenv("KANZLEIBOTE_STATE_DIR", str(elsewhere))
+	assert main(["build", str(inp), "--out", str(out), "--new-state"]) == 2
+	assert not (elsewhere / "document-ids-1001-1.json").exists()
+	assert main(["build", str(inp), "--out", str(tmp_path / "fresh")]) == 2
+	assert "there is no state of document ids" in capsys.readouterr().err
+
+
+def test_a_failed_build_with_a_new_state_removes_only_the_state_it_created(example, monkeypatch, tmp_path):
+	inp, state, out, _ = example
+
+	def full(*_):
+		raise OSError("disk full")
+
+	monkeypatch.setattr(handover.shutil, "copyfile", full)
+	monkeypatch.setattr(handover.Path, "write_bytes", full)
+	created = tmp_path / "created.json"
+	assert main(["build", str(inp), "--out", str(out), "--state", str(created), "--new-state"]) == FILE_ERROR
+	assert not created.exists()
+	assert main(["build", str(inp), "--out", str(tmp_path / "o2"), "--state", str(state)]) == FILE_ERROR
+	assert state.exists()
