@@ -113,6 +113,20 @@ class InvoicesTest(SiteTestCase):
 		document_id = next(iter(built.document_ids.documents.values()))["guid"]
 		self.assertEqual({row[19] for row in batch[2:]}, {f'BEDI "{document_id}"'})
 
+		unlinked = reading.build(
+			site_data.COMPANY,
+			first,
+			last,
+			{**SETTINGS, "store_version": "new"},
+			created_at=datetime(2026, 5, 2, 9),
+		)
+		self.assertIsNone(unlinked.document_ids)
+		self.assertEqual(unlinked.names(), ["RE-2026-0815.pdf", "EXTF_Buchungsstapel_2026-04.csv"])
+		rows = list(
+			csv.reader(io.StringIO(unlinked.files[1].data().decode("cp1252"), newline=""), delimiter=";")
+		)
+		self.assertEqual({(row[10], row[19]) for row in rows[2:]}, {("RE-2026-0815", "")})
+
 	def test_a_reverse_charge_purchase(self):
 		first, last = month(5)
 		site_data.purchase_invoice(
