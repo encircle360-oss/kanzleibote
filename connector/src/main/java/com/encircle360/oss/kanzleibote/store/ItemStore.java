@@ -85,6 +85,7 @@ public class ItemStore {
   private final Path items;
   private final Path keys;
   private final Path latest;
+  private final Path byCompany;
   private final ReentrantLock lock = new ReentrantLock();
 
   /**
@@ -105,6 +106,7 @@ public class ItemStore {
     this.items = own.resolve("items");
     this.keys = own.resolve("keys");
     this.latest = own.resolve("latest");
+    this.byCompany = own.resolve("companies");
     try {
       for (Path directory : List.of(meta, staging)) {
         if (!Files.isDirectory(directory)) {
@@ -112,7 +114,7 @@ public class ItemStore {
           shareDirectory(directory);
         }
       }
-      for (Path directory : List.of(own, items, keys, latest)) {
+      for (Path directory : List.of(own, items, keys, latest, byCompany)) {
         if (!Files.isDirectory(directory)) {
           Files.createDirectories(directory);
           Files.setPosixFilePermissions(directory, PRIVATE_DIRECTORY);
@@ -216,6 +218,7 @@ public class ItemStore {
       // leaves an item the next start can settle, and the key leads to it.
       setAll(item, FileState.PLACING);
       save(item);
+      index(item);
       writePrivately(keyFile, id);
       write(id, folder, documents, item);
       setAll(item, FileState.WAITING);
@@ -339,18 +342,23 @@ public class ItemStore {
     }
   }
 
-  /** The most recently changed items of the company, newest first. */
+  /**
+   * The most recently created items of the company, newest first. Only those records are read: the
+   * index of the company names its items by creation time.
+   */
   public List<ObjectNode> list(String company, int limit) {
+    Path index = byCompany.resolve(company);
+    if (!Files.isDirectory(index)) {
+      return List.of();
+    }
     lock.lock();
-    try (Stream<Path> files = Files.list(items)) {
+    try (Stream<Path> entries = Files.list(index)) {
       List<ObjectNode> recent =
-          files
-              .filter(p -> p.getFileName().toString().endsWith(".json"))
-              .sorted(Comparator.comparing((Path p) -> p.toFile().lastModified()).reversed())
+          entries
               .map(p -> p.getFileName().toString())
-              .map(name -> load(name.substring(0, name.length() - 5)))
-              .filter(item -> company.equals(item.path("company").asString()))
+              .sorted(Comparator.reverseOrder())
               .limit(limit)
+              .map(name -> load(name.substring(name.lastIndexOf('-') + 1)))
               .toList();
       Results read = results.read();
       List<ObjectNode> result = new ArrayList<>();
@@ -363,6 +371,27 @@ public class ItemStore {
     } finally {
       lock.unlock();
     }
+  }
+
+  /**
+   * Adds the item to the index of its company: an empty file named by the creation time and the id,
+   * so that a listing sorts by name and reads only the records it shows.
+   */
+  private void index(ObjectNode item) throws IOException {
+    Path index = byCompany.resolve(item.path("company").asString());
+    if (!Files.isDirectory(index)) {
+      Files.createDirectory(index);
+      Files.setPosixFilePermissions(index, PRIVATE_DIRECTORY);
+    }
+    String created = Instant.parse(item.path("created_at").asString()).toEpochMilli() + "";
+    Files.createFile(
+        index.resolve(
+            "0".repeat(15 - created.length()) + created + "-" + item.path("id").asString()));
+  }
+
+  /** The folder in which files are written before they are linked into a watched folder. */
+  public Path staging() {
+    return staging;
   }
 
   /** Derives each file's state from the result log and the watched folder. */
