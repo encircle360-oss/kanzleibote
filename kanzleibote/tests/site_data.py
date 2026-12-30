@@ -66,7 +66,9 @@ def cost_center() -> str:
 def unnumbered_cash() -> str:
 	"""The cash account of the standard chart, which has no account number."""
 	return frappe.db.get_value(
-		"Account", {"company": COMPANY, "account_type": "Cash", "account_number": ["in", ["", None]]}, "name"
+		"Account",
+		{"company": COMPANY, "account_type": "Cash", "is_group": 0, "account_number": ["is", "not set"]},
+		"name",
 	)
 
 

@@ -93,10 +93,16 @@ def _gross(document) -> Decimal | None:
 			total = document.base_rounded_total
 		return _decimal(total)
 	if document.doctype == "Payment Entry" and document.party_type in ("Customer", "Supplier"):
-		amount = (
-			document.base_paid_amount if document.payment_type == "Receive" else document.base_received_amount
+		# ERPNext's own party amount (PaymentEntry.set_difference_amount): what is allocated plus what is not.
+		rate = (
+			document.source_exchange_rate
+			if document.payment_type == "Receive"
+			else document.target_exchange_rate
 		)
-		return _decimal(amount)
+		return _decimal(
+			Decimal(str(document.base_total_allocated_amount or 0))
+			+ Decimal(str(document.unallocated_amount or 0)) * Decimal(str(rate or 1))
+		)
 	return None
 
 
