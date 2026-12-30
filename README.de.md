@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 6dda36e31705e0482f2ae93bfd261266715637aae20bd1259f279fcc14cb9d56 -->
+<!-- translated from README.md sha256 91edbad15eddb98eaceee12af46489ee4beaea240ac70f490cd40c63551729a4 -->
 <div align="center">
 
 # Kanzleibote
@@ -53,6 +53,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 - **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die nach der Rechnungsnummer benannten einfachen Belegdateien (mit einem Stapel ohne Verknüpfungen für die neue Version des Belegspeichers) und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Ein Stapel mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege; was noch offen ist, steht auf der Seite [Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist).
 - **App, Leseseite** (`kanzleibote/`): die App mit Arbeitsbereich, Eintrag in der Leiste und Infobox, ohne DocType oder Custom Field; sie baut die Eingabe einer Übergabe für ein Unternehmen und einen Zeitraum aus den gebuchten Sales Invoices, Purchase Invoices, Journal Entries und Payment Entries und ihren Hauptbucheinträgen, macht die Einträge jedes Belegs zu Zeilen gegen seine Partei (oder sein Bankkonto), die ausgeglichen sind und keinen Steuerschlüssel tragen, braucht das unveränderliche Hauptbuch und weist je Beleg ab, was sie nicht ohne Raten übergeben kann ([ERPNext](docs/de/erpnext.md)). Die Unternehmensnummern sind ein ausdrückliches Argument, bis ihr Datensatz gebaut ist; eine Oberfläche gibt es noch nicht.
+- **Kanzleibote Connector:** legt per HTTP übergebene Dateien in den Ordner, den das Upload-Programm überwacht, für jedes erlaubte Unternehmen und meldet je Datei, ob sie wartet, hochgeladen oder abgelehnt ist, mit Grund und Code des Programms ([Doku](docs/de/connector.md)).
 
 ## Voraussetzungen
 

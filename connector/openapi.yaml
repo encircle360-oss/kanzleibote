@@ -1,0 +1,499 @@
+openapi: 3.1.0
+info:
+  title: Kanzleibote Connector
+  version: '1'
+  summary: Places files in the folder that the user's own copy of an upload program watches.
+  description: |
+    The Kanzleibote Connector takes files over plain HTTP, checks them and places each one
+    atomically in a watched folder of the documents volume it shares with the desktop container.
+    The upload program in that container, run by the company itself with its own personal sign-in,
+    uploads them; the connector reports per file what the program's result log says about it.
+    The connector is no interface of the vendor's online services.
+
+    Any system can use it: the body of a request is the file itself, the name goes in the query.
+    The version of this description is the number of the interface, which `GET /v1` reports.
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+servers:
+  - url: http://127.0.0.1:8090
+    description: The default address; the connector listens on loopback unless configured otherwise.
+security:
+  - bearer: []
+tags:
+  - name: interface
+  - name: companies
+  - name: items
+  - name: health
+paths:
+  /v1:
+    get:
+      tags: [interface]
+      operationId: describe
+      summary: What the connector is, the number of its interface, the kinds and the allowed companies.
+      description: Names no folder; lists only allowed companies that have a folder.
+      responses:
+        '200':
+          description: The description.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Description'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/companies:
+    get:
+      tags: [companies]
+      operationId: companies
+      summary: Every company folder of the upload program, allowed or not, with its kinds.
+      responses:
+        '200':
+          description: The companies, sorted by key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [companies]
+                properties:
+                  companies:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/companies/{company}:
+    get:
+      tags: [companies]
+      operationId: company
+      summary: One company folder with its kinds and whether the company is allowed.
+      parameters:
+        - $ref: '#/components/parameters/Company'
+      responses:
+        '200':
+          description: The company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Refused'
+  /v1/companies/{company}/items/{kind}:
+    post:
+      tags: [items]
+      operationId: place
+      summary: Places one file, or the files of one ZIP, in the folder of a kind the company offers.
+      parameters:
+        - $ref: '#/components/parameters/Company'
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Kind'
+        - name: filename
+          in: query
+          required: true
+          description: The file name, URL-encoded; no folder, at most 180 characters.
+          schema:
+            type: string
+            maxLength: 180
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: >-
+            Chosen by the caller, per company. The same key with the same request returns the same
+            item with 200 and places nothing again; with another request it is refused with 409.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9._:-]{1,128}$'
+        - name: Content-Length
+          in: header
+          required: true
+          description: The length of the body; a body without it is refused with 411.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20971520
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        '201':
+          description: The item was created and its files placed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '200':
+          description: The same request with the same key was placed before; nothing was placed again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '400':
+          $ref: '#/components/responses/Refused'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The company has a folder but is not in kanzleibote.companies.allowed (company_not_allowed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '404':
+          description: unknown_company, or kind_not_offered when the company has no folder of that kind.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '409':
+          $ref: '#/components/responses/Refused'
+        '411':
+          $ref: '#/components/responses/Refused'
+        '413':
+          $ref: '#/components/responses/Refused'
+        '415':
+          $ref: '#/components/responses/Refused'
+        '500':
+          $ref: '#/components/responses/Refused'
+  /v1/companies/{company}/items/{id}:
+    get:
+      tags: [items]
+      operationId: item
+      summary: An item of the company with the state of each file, derived when it is read.
+      parameters:
+        - $ref: '#/components/parameters/Company'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{32}$'
+      responses:
+        '200':
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Refused'
+        '404':
+          $ref: '#/components/responses/Refused'
+  /v1/companies/{company}/items:
+    get:
+      tags: [items]
+      operationId: items
+      summary: The 100 most recently created items of the company.
+      parameters:
+        - $ref: '#/components/parameters/Company'
+      responses:
+        '200':
+          description: The items, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Item'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Refused'
+        '404':
+          $ref: '#/components/responses/Refused'
+  /actuator/health:
+    get:
+      tags: [health]
+      operationId: health
+      summary: The health with the component watcher.
+      description: >-
+        The component `watcher` is up while the upload program runs. It shows the process, the
+        sign-in as the desktop reports it (never a credential), the desktop's setup state, the
+        allowed companies with their kinds and folder names, and the allowed companies without a
+        folder.
+      responses:
+        '200':
+          description: The health; the status may be DOWN while the program does not run.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: The health while a component is down.
+          content:
+            application/json:
+              schema:
+                type: object
+  /actuator/health/liveness:
+    get:
+      tags: [health]
+      operationId: liveness
+      summary: Liveness probe; needs no token.
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Probe'
+  /actuator/health/readiness:
+    get:
+      tags: [health]
+      operationId: readiness
+      summary: Readiness probe; needs no token.
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Probe'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: The token of KANZLEIBOTE_API_TOKEN or KANZLEIBOTE_API_TOKEN_FILE, at least 32 characters.
+  parameters:
+    Company:
+      name: company
+      in: path
+      required: true
+      description: The company as adviser number and client number joined by a hyphen, such as 1001-1.
+      schema:
+        type: string
+        pattern: '^[0-9]{1,7}-[0-9]{1,5}$'
+  responses:
+    Unauthorized:
+      description: The bearer token is missing or wrong.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Refusal'
+    Refused:
+      description: The request was refused; nothing reached a watched folder.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Refusal'
+    Probe:
+      description: The probe is up.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                const: UP
+  schemas:
+    Kind:
+      type: string
+      enum: [invoice-in, invoice-out, cash, other, bank-statement, credit-note-in, no-type, package]
+      description: |
+        A stable key for the document type folders the upload program creates per company:
+        invoice-in "Rechnungseingang", invoice-out "Rechnungsausgang", cash "Kasse", other "Sonstige",
+        bank-statement "Kontoauszug", credit-note-in "Gutschriftseingang", no-type "ohne Belegtyp".
+        Each takes a document (pdf, png, gif, jpg, jpeg, tif, tiff, xml) or a ZIP of such documents,
+        which is unpacked. package is the company folder itself and takes a ZIP with document.xml
+        at its root, placed unopened. A company offers only the kinds it has folders for.
+    Company:
+      type: object
+      required: [company, allowed, kinds, unknown_folders, unusable_folders]
+      properties:
+        company:
+          type: string
+        allowed:
+          type: boolean
+        kinds:
+          type: array
+          items:
+            type: object
+            required: [kind, folder]
+            properties:
+              kind:
+                $ref: '#/components/schemas/Kind'
+              folder:
+                type: string
+                description: The display name of the folder, as the upload program named it.
+        unusable_folders:
+          type: object
+          description: >-
+            Folders of the company that no file can be linked into, with the reason; while there is
+            one, placing for the company is refused with folder_not_usable.
+          additionalProperties:
+            type: string
+        unknown_folders:
+          type: array
+          description: Subfolders that are no known document type; nothing is placed there.
+          items:
+            type: string
+    State:
+      type: string
+      enum: [not_placed, failed, placing, waiting, gone, uploaded]
+      description: |
+        - not_placed: the connector could not write the file; the key stays free for a retry.
+        - failed: the upload program refused the file; `reason` and `code` say why, as the program logged it.
+        - placing: the record is written and the file is being linked into the watched folder; a start settles it.
+        - waiting: the file is still in the watched folder, and the log names no result yet.
+        - gone: the file left the folder, and the log names no result for it.
+        - uploaded: the log names the upload's success, or the file leaving the folder through the program.
+        An item has the most pressing state of its files, in this order.
+    File:
+      type: object
+      required: [name, size, sha256, state]
+      properties:
+        name:
+          type: string
+        size:
+          type: integer
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        state:
+          $ref: '#/components/schemas/State'
+        observed_at:
+          type: string
+          format: date-time
+          description: When the connector last saw the state change.
+        result_at:
+          type: string
+          format: date-time
+          description: The time of the log entry the state comes from.
+        removed_from_folder:
+          type: boolean
+          description: With failed, the connector took the refused file back out of the watched folder.
+        last_problem:
+          type: object
+          description: >-
+            Another failure the program logged for the file, shown as information; it changes
+            neither the state nor the folder.
+          required: [at]
+          properties:
+            at:
+              type: string
+              format: date-time
+            details:
+              type: string
+            code:
+              type: string
+        reason:
+          type: string
+          description: With failed, the text the program logged after details=.
+        code:
+          type: string
+          description: With failed, the code the program logged after @@#, such as DCO01301.
+    Item:
+      type: object
+      required: [id, company, kind, folder, created_at, state, files]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        company:
+          type: string
+          description: The company as adviser-client, such as 1001-1.
+        kind:
+          $ref: '#/components/schemas/Kind'
+        folder:
+          type: string
+          description: The watched folder, relative to the documents root.
+        created_at:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/State'
+        error:
+          type: string
+          description: >-
+            With not_placed, why: name_in_use (a file of the same name appeared), interrupted (the
+            connector stopped while placing, before any file was linked), folder_not_usable (a link
+            across two mounts), or the name of the I/O error.
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/File'
+    Description:
+      type: object
+      required: [name, version, interface, states, limits, kinds, companies]
+      properties:
+        name:
+          type: string
+          const: Kanzleibote Connector
+        version:
+          type: string
+        interface:
+          type: integer
+          const: 1
+        states:
+          type: array
+          items:
+            $ref: '#/components/schemas/State'
+        limits:
+          type: object
+          required: [max_file_bytes, max_zip_entries, max_filename_length]
+          properties:
+            max_file_bytes:
+              type: integer
+            max_zip_entries:
+              type: integer
+            max_filename_length:
+              type: integer
+        kinds:
+          type: array
+          items:
+            type: object
+            required: [kind, accepts, zip]
+            properties:
+              kind:
+                $ref: '#/components/schemas/Kind'
+              accepts:
+                type: array
+                items:
+                  type: string
+              zip:
+                type: string
+        companies:
+          type: array
+          description: The allowed companies that have a folder, with the kinds they offer.
+          items:
+            type: object
+            required: [company, folders_usable, kinds]
+            properties:
+              company:
+                type: string
+              folders_usable:
+                type: boolean
+                description: Whether every folder of the company can take a linked file.
+              kinds:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Kind'
+    Refusal:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          description: >-
+            A stable code: one of the connector's own, or for an error of the HTTP layer the name of
+            the status in lower case, such as not_found or method_not_allowed.
+          anyOf:
+            - type: string
+              enum: [bad_filename, bad_zip, company_not_allowed, content_mismatch, duplicate_entry,
+                empty, encrypted_zip, idempotency_conflict, idempotency_key_required, incomplete_body,
+                internal_error, kind_not_offered, length_required, missing_document_xml, name_in_use,
+                nested_zip, not_found, too_large, too_many_entries, unauthorized, unknown_company,
+                unsupported_type, write_failed, zip_required, folder_not_usable]
+            - type: string
+              pattern: '^[a-z_0-9]+$'
+        message:
+          type: string
