@@ -82,6 +82,8 @@ class DocumentIds:
 	purpose: str
 	vouchers: dict[str, dict] = field(default_factory=dict)
 	warnings: list[str] = field(default_factory=list)
+	# The keys whose files this run writes; only they are confirmed.
+	written: set[str] = field(default_factory=set)
 
 	@classmethod
 	def from_state(cls, data: Mapping | None, client: str, purpose: str, where: str = "state") -> DocumentIds:
@@ -122,15 +124,18 @@ class DocumentIds:
 		return f"{voucher.kind}|{voucher.number}"
 
 	def confirmed(self) -> DocumentIds:
-		"""The same state with the ids of the run confirmed: their files were written."""
+		"""The same state with the ids of this run confirmed: their files were written. A pending id of an earlier
+		run that did not finish, for another period, stays pending."""
 		vouchers = copy.deepcopy(self.vouchers)
-		for entry in vouchers.values():
-			entry.pop("pending", None)
+		for key in self.written:
+			vouchers[key].pop("pending", None)
 		return DocumentIds(self.client, self.purpose, vouchers)
 
 	def _entry(self, voucher: Voucher, digests: list[str], problems: list[str]) -> tuple[str, dict | None]:
-		"""The key of a voucher and its entry; an entry kept under `<kind>|<number>` before the voucher carried a
-		source moves to the source's key when it is unambiguous."""
+		"""The key of a voucher and its entry. An entry kept under `<kind>|<number>` before the voucher carried a
+		source moves to the source's key only when its files are the voucher's; otherwise the voucher is refused,
+		whatever the kind, and --reissue-changed does not change that. No other voucher of the period can map to the
+		same `<kind>|<number>`, since the input refuses a kind and number twice."""
 		key = self.key(voucher)
 		if key in self.vouchers or not voucher.source:
 			return key, self.vouchers.get(key)
@@ -138,13 +143,12 @@ class DocumentIds:
 		entry = self.vouchers.get(legacy)
 		if entry is None:
 			return key, None
-		if voucher.kind == "other" and entry.get("sha256") != digests:
+		if entry.get("sha256") != digests:
 			problems.append(
 				f"voucher {voucher.id} ({voucher.number}): the state holds an entry {legacy!r} from before vouchers "
-				f"carried a source, with other files. It may be this voucher with changed files or another voucher "
-				"of kind 'other' with the same number (a journal entry and a payment, say), so it is not taken "
-				"over. Compare the entry with the voucher and move it to the key "
-				f"{key!r} by hand if it is this voucher."
+				"carried a source, and its files differ from the entry's, so it is not taken over and no id is issued. Compare the entry "
+				f"with the voucher and move it by hand to the key {key!r} of the voucher it belongs to; "
+				"--reissue-changed does not apply here."
 			)
 			return key, None
 		self.vouchers[key] = self.vouchers.pop(legacy)
@@ -165,7 +169,11 @@ class DocumentIds:
 		for voucher in period.vouchers:
 			where = f"voucher {voucher.id} ({voucher.number})"
 			digests = [digest(path) for path in voucher.files]
+			before = len(problems)
 			key, entry = issued._entry(voucher, digests, problems)
+			if len(problems) > before:
+				continue
+			issued.written.add(key)
 			if entry is not None and entry.get("pending"):
 				issued.warnings.append(
 					f"{where}: its entry was written by a build that did not confirm its files; the same id is used "

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/input-format.md sha256 ff3be59ebaf5adb36d4051c8e240fd6a0440db17ca034b520cba67ee698fe44e -->
+<!-- translated from docs/en/input-format.md sha256 717a9b5b34d93926f135c495ceb281f4b7832db68bfaf07f54188014b2f88ae5 -->
 # Eingabeformat
 
 [English](../en/input-format.md)
@@ -107,7 +107,8 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 |---|---|---|
 | `id` | ja | der Schlüssel, auf den sich die Buchungszeilen beziehen, eindeutig in der Eingabe |
 | `kind` | ja | `incoming_invoice`, `outgoing_invoice` oder `other` |
-| `number` | ja | die Belegnummer, je Art eindeutig; Vorgabe für Belegfeld 1 und Schlüssel seiner Beleg-ID |
+| `number` | ja | die Belegnummer, je Art eindeutig; der Schlüssel seiner Beleg-ID, wo er keine `source` hat |
+| `document_number` | nein | das eigene Belegfeld 1 des Belegs, etwa die Rechnungsnummer eines Lieferanten; Vorgabe für das Belegfeld 1 seiner Zeilen und der Name seiner einfachen Dateien; Vorgabe `number` |
 | `date` | ja | das Belegdatum; außerhalb des Wirtschaftsjahrs gibt es eine Warnung |
 | `partner_name` | bei Rechnungen | der Name des Geschäftspartners; die Beschreibung des Dokuments |
 | `partner_account` | bei Rechnungen | das Personenkonto des Partners (höchstens Sachkontenlänge + 1 Stellen); bei einem anderen Beleg optional |
@@ -133,7 +134,7 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `account`, `contra_account` | ja | Kontonummern aus Ziffern, nicht null, höchstens Sachkontenlänge + 1 Stellen; zwei verschiedene Konten |
 | `tax_key` | nein | 1 bis 4 Ziffern oder leer ([buchhalterische Prüfungen](uebergabe.md#buchhalterische-prüfungen)) |
 | `date` | ja | im Zeitraum |
-| `document_number` | nein | Belegfeld 1; Vorgabe die `number` des Belegs |
+| `document_number` | nein | Belegfeld 1; Vorgabe die `document_number` des Belegs |
 | `document_field_2` | nein | Belegfeld 2, bis 12 Zeichen |
 | `text` | nein | der Buchungstext; bei 60 Zeichen gekürzt, Zeichen außerhalb von Windows-1252 ersetzt, jeweils mit Warnung |
 | `cost_center` | nein | Feld 37 KOST1, 1 bis 8 Buchstaben und Ziffern |

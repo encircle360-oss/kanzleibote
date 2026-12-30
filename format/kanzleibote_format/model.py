@@ -75,6 +75,8 @@ class Voucher:
 	document_date: date | None = None
 	document_missing_reason: str = ""
 	settled: bool = False
+	# The voucher's own Belegfeld 1, such as a supplier's bill number; the default of its rows and its file names.
+	document_number: str = ""
 
 
 @dataclass(frozen=True)
@@ -455,6 +457,7 @@ def _read_vouchers(
 				document_date=reader.day(entry, "document_date", where, required=False),
 				document_missing_reason=missing_reason,
 				settled=_flag(entry, "settled_in_voucher", where, reader),
+				document_number=reader.text(entry, "document_number", where, required=False) or number,
 			)
 		)
 	return vouchers
@@ -495,7 +498,7 @@ def _read_bookings(
 		booking_date = reader.day(entry, "date", where)
 		if booking_date and not date_from <= booking_date <= date_to:
 			reader.fail(where, f"date {booking_date} lies outside the period {date_from}..{date_to}")
-		document_number = entry.get("document_number") or (voucher.number if voucher else "")
+		document_number = entry.get("document_number") or (voucher.document_number if voucher else "")
 		bookings.append(
 			Booking(
 				index=index,
