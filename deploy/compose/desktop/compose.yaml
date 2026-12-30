@@ -1,0 +1,97 @@
+# The desktop and the connector of Kanzleibote on one machine, in folder mode (docs/en/deployment.md). One desktop
+# holds the sign-in of one person and serves every company that person may serve. Needs an amd64 machine.
+# Copy .env.example to .env next to this file, fill it in, then: docker compose up -d
+# A second desktop for a second person's sign-in: compose.second-desktop.yaml (a sketch, not tested end to end).
+name: kanzleibote
+
+services:
+  desktop:
+    build:
+      context: ../../../desktop
+      dockerfile: Containerfile
+    image: kanzleibote-desktop:local
+    init: true
+    environment:
+      # "yes" = the first start downloads the upload program (DATEV Belegtransfer) and Microsoft's .NET runtimes
+      # from their publishers and installs them silently; you thereby accept DATEV's terms
+      # (https://go.datev.de/agb) and Microsoft's .NET licence
+      # (https://github.com/dotnet/core/blob/main/license-information.md). Anything else downloads nothing.
+      DESKTOP_ACCEPT_VENDOR_TERMS: ${DESKTOP_ACCEPT_VENDOR_TERMS:-no}
+      DESKTOP_VIEW_PASSWORD: ${DESKTOP_VIEW_PASSWORD:?set DESKTOP_VIEW_PASSWORD (at least 12 characters)}
+      DESKTOP_VIEW_USER: ${DESKTOP_VIEW_USER:-desktop}
+      APP_AFTER_UPLOAD: ${APP_AFTER_UPLOAD:-archive}
+      # One time zone for both containers: the program's log carries times without an offset.
+      TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
+    volumes:
+      # Holds the user's sign-in to the upload program: whoever can read it can use that sign-in.
+      - kanzleibote-wine:/data/wine
+      - kanzleibote-documents:/data/docs
+      - kanzleibote-status:/data/status
+    # The remote view, on the host's loopback only; reach it through an SSH tunnel.
+    ports:
+      - "127.0.0.1:6080:6080"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Time for the program to end and Wine to write the registry with the sign-in.
+    stop_grace_period: 60s
+    shm_size: 512m
+    mem_limit: 3g
+    networks: [kanzleibote]
+    restart: on-failure:3
+
+  connector:
+    build:
+      context: ../../../connector
+      dockerfile: Containerfile
+    image: ghcr.io/encircle360-oss/kanzleibote-connector
+    depends_on: [desktop]
+    # Shares the desktop's PID namespace to see whether the program runs; restart it together with the desktop.
+    pid: "service:desktop"
+    environment:
+      KANZLEIBOTE_API_TOKEN: ${KANZLEIBOTE_API_TOKEN:?set KANZLEIBOTE_API_TOKEN (at least 32 characters)}
+      KANZLEIBOTE_WATCHER_STATUS: /watch/status
+      KANZLEIBOTE_WATCHER_LOG_DIRECTORY: /watch/status/log
+      SERVER_ADDRESS: 0.0.0.0
+      # Folder mode: files go to the folders the desktop's program watches. The mail mode may be enabled as well,
+      # with the SMTP settings of ../mail/compose.yaml.
+      KANZLEIBOTE_MODES_FOLDER_ENABLED: "true"
+      KANZLEIBOTE_MODES_MAIL_ENABLED: "false"
+      # The companies of the upload program (adviser-client, comma-separated) the connector serves; empty = none.
+      KANZLEIBOTE_COMPANIES_ALLOWED: ${KANZLEIBOTE_COMPANIES_ALLOWED:-}
+      # The companies whose document store is on the previous version: the only ones that take the package kind.
+      KANZLEIBOTE_COMPANIES_PREVIOUS_STORE: ${KANZLEIBOTE_COMPANIES_PREVIOUS_STORE:-}
+      # The zone in which the connector reads the times of the program's log: the desktop's zone.
+      TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
+      KANZLEIBOTE_WATCHER_LOG_TIME_ZONE: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
+    # Never the Wine volume: the desktop publishes what the connector may know in the status volume.
+    volumes:
+      - kanzleibote-documents:/data/docs
+      - kanzleibote-status:/watch/status:ro
+      # The connector's own records (KANZLEIBOTE_RECORDS), never mounted into a desktop.
+      - kanzleibote-records:/data/records
+    ports:
+      - "127.0.0.1:8090:8090"
+    # Its own user id, in the desktop's group: it reads the status and writes the documents through the group, and
+    # it cannot reach the desktop's processes, their files or their environment.
+    user: "1001:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    networks: [kanzleibote]
+    restart: unless-stopped
+
+volumes:
+  kanzleibote-wine:
+    name: kanzleibote-wine
+  kanzleibote-documents:
+    name: kanzleibote-documents
+  kanzleibote-status:
+    name: kanzleibote-status
+  kanzleibote-records:
+    name: kanzleibote-records
+
+networks:
+  kanzleibote:
+    name: kanzleibote

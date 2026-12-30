@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="746" height="134" viewBox="0 0 746 134">
+<rect width="746" height="134" rx="8" fill="#1e2127"/>
+<rect width="746" height="30" rx="8" fill="#2c313a"/>
+<rect y="22" width="746" height="8" fill="#2c313a"/>
+<circle cx="18" cy="15.0" r="6" fill="#e06c75"/>
+<circle cx="38" cy="15.0" r="6" fill="#e5c07b"/>
+<circle cx="58" cy="15.0" r="6" fill="#98c379"/>
+<text x="373.0" y="20.0" fill="#9da5b4" font-family="sans-serif" font-size="13" text-anchor="middle">docker compose ps</text>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="16.0" y="60" fill="#dcdfe4">$ docker compose ps --format &quot;table {{.Name}}\t{{.Service}}\t{{.Status}}\t{{.Ports}}&quot;</text>
+<text x="16.0" y="78" fill="#dcdfe4">NAME                      SERVICE     STATUS         PORTS</text>
+<text x="16.0" y="96" fill="#dcdfe4">kanzleibote-connector-1   connector   Up 2 minutes   127.0.0.1:8090-&gt;8090/tcp</text>
+<text x="16.0" y="114" fill="#dcdfe4">kanzleibote-desktop-1     desktop     Up 2 minutes   127.0.0.1:6080-&gt;6080/tcp</text>
+</g></svg>

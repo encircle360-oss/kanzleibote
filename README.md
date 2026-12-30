@@ -34,7 +34,7 @@ A hand-over can reach the tax office in more than one way. The first delivery ch
 - **The Frappe app `kanzleibote`** at the root of the repository: it reads a company's submitted vouchers and their general ledger entries for a period and builds the hand-over. It builds the neutral input of the format package and leaves the files to it.
 - **The format package kanzleibote-format** in `format/`: a Python package of its own with a command line, without Frappe, that writes the booking batch, the document package with its document ids and the plain document files from a neutral JSON input ([Input format](docs/en/input-format.md)).
 - **Kanzleibote Connector** in `connector/`: a small service (Java 25, Spring Boot, GraalVM native image) that takes the files of a hand-over, checks them and places each one atomically in the folder the upload program watches. It reports for each file whether it is waiting, uploaded or refused, with the reason the upload program logged.
-- **The desktop** in `desktop/`: the scaffolding of a container that runs the upload program under Wine, with a remote view in the browser for the person who signs in. It contains no file of the vendor: the program is fetched on the first start only when the user accepts the vendor's terms.
+- **The desktop** in `desktop/`: a container that runs the upload program under Wine, with a remote view in the browser for the person who signs in. It contains no file of the vendor: the program is fetched on the first start only when the user accepts the vendor's terms.
 
 ## What this is and is not
 
@@ -48,7 +48,9 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 
 ## State
 
-**Status: in development, not yet fit for use.** This repository holds the scaffolding: licence, documentation, contribution rules, linters and the security checks. The connector, the desktop, the core of the app and the Frappe side follow in their own pull requests.
+**Status: in development, not yet fit for use.** This repository holds the licence, the documentation, the contribution rules, the linters and the security checks, and the parts listed here.
+
+- **Desktop and deployment examples:** the desktop container for the upload program (no vendor files; downloads only after the acceptance switch), the deployment examples for the desktop shape and the mail shape, each with compose and Kubernetes ([Desktop](docs/en/desktop.md), [Deployment](docs/en/deployment.md)). Built and checked in the CI without the vendor's program; the Kubernetes examples have not run in a cluster.
 
 - **Format package** (`format/`): the booking batch, the document package with document ids, the plain document files named by invoice number (with a batch without links for the new store version) and the state of the document ids, from the input format `kanzleibote-handover/1`, with the command line `check`, `build` and `plain`; tested without a bench, against the vendor's schema where it can be fetched. A batch with links was imported at a tax office and opened its documents; what is still open is on the page [Hand-over](docs/en/handover.md#what-is-not-verified).
 - **App, read side** (`kanzleibote/`): the app with its workspace, rail entry and about box, without DocType or custom field; it builds the input of a hand-over for a company and a period from the submitted Sales Invoices, Purchase Invoices, Journal Entries and Payment Entries and their general ledger entries, turns the entries of each voucher into rows against its party (or its bank account) that balance and carry no tax key, needs the immutable ledger, and refuses per voucher what it cannot hand over without guessing ([ERPNext](docs/en/erpnext.md)). The company numbers are an explicit argument until their record is built; there is no screen yet.
@@ -109,7 +111,7 @@ Who uses the projects is listed at ERP-Germany under [Adopters](https://github.c
 
 ### Professional support
 
-For introduction, setting up the hand-over with a tax office, operation and training: **hello@encircle360.com**
+For help to run your own Kanzleibote for your company, to set up the hand-over with your tax office, and for training: **hello@encircle360.com**. Kanzleibote is not a service run for others; each company runs its own.
 
 ## Disclaimer
 

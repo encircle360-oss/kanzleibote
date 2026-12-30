@@ -74,6 +74,7 @@ testpaths = [
     "kanzleibote/tests/test_requirements.py",
     "kanzleibote/tests/test_ledger_rows.py",
     "kanzleibote/tests/test_vouchers.py",
+    "kanzleibote/tests/test_desktop.py",
 ]
 addopts = "--strict-markers"
 

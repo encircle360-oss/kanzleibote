@@ -1,0 +1,85 @@
+name: Desktop
+
+# The desktop image of desktop/ and the examples of deploy/. hadolint and shellcheck run in linters.yml. Nothing is
+# published: the image is built and checked without accepting the vendor's terms, so nothing of the vendor is ever
+# downloaded here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - desktop/**
+      - deploy/**
+      - .github/scripts/check-desktop.sh
+      - .github/workflows/desktop.yml
+  pull_request:
+    paths:
+      - desktop/**
+      - deploy/**
+      - .github/scripts/check-desktop.sh
+      - .github/workflows/desktop.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build the image and check that it waits without the acceptance switch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the desktop image
+        env:
+          REVISION: ${{ github.sha }}
+        run: docker build --build-arg "REVISION=$REVISION" -f desktop/Containerfile -t kanzleibote-desktop:ci desktop
+
+      - name: Check for files of other vendors and start without the acceptance switch and without a network
+        run: .github/scripts/check-desktop.sh kanzleibote-desktop:ci
+
+  manifests:
+    name: Check the compose files and the Kubernetes examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the compose files of both shapes and the sketch of a second desktop
+        env:
+          DESKTOP_VIEW_PASSWORD: ci-placeholder
+          DESKTOP_SECOND_VIEW_PASSWORD: ci-placeholder
+          KANZLEIBOTE_API_TOKEN: ci-placeholder
+          KANZLEIBOTE_MODES_MAIL_SMTP_HOST: smtp.example.invalid
+          KANZLEIBOTE_MODES_MAIL_SMTP_FROM: kanzleibote@example.invalid
+          KANZLEIBOTE_COMPANIES_ALLOWED: 29098-55003
+        run: |
+          docker compose -f deploy/compose/desktop/compose.yaml config --quiet
+          docker compose -f deploy/compose/desktop/compose.yaml -f deploy/compose/desktop/compose.second-desktop.yaml config --quiet
+          docker compose -f deploy/compose/mail/compose.yaml config --quiet
+
+      - name: Install kubeconform
+        # The digest is the one the release publishes in its CHECKSUMS file; update both together.
+        env:
+          VERSION: 0.8.0
+          SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/kubeconform.tgz" \
+            "https://github.com/yannh/kubeconform/releases/download/v${VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/kubeconform.tgz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/kubeconform.tgz" -C "$RUNNER_TEMP" kubeconform
+
+      - name: Render the Kubernetes examples and check them against the Kubernetes schemas
+        run: |
+          for shape in desktop two-desktops mail; do
+            kubectl kustomize "deploy/kubernetes/$shape" > "$RUNNER_TEMP/$shape.yaml"
+            "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version 1.35.0 "$RUNNER_TEMP/$shape.yaml"
+          done
