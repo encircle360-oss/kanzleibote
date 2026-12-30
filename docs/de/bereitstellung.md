@@ -1,4 +1,4 @@
-<!-- translated from docs/en/deployment.md sha256 67ae63a3d05b134635725ad53b3ca17902f071cf79a72a74b9a2cae6097b5d49 -->
+<!-- translated from docs/en/deployment.md sha256 1ca60164532dee874e1ba7c2aa483e81dcdda3deb6e8d51102a8659199ebfef4 -->
 # Bereitstellung
 
 [English](../en/deployment.md)
@@ -19,7 +19,7 @@ Der Desktop und Kanzleibote Connector laufen zusammen, für ein Unternehmen: Der
 | Connector, Port 8090 | nur Loopback des Hosts | Service `kanzleibote-connector`, Typ ClusterIP |
 | Geheimnisse | `.env` neben der Compose-Datei, nie eingecheckt | ein Secret, das Sie anlegen; nur über seinen Namen referenziert |
 
-Der Connector bindet das Wine-Präfix nie ein. Er läuft nur lesend, ohne Capabilities, ohne neue Rechte und als uid 1000, mit einem temporären `/tmp`. Der Desktop braucht im Leerlauf etwa 350 bis 470 MB Arbeitsspeicher, der Connector etwa 40 MB; die Grenzen sind 3 GiB und 256 MiB.
+Der Connector bindet das Wine-Präfix nie ein. Er läuft nur lesend, ohne Capabilities, ohne neue Rechte und unter seiner eigenen Benutzer-ID 1001 in der Gruppe 1000 des Desktops, mit einem temporären `/tmp`. Der Desktop läuft als uid und gid 1000, ebenfalls ohne Capabilities und ohne neue Rechte. Der Desktop braucht im Leerlauf etwa 350 bis 470 MB Arbeitsspeicher, der Connector etwa 40 MB; die Grenzen sind 3 GiB und 256 MiB.
 
 ## Compose auf einer Maschine
 
@@ -62,7 +62,7 @@ Der Connector lauscht auf `127.0.0.1:8090` des Hosts. Ein System auf einer ander
 
 Systeme im Cluster erreichen den Connector unter `http://kanzleibote-connector.<namespace>.svc:8090`. Das Status-Volume ist ein `emptyDir`: Der Desktop schreibt es bei jedem Start und alle 30 Sekunden, es lebt so lange wie der Pod, und nichts darin muss den Pod überdauern, daher braucht es keinen eigenen Speicher. `/dev/shm` des Desktops ist ein `emptyDir` im Arbeitsspeicher mit 512 MiB, wie bei Compose.
 
-Der Pod läuft als uid und gid 1000 mit `fsGroup: 1000` und `fsGroupChangePolicy: OnRootMismatch`, damit die Volumes beschreibbar werden, ohne bei jedem Start die Gruppenrechte jeder Datei zu öffnen. Das Wine-Präfix liegt im Unterordner `prefix` des Volumes, den der Desktop mit dem Modus `700` anlegt. Beide Container laufen ohne Capabilities und ohne Rechteausweitung; der Connector zusätzlich mit nur lesbarem Wurzeldateisystem. Der Connector hat Liveness- und Readiness-Proben; der Desktop hat keine, weil seine Fernansicht nicht läuft, solange er auf den Annahmeschalter wartet.
+Der Pod läuft als uid und gid 1000 mit `fsGroup: 1000`, der Connector als uid 1001 in der Gruppe 1000, und `fsGroupChangePolicy: OnRootMismatch`, damit die Volumes beschreibbar werden, ohne bei jedem Start die Gruppenrechte jeder Datei zu öffnen. Das Wine-Präfix liegt im Unterordner `prefix` des Volumes, den der Desktop mit dem Modus `700` anlegt. Beide Container laufen ohne Capabilities und ohne Rechteausweitung; der Connector zusätzlich mit nur lesbarem Wurzeldateisystem. Der Connector hat Liveness- und Readiness-Proben; der Desktop hat keine, weil seine Fernansicht nicht läuft, solange er auf den Annahmeschalter wartet.
 
 `networkpolicy.yaml` ist ein Beispiel für Cluster, deren Netzwerk-Plugin NetworkPolicies durchsetzt: Es lässt nur den Port des Connectors herein, von Pods mit dem Label `kanzleibote-client: "true"`, und lässt DNS und HTTPS zu öffentlichen Adressen hinaus. Versehen Sie die Pods des Systems, das Dateien einliefert, mit dem Label.
 
@@ -71,6 +71,6 @@ Die Manifeste werden in der CI gegen die Kubernetes-Schemata geprüft (`kubectl 
 ## Sicherheit
 
 - **Das Wine-Volume enthält die Anmeldung** ([Desktop](desktop.md#sicherheit-wer-das-wine-volume-lesen-kann-kann-die-anmeldung-nutzen)). Verschlüsselter Speicher, keine geteilten Sicherungen, Zugang nur für die Personen, die die Anmeldung nutzen dürfen.
-- Der Connector teilt Prozess-Namespace und Benutzer-ID des Desktops. Das hält das Wine-Volume aus seinen Einhängepunkten heraus, aber über `/proc/<pid>/` kann er die Dateien und die Umgebung des Desktops trotzdem lesen: keine harte Grenze gegen einen Connector, dem nicht zu trauen ist.
+- Der Connector teilt den Prozess-Namespace des Desktops, aber nicht seine Benutzer-ID: Er sieht Namen und Befehlszeilen der Prozesse des Desktops, nicht ihre Dateien oder ihre Umgebung ([Desktop](desktop.md#sicherheit-wer-das-wine-volume-lesen-kann-kann-die-anmeldung-nutzen)). Halten Sie die Benutzer-ID des Connectors verschieden von der des Desktops.
 - Die Fernansicht und der Connector werden nie auf einer öffentlichen Adresse veröffentlicht.
 - Ein Unternehmen je Installation, mit der Anmeldung einer seiner Personen.

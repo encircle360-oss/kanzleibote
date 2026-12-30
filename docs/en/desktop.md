@@ -15,7 +15,8 @@ The upload program is not supported by its vendor under Wine or Linux, and the v
 - The Wine prefix is mode `700` and its registry files mode `600`, owned by the desktop's user (uid 1000); the desktop sets this at every start.
 - Keep the volume on encrypted storage, keep it out of shared or unencrypted backups, and keep access to the host (root, the `docker` group) or to the namespace and its nodes to the people who may use the sign-in.
 - The connector never mounts the Wine volume. The desktop writes what the connector may know into a separate volume, `kanzleibote-status`: the setup state, the number and write time of the credential entries (never their values), and copies of the program's newest log files.
-- The connector runs under the same user id as the desktop and shares its process namespace, so that it can see whether the program runs. Linux lets a process of the same user read the files and the environment of the desktop's processes through `/proc/<pid>/`, the Wine prefix and the remote view's password included, even without capabilities. The separation keeps the Wine volume out of the connector's mounts, but it is not a hard boundary: run only a connector image you trust as much as the desktop.
+- The connector shares the desktop's process namespace, so that it can see whether the program runs, but it runs under its own user id (uid 1001) in the desktop's group (gid 1000). It can therefore not open the files or the environment of the desktop's processes through `/proc/<pid>/`. What the shared namespace still shows it is what any process list shows: the process ids, user ids, names and command lines of the desktop's processes. The command lines hold no secret; the remote view's password is passed in the environment only.
+- The connector reaches the documents and the status through the group: the desktop keeps the folders of the documents volume group-writable with the setgid bit (mode `2770`, no sticky bit, so that the program may move and delete the files the connector placed), and writes the status files and the copied logs readable for the group only (`0640`, folders `2750`).
 - To end the sign-in for good: sign out in the program, or revoke the session in the vendor's account settings, then delete the volume.
 
 ## What is in the image
@@ -138,7 +139,8 @@ Observed with version 5.51 of the program and Wine 11.0 (December 2026):
 
 - **Forced updates** of the program under Wine.
 - **How long the sign-in lasts** without a new one; the vendor names 30 days.
-- **The Kubernetes example** has not been run in a cluster; its manifests are validated against the Kubernetes schemas only. The desktop has not been run with the program under that example's security settings (no capabilities, no privilege escalation).
+- **The Kubernetes example** has not been run in a cluster; its manifests are validated against the Kubernetes schemas only.
+- **The program without capabilities and without new privileges**, as both examples now start the desktop: the virtual display, the remote view and the status writer run that way, the program itself has not been run that way.
 - **Which network destinations the program needs** beyond HTTPS.
 - **Another Wine build** than the pinned one.
 - **The Windows guest** described above.

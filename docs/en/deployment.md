@@ -18,7 +18,7 @@ The desktop and Kanzleibote Connector run together, for one company: the connect
 | Connector, port 8090 | host loopback only | Service `kanzleibote-connector`, type ClusterIP |
 | Secrets | `.env` next to the compose file, never committed | a Secret you create; referenced by name only |
 
-The connector never mounts the Wine prefix. It runs read-only, without capabilities, without new privileges and as uid 1000, with a temporary `/tmp`. The desktop needs about 350 to 470 MB of memory at idle, the connector about 40 MB; the limits are 3 GiB and 256 MiB.
+The connector never mounts the Wine prefix. It runs read-only, without capabilities, without new privileges and under its own user id 1001 in the desktop's group 1000, with a temporary `/tmp`. The desktop runs as uid and gid 1000, also without capabilities and without new privileges. The desktop needs about 350 to 470 MB of memory at idle, the connector about 40 MB; the limits are 3 GiB and 256 MiB.
 
 ## Compose on one machine
 
@@ -61,7 +61,7 @@ The connector listens on `127.0.0.1:8090` of the host. A system on another machi
 
 Systems in the cluster reach the connector at `http://kanzleibote-connector.<namespace>.svc:8090`. The status volume is an `emptyDir`: the desktop writes it at every start and every 30 seconds, it lives as long as the pod, and nothing in it needs to survive the pod, so it needs no storage of its own. `/dev/shm` of the desktop is a memory `emptyDir` of 512 MiB, as in compose.
 
-The pod runs as uid and gid 1000 with `fsGroup: 1000` and `fsGroupChangePolicy: OnRootMismatch`, so that the volumes become writable without opening the group bits of every file at each start. The Wine prefix lives in the subfolder `prefix` of the volume, which the desktop creates with mode `700`. Both containers run without capabilities and without privilege escalation; the connector also with a read-only root file system. The connector has liveness and readiness probes; the desktop has none, because its remote view does not run while it waits for the acceptance switch.
+The pod runs as uid and gid 1000 with `fsGroup: 1000`, the connector as uid 1001 in group 1000, and `fsGroupChangePolicy: OnRootMismatch`, so that the volumes become writable without opening the group bits of every file at each start. The Wine prefix lives in the subfolder `prefix` of the volume, which the desktop creates with mode `700`. Both containers run without capabilities and without privilege escalation; the connector also with a read-only root file system. The connector has liveness and readiness probes; the desktop has none, because its remote view does not run while it waits for the acceptance switch.
 
 `networkpolicy.yaml` is an example for clusters whose network plugin enforces NetworkPolicies: it lets in only the connector's port, from pods labelled `kanzleibote-client: "true"`, and lets out DNS and HTTPS to public addresses. Label the pods of the system that hands files in.
 
@@ -70,6 +70,6 @@ The manifests are checked in the CI against the Kubernetes schemas (`kubectl kus
 ## Security
 
 - **The Wine volume holds the sign-in** ([Desktop](desktop.md#security-whoever-can-read-the-wine-volume-can-use-the-sign-in)). Encrypted storage, no shared backups, access only for the people who may use the sign-in.
-- The connector shares the desktop's process namespace and user id. That keeps the Wine volume out of its mounts, but through `/proc/<pid>/` it can still read the desktop's files and environment: no hard boundary against a connector that is not trustworthy.
+- The connector shares the desktop's process namespace, but not its user id: it sees the desktop's process names and command lines, not their files or environment ([Desktop](desktop.md#security-whoever-can-read-the-wine-volume-can-use-the-sign-in)). Keep the connector's user id different from the desktop's.
 - The remote view and the connector are never published on a public address.
 - One company per installation, with the sign-in of one of its people.

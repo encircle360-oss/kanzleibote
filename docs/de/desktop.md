@@ -1,4 +1,4 @@
-<!-- translated from docs/en/desktop.md sha256 56039a7cb7b7f8cebc569800a7b6c5ca7fb181e1cfeaf2171f7d03d3622c3217 -->
+<!-- translated from docs/en/desktop.md sha256 7d188afb358845c63c8200db2d82ee9563cbe32948e6f07d7bd98ec194216619 -->
 # Desktop
 
 [English](../en/desktop.md)
@@ -16,7 +16,8 @@ Das Upload-Programm wird von seinem Hersteller unter Wine oder Linux nicht unter
 - Das Wine-Präfix hat den Modus `700`, seine Registry-Dateien den Modus `600`, Eigentümer ist der Benutzer des Desktops (uid 1000); der Desktop setzt das bei jedem Start.
 - Legen Sie das Volume auf verschlüsselten Speicher, halten Sie es aus geteilten oder unverschlüsselten Sicherungen heraus, und beschränken Sie den Zugang zum Host (root, die Gruppe `docker`) oder zum Namespace und seinen Nodes auf die Personen, die die Anmeldung nutzen dürfen.
 - Der Connector bindet das Wine-Volume nie ein. Der Desktop schreibt, was der Connector wissen darf, in ein eigenes Volume, `kanzleibote-status`: den Stand der Einrichtung, Anzahl und Schreibzeit der Anmeldeeinträge (nie ihre Werte) und Kopien der neuesten Protokolldateien des Programms.
-- Der Connector läuft unter derselben Benutzer-ID wie der Desktop und teilt seinen Prozess-Namespace, damit er sieht, ob das Programm läuft. Linux lässt einen Prozess desselben Benutzers über `/proc/<pid>/` die Dateien und die Umgebung der Prozesse des Desktops lesen, das Wine-Präfix und das Passwort der Fernansicht eingeschlossen, auch ohne Capabilities. Die Trennung hält das Wine-Volume aus den Einhängepunkten des Connectors heraus, ist aber keine harte Grenze: Betreiben Sie nur ein Connector-Image, dem Sie so sehr vertrauen wie dem Desktop.
+- Der Connector teilt den Prozess-Namespace des Desktops, damit er sieht, ob das Programm läuft, aber er läuft unter seiner eigenen Benutzer-ID (uid 1001) in der Gruppe des Desktops (gid 1000). Er kann daher die Dateien und die Umgebung der Prozesse des Desktops über `/proc/<pid>/` nicht öffnen. Was der geteilte Namespace ihm noch zeigt, ist, was jede Prozessliste zeigt: Prozess-IDs, Benutzer-IDs, Namen und Befehlszeilen der Prozesse des Desktops. Die Befehlszeilen enthalten kein Geheimnis; das Passwort der Fernansicht wird nur in der Umgebung übergeben.
+- Der Connector erreicht die Dokumente und den Status über die Gruppe: Der Desktop hält die Ordner des Dokumenten-Volumes mit dem setgid-Bit für die Gruppe beschreibbar (Modus `2770`, kein Sticky-Bit, damit das Programm die Dateien, die der Connector abgelegt hat, verschieben und löschen darf), und schreibt die Statusdateien und die kopierten Protokolle nur für die Gruppe lesbar (`0640`, Ordner `2750`).
 - Um die Anmeldung endgültig zu beenden: im Programm abmelden oder die Sitzung in den Kontoeinstellungen des Herstellers widerrufen, dann das Volume löschen.
 
 ## Was im Image ist
@@ -139,7 +140,8 @@ Beobachtet mit Version 5.51 des Programms und Wine 11.0 (Dezember 2026):
 
 - **Erzwungene Updates** des Programms unter Wine.
 - **Wie lange die Anmeldung** ohne neue hält; der Hersteller nennt 30 Tage.
-- **Das Kubernetes-Beispiel** ist in keinem Cluster gelaufen; seine Manifeste sind nur gegen die Kubernetes-Schemata geprüft. Der Desktop ist mit dem Programm nicht unter den Sicherheitseinstellungen dieses Beispiels gelaufen (keine Capabilities, keine Rechteausweitung).
+- **Das Kubernetes-Beispiel** ist in keinem Cluster gelaufen; seine Manifeste sind nur gegen die Kubernetes-Schemata geprüft.
+- **Das Programm ohne Capabilities und ohne neue Rechte**, wie beide Beispiele den Desktop jetzt starten: Virtueller Bildschirm, Fernansicht und Status-Schreiber laufen so, das Programm selbst ist so nicht gelaufen.
 - **Welche Netzziele das Programm** außer HTTPS braucht.
 - **Ein anderer Wine-Build** als der festgelegte.
 - **Der oben beschriebene Windows-Gast.**
