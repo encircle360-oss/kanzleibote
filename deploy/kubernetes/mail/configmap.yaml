@@ -1,0 +1,20 @@
+# The companies the connector mails for, and the upload address of the vendor's document store for each kind of
+# document. Put in the addresses the document store shows for your company; the numbers and addresses below are
+# invented. The brackets keep the hyphen in the key. Every company listed here must be in KANZLEIBOTE_COMPANIES_ALLOWED
+# (deployment.yaml); the package kind is never mailed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kanzleibote-mail
+  labels:
+    app.kubernetes.io/name: kanzleibote-mail
+data:
+  application.yaml: |
+    kanzleibote:
+      modes:
+        mail:
+          companies:
+            "[29098-55003]":
+              kinds:
+                invoice-in: invoice-in-29098-55003@upload.example.invalid
+                invoice-out: invoice-out-29098-55003@upload.example.invalid

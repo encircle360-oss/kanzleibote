@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1006" height="278" viewBox="0 0 1006 278">
+<rect width="1006" height="278" rx="8" fill="#1e2127"/>
+<rect width="1006" height="30" rx="8" fill="#2c313a"/>
+<rect y="22" width="1006" height="8" fill="#2c313a"/>
+<circle cx="18" cy="15.0" r="6" fill="#e06c75"/>
+<circle cx="38" cy="15.0" r="6" fill="#e5c07b"/>
+<circle cx="58" cy="15.0" r="6" fill="#98c379"/>
+<text x="503.0" y="20.0" fill="#9da5b4" font-family="sans-serif" font-size="13" text-anchor="middle">docker compose logs desktop</text>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="16.0" y="60" fill="#dcdfe4">$ docker compose logs desktop</text>
+<text x="16.0" y="78" fill="#dcdfe4">desktop-1  | desktop: The upload program is not installed, and nothing will be downloaded.</text>
+<text x="16.0" y="96" fill="#dcdfe4">desktop-1  | desktop: This image contains no software of DATEV eG or Microsoft. With DESKTOP_ACCEPT_VENDOR_TERMS=yes</text>
+<text x="16.0" y="114" fill="#dcdfe4">desktop-1  | desktop: the first start downloads and installs, silently:</text>
+<text x="16.0" y="132" fill="#dcdfe4">desktop-1  | desktop:   DATEV Belegtransfer from https://download.datev.de/download/bedi/belegtransfer551.exe</text>
+<text x="16.0" y="150" fill="#dcdfe4">desktop-1  | desktop:   Microsoft .NET Desktop Runtime and ASP.NET Core Runtime from builds.dotnet.microsoft.com</text>
+<text x="16.0" y="168" fill="#dcdfe4">desktop-1  | desktop: The silent install skips the installer&#x27;s consent step. By setting the variable to yes</text>
+<text x="16.0" y="186" fill="#dcdfe4">desktop-1  | desktop: you accept DATEV&#x27;s terms of use, https://go.datev.de/agb (general terms including the</text>
+<text x="16.0" y="204" fill="#dcdfe4">desktop-1  | desktop: special terms for software), and Microsoft&#x27;s licence for the .NET runtimes on Windows,</text>
+<text x="16.0" y="222" fill="#dcdfe4">desktop-1  | desktop: https://github.com/dotnet/core/blob/main/license-information.md</text>
+<text x="16.0" y="240" fill="#dcdfe4">desktop-1  | desktop: You need your own DATEV contract and your own personal DATEV sign-in.</text>
+<text x="16.0" y="258" fill="#dcdfe4">desktop-1  | desktop: The connector keeps running; this container waits until it is started again with the switch.</text>
+</g></svg>

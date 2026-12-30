@@ -1,0 +1,21 @@
+# SKETCH, NOT TESTED END TO END: the second desktop as the connector's second folder site. No proc and
+# process-name: the connector does not share the second desktop's PID namespace, so its health shows that site's
+# status files only.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kanzleibote-sites
+  labels:
+    app.kubernetes.io/name: kanzleibote
+data:
+  application.yaml: |
+    kanzleibote:
+      modes:
+        folder:
+          sites:
+            - name: second
+              root: /data/second/docs
+              companies-base: /data/second/docs/belege
+              status: /data/second/status
+              log-directory: /data/second/status/log
+              log-time-zone: Europe/Berlin

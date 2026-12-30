@@ -1,0 +1,15 @@
+# The connector, inside the cluster only. The remote view of the desktop has no Service on purpose.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kanzleibote-connector
+  labels:
+    app.kubernetes.io/name: kanzleibote
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: kanzleibote
+  ports:
+    - name: http
+      port: 8090
+      targetPort: http

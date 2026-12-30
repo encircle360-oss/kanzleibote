@@ -1,0 +1,15 @@
+# The connector, inside the cluster only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kanzleibote-mail-connector
+  labels:
+    app.kubernetes.io/name: kanzleibote-mail
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: kanzleibote-mail
+  ports:
+    - name: http
+      port: 8090
+      targetPort: http

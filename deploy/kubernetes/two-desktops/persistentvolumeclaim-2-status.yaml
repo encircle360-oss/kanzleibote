@@ -1,0 +1,12 @@
+# The second desktop's status for the connector, which runs in the other pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kanzleibote-2-status
+  labels:
+    app.kubernetes.io/name: kanzleibote-desktop-2
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi

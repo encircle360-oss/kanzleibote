@@ -1,0 +1,12 @@
+# The watched folders, the archive of uploaded files and the connector's records.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kanzleibote-documents
+  labels:
+    app.kubernetes.io/name: kanzleibote
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi

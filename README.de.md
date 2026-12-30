@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 91edbad15eddb98eaceee12af46489ee4beaea240ac70f490cd40c63551729a4 -->
+<!-- translated from README.md sha256 f46ec155d3a0952318d0d6e500329a44281bcaabc38a230fbf512b720718ed68 -->
 <div align="center">
 
 # Kanzleibote
@@ -35,7 +35,7 @@ Eine Übergabe kann die Kanzlei auf mehr als einem Weg erreichen. Der erste Übe
 - **Die Frappe-App `kanzleibote`** im Wurzelverzeichnis des Repositorys: Sie liest die gebuchten Belege eines Unternehmens und ihre Hauptbucheinträge für einen Zeitraum und baut die Übergabe. Sie baut die neutrale Eingabe des Formatpakets und überlässt ihm die Dateien.
 - **Das Formatpaket kanzleibote-format** in `format/`: ein eigenes Python-Paket mit Kommandozeile, ohne Frappe, das aus einer neutralen JSON-Eingabe den Buchungsstapel, das Belegpaket mit seinen Beleg-IDs und die einfachen Belegdateien schreibt ([Eingabeformat](docs/de/eingabeformat.md)).
 - **Kanzleibote Connector** in `connector/`: ein kleiner Dienst (Java 25, Spring Boot, GraalVM Native Image), der die Dateien einer Übergabe annimmt, prüft und jede einzeln atomar in den Ordner legt, den das Upload-Programm überwacht. Er meldet für jede Datei, ob sie wartet, hochgeladen oder abgelehnt wurde, mit dem Grund, den das Upload-Programm protokolliert hat.
-- **Der Desktop** in `desktop/`: das Gerüst eines Containers, der das Upload-Programm unter Wine ausführt, mit einer Fernansicht im Browser für die Person, die sich anmeldet. Er enthält keine Datei des Herstellers: Das Programm wird beim ersten Start nur geholt, wenn der Nutzer die Bedingungen des Herstellers annimmt.
+- **Der Desktop** in `desktop/`: ein Container, der das Upload-Programm unter Wine ausführt, mit einer Fernansicht im Browser für die Person, die sich anmeldet. Er enthält keine Datei des Herstellers: Das Programm wird beim ersten Start nur geholt, wenn der Nutzer die Bedingungen des Herstellers annimmt.
 
 ## Was das ist und was nicht
 
@@ -49,7 +49,9 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 ## Stand
 
-**Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält das Gerüst: Lizenz, Dokumentation, Regeln zum Mitmachen, Linter und die Sicherheitsprüfungen. Connector, Desktop, der Kern der App und die Frappe-Seite folgen in eigenen Pull Requests.
+**Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält die Lizenz, die Dokumentation, die Regeln zum Mitmachen, die Linter und die Sicherheitsprüfungen sowie die hier aufgeführten Teile.
+
+- **Desktop und Beispiele zur Bereitstellung:** der Desktop-Container für das Upload-Programm (keine Dateien des Herstellers; Download erst nach dem Annahmeschalter), die Beispiele zur Bereitstellung für die Desktop-Form und die Mail-Form, jeweils mit Compose und Kubernetes ([Desktop](docs/de/desktop.md), [Bereitstellung](docs/de/bereitstellung.md)). In der CI ohne das Programm des Herstellers gebaut und geprüft; die Kubernetes-Beispiele sind in keinem Cluster gelaufen.
 
 - **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die nach der Rechnungsnummer benannten einfachen Belegdateien (mit einem Stapel ohne Verknüpfungen für die neue Version des Belegspeichers) und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Ein Stapel mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege; was noch offen ist, steht auf der Seite [Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist).
 - **App, Leseseite** (`kanzleibote/`): die App mit Arbeitsbereich, Eintrag in der Leiste und Infobox, ohne DocType oder Custom Field; sie baut die Eingabe einer Übergabe für ein Unternehmen und einen Zeitraum aus den gebuchten Sales Invoices, Purchase Invoices, Journal Entries und Payment Entries und ihren Hauptbucheinträgen, macht die Einträge jedes Belegs zu Zeilen gegen seine Partei (oder sein Bankkonto), die ausgeglichen sind und keinen Steuerschlüssel tragen, braucht das unveränderliche Hauptbuch und weist je Beleg ab, was sie nicht ohne Raten übergeben kann ([ERPNext](docs/de/erpnext.md)). Die Unternehmensnummern sind ein ausdrückliches Argument, bis ihr Datensatz gebaut ist; eine Oberfläche gibt es noch nicht.
@@ -110,7 +112,7 @@ Wer die Projekte nutzt, steht bei ERP-Germany unter [Adopters](https://github.co
 
 ### Professionelle Unterstützung
 
-Für Einführung, die Einrichtung der Übergabe mit einer Kanzlei, Betrieb und Schulung: **hello@encircle360.com**
+Für Hilfe beim Betrieb Ihres eigenen Kanzleiboten für Ihr Unternehmen, bei der Einrichtung der Übergabe mit Ihrer Kanzlei und für Schulungen: **hello@encircle360.com**. Kanzleibote ist kein Dienst, der für andere betrieben wird; jedes Unternehmen betreibt seinen eigenen.
 
 ## Haftungsausschluss
 

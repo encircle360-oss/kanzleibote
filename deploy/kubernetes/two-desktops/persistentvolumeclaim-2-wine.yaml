@@ -1,0 +1,14 @@
+# THE SECOND WINE VOLUME HOLDS THE SECOND PERSON'S SIGN-IN: encrypted storage class, no shared backups, restricted
+# access, as for the first (../desktop/persistentvolumeclaim-wine.yaml).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kanzleibote-2-wine
+  labels:
+    app.kubernetes.io/name: kanzleibote-desktop-2
+spec:
+  accessModes: [ReadWriteOnce]
+  # storageClassName: <an encrypted storage class>
+  resources:
+    requests:
+      storage: 5Gi

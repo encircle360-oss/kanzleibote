@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 d88385078c71aaf83ed606978dc0335a9d7a0b9fe6fa3005b6236eb1d3e3fad0 -->
+<!-- translated from docs/en/index.md sha256 aa575fdfedd0366a612fcaf9cb412004826b90ea8791f42f1e1c91871db67a69 -->
 # Dokumentation von Kanzleibote
 
 [English](../en/index.md)
@@ -40,4 +40,7 @@ Kanzleibote ist unabhängig von der DATEV eG und enthält keine Datei von DATEV:
 - [Kanzleibote Connector](connector.md): Dateien für ein Unternehmen per HTTP an den überwachten Ordner übergeben, Unternehmen und Arten, Zustände, Fehlersuche
 - [Den Connector ohne Container betreiben](ohne-container.md): das Jar und das native Programm, glibc, eine systemd-Unit
 - [Entwicklung](entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt
+- [Desktop](desktop.md): der Container für das Upload-Programm, sein Annahmeschalter und die Sicherheit seines Wine-Volumes
+- [Anmeldung](anmeldung.md): die Anmeldung am Upload-Programm, Schritt für Schritt
+- [Bereitstellung](bereitstellung.md): die Desktop-Form und die Mail-Form, mit Compose und mit Kubernetes
 - [Haftungsausschluss](haftungsausschluss.md): keine Gewährleistung, keine Steuerberatung, die Bedingungen des Herstellers und die Verantwortung für jede Übergabe

@@ -1,0 +1,108 @@
+# SKETCH, NOT TESTED END TO END. The tested shape is one desktop (../desktop).
+#
+# A second desktop for companies that need a second person's sign-in, in a pod of its own: both desktops run under
+# the same user id, and in one process namespace each could read the other's sign-in. Its documents and status
+# claims are also mounted by the connector in the first pod, so with ReadWriteOnce storage both pods must run on
+# one node (the pod affinity below); ReadWriteMany storage lifts that.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kanzleibote-desktop-2
+  labels:
+    app.kubernetes.io/name: kanzleibote-desktop-2
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kanzleibote-desktop-2
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kanzleibote-desktop-2
+    spec:
+      automountServiceAccountToken: false
+      # Time for the program to end and Wine to write the registry with the sign-in.
+      terminationGracePeriodSeconds: 60
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: kanzleibote
+              topologyKey: kubernetes.io/hostname
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: desktop
+          image: kanzleibote-desktop
+          env:
+            - name: DESKTOP_ACCEPT_VENDOR_TERMS
+              value: "no"
+            - name: DESKTOP_VIEW_USER
+              value: desktop
+            # The remote view on the pod's loopback only: kubectl port-forward reaches it, other pods do not.
+            - name: DESKTOP_VIEW_ADDRESS
+              value: 127.0.0.1
+            - name: DESKTOP_VIEW_PASSWORD_FILE
+              value: /run/secrets/kanzleibote-view/password
+            - name: APP_AFTER_UPLOAD
+              value: archive
+            - name: TZ
+              value: Europe/Berlin
+          ports:
+            - name: remote-view
+              containerPort: 6080
+          volumeMounts:
+            - name: wine
+              mountPath: /data/wine
+            - name: documents
+              mountPath: /data/docs
+            - name: status
+              mountPath: /data/status
+            - name: shm
+              mountPath: /dev/shm
+            - name: view-password
+              mountPath: /run/secrets/kanzleibote-view
+              readOnly: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 3Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+      volumes:
+        # Holds the second person's sign-in; never shared with the first desktop or the connector.
+        - name: wine
+          persistentVolumeClaim:
+            claimName: kanzleibote-2-wine
+        - name: documents
+          persistentVolumeClaim:
+            claimName: kanzleibote-2-documents
+        - name: status
+          persistentVolumeClaim:
+            claimName: kanzleibote-2-status
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+        - name: view-password
+          secret:
+            secretName: kanzleibote
+            items:
+              - key: desktop-2-view-password
+                path: password

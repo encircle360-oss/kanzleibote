@@ -1,0 +1,12 @@
+# The second desktop's watched folders and archive; the connector mounts it too.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kanzleibote-2-documents
+  labels:
+    app.kubernetes.io/name: kanzleibote-desktop-2
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi

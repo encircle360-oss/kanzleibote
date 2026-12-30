@@ -1,0 +1,66 @@
+# SKETCH, NOT TESTED END TO END. The tested shape is one desktop (../desktop).
+#
+# The desktop shape with a second desktop for companies that need a second person's sign-in:
+#   kubectl apply -k deploy/kubernetes/two-desktops
+# Add the key desktop-2-view-password to the Secret "kanzleibote". The connector addresses the second desktop as a
+# second folder site, configured in the ConfigMap kanzleibote-sites (kanzleibote.modes.folder.sites,
+# docs/en/connector.md). The second remote view: kubectl port-forward deployment/kanzleibote-desktop-2 6081:6080
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../desktop
+  - persistentvolumeclaim-2-wine.yaml
+  - persistentvolumeclaim-2-documents.yaml
+  - persistentvolumeclaim-2-status.yaml
+  - deployment-desktop-2.yaml
+  - configmap-sites.yaml
+  - networkpolicy-desktop-2.yaml
+
+# The connector in the first pod mounts the second desktop's documents and status, never its Wine volume.
+patches:
+  - target:
+      kind: Deployment
+      name: kanzleibote
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: documents-2
+          persistentVolumeClaim:
+            claimName: kanzleibote-2-documents
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: status-2
+          persistentVolumeClaim:
+            claimName: kanzleibote-2-status
+            readOnly: true
+      - op: add
+        path: /spec/template/spec/containers/1/volumeMounts/-
+        value:
+          name: documents-2
+          mountPath: /data/second/docs
+      - op: add
+        path: /spec/template/spec/containers/1/volumeMounts/-
+        value:
+          name: status-2
+          mountPath: /data/second/status
+          readOnly: true
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: sites
+          configMap:
+            name: kanzleibote-sites
+      - op: add
+        path: /spec/template/spec/containers/1/volumeMounts/-
+        value:
+          name: sites
+          mountPath: /config
+          readOnly: true
+      - op: add
+        path: /spec/template/spec/containers/1/env/-
+        value:
+          name: SPRING_CONFIG_ADDITIONAL_LOCATION
+          value: file:/config/
