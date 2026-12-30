@@ -88,6 +88,11 @@ VOUCHER_FIELDS = {
 		"target_exchange_rate",
 	),
 }
+IMMUTABLE_LEDGER_OFF = (
+	"the immutable ledger is off (Accounts Settings, enable_immutable_ledger): without it a cancellation removes the "
+	"entries of a voucher the tax office may already have, so no hand-over is built. Turn it on before the first "
+	"hand-over"
+)
 INVOICE_TOTALS = ("base_grand_total", "base_rounded_total", "disable_rounded_total")
 
 
@@ -303,13 +308,7 @@ def read(
 	if currency != "EUR":
 		raise HandoverRefused([f"company {company}: its currency is {currency!r}; only EUR is handed over"])
 	if not frappe.db.get_single_value("Accounts Settings", "enable_immutable_ledger"):
-		raise HandoverRefused(
-			[
-				"the immutable ledger is off (Accounts Settings, enable_immutable_ledger): without it a cancellation "
-				"removes the entries of a voucher the tax office may already have, so no hand-over is built. Turn it "
-				"on before the first hand-over"
-			]
-		)
+		raise HandoverRefused([IMMUTABLE_LEDGER_OFF])
 	from erpnext.accounts.utils import get_fiscal_year
 
 	fiscal_year_start = getdate(get_fiscal_year(date_from, company=company)[1])
