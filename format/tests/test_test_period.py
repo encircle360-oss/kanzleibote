@@ -113,10 +113,11 @@ def test_test_amounts_and_partners_are_obviously_invented():
 def test_plain_export_copies_only_the_documents(test_period, tmp_path):
 	built = handover.build_plain(model.load_file(test_period / "input.json"))
 	written = handover.write(built, tmp_path / "plain")
-	assert sorted(p.name for p in written) == ["TEST_AR_0001.pdf", "TEST_ER_0001.pdf", "TEST_SO_0001.pdf"]
+	assert sorted(p.name for p in written) == ["TEST-AR-0001.pdf", "TEST-ER-0001.pdf", "TEST-SO-0001.pdf"]
 	assert sorted(p.name for p in (tmp_path / "plain").iterdir()) == sorted(p.name for p in written)
 	for path in written:
-		assert path.read_bytes() == (test_period / "pdfs" / path.name).read_bytes()
+		source = test_period / "pdfs" / path.name.replace("-", "_")
+		assert path.read_bytes() == source.read_bytes()
 
 
 @pytest.mark.parametrize(

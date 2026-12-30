@@ -130,26 +130,29 @@ def test_two_files_with_one_name_in_a_package_are_refused(example):
 		document_package.zip_bytes(b"<x/>", part, CREATED_AT)
 
 
-def test_plain_files_need_ascii_and_unique_names(write_input, tmp_path):
+def test_plain_files_are_named_by_the_invoice_number_and_never_collide(write_input):
 	def mutate(d):
-		other = tmp_path / "other"
-		other.mkdir()
-		(other / "er-2026-0041.pdf").write_bytes(b"%PDF-1.4 invented")
-		(tmp_path / "variant" / "pdfs" / "bürobedarf.pdf").write_bytes(b"%PDF-1.4 invented")
-		d["vouchers"][1]["attachments"] = [str(other / "er-2026-0041.pdf"), "pdfs/bürobedarf.pdf"]
+		# Two suppliers may use the same invoice number; the second file then carries its voucher number too.
+		d["bookings"][2]["document_number"] = "RE/0815"
+		d["bookings"][3]["document_number"] = "RE/0815"
+		d["bookings"][0]["document_number"] = "RE/0815"
+		d["bookings"][1]["document_number"] = "RE/0815"
 
-	period = model.load_file(write_input(mutate))
-	with pytest.raises(HandoverRefused) as exc:
-		plain_files.collect(period)
-	text = str(exc.value)
-	assert "is not ASCII" in text and "two different files are named 'er-2026-0041.pdf'" in text
+	names = [name for name, _ in plain_files.collect(model.load_file(write_input(mutate)))]
+	assert "RE_0815.pdf" in names and "RE_0815_ER-2026-0042.pdf" in names
+	assert "RE_0815_ER-2026-0042_2.pdf" in names
+	assert len(names) == len(set(names)) == 5
 
 
-def test_the_same_file_twice_is_one_plain_file(write_input):
-	period = model.load_file(
-		write_input(lambda d: d["vouchers"][1].update(attachments=["pdfs/er-2026-0041.pdf"]))
-	)
-	assert [name for name, _ in plain_files.collect(period)].count("er-2026-0041.pdf") == 1
+def test_a_voucher_without_rows_or_usable_number_is_named_by_its_voucher_number(write_input):
+	def mutate(d):
+		d["bookings"] = [b for b in d["bookings"] if b["voucher"] != "JV-2026-0011"]
+		d["vouchers"][0]["number"] = "ER-2026-0041"
+
+	names = [name for name, _ in plain_files.collect(model.load_file(write_input(mutate)))]
+	assert "BK-2026-0011.pdf" in names
+	assert plain_files.stem("§§§", "X 1") == "X_1"
+	assert plain_files.stem("§§§", "§") == "document"
 
 
 def test_a_handover_file_reads_its_source(tmp_path):

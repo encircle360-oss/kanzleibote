@@ -69,14 +69,20 @@ def test_build_with_options(write_input, tmp_path):
 	assert len(state["documents"]["other|BK-2026-0011"]["superseded"]) == 1
 
 
-def test_new_store_version_refuses_check_and_build_but_writes_plain_files(write_input, tmp_path, capsys):
+def test_new_store_version_builds_a_batch_without_links_and_the_plain_files(write_input, tmp_path, capsys):
 	inp = write_input(lambda d: d["company"].update(store_version="new"))
-	for command in ("check", "build"):
-		assert main([command, str(inp), "--out", str(tmp_path / "o")]) == 2
-	assert "plain hand-over" in capsys.readouterr().err
+	assert main(["check", str(inp), "--out", str(tmp_path / "o")]) == 0
+	assert not (tmp_path / "o").exists()
+	assert "Would write 4 documents and 6 booking rows" in capsys.readouterr().out
+	assert main(["build", str(inp), "--out", str(tmp_path / "o")]) == 0
+	names = sorted(path.name for path in (tmp_path / "o").iterdir())
+	assert "EXTF_Buchungsstapel_2026-11.csv" in names and len(names) == 6
+	assert "document-ids.json" not in names and not any(name.startswith("package-") for name in names)
+	captured = capsys.readouterr()
+	assert "document-ids.json" not in captured.out and "no document links" in captured.err
 	assert main(["plain", str(inp), "--out", str(tmp_path / "p"), "--extended-file-types"]) == 0
 	assert len(list((tmp_path / "p").iterdir())) == 5
-	assert "Wrote 5 documents and 0 booking rows" in capsys.readouterr().out
+	assert "Wrote 4 documents and 0 booking rows" in capsys.readouterr().out
 
 
 def test_unreadable_input_is_refused(tmp_path, capsys):
