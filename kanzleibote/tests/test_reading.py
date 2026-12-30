@@ -22,6 +22,33 @@ def setUpModule():
 	site_data.make()
 
 
+def nothing_handed_over(vouchers) -> dict:
+	return {}
+
+
+def read(company, first, last, settings, handed_over=nothing_handed_over, **values):
+	"""The read side with the records of earlier hand-overs a test gives, none by default."""
+	return reading.read(company, first, last, settings, handed_over, **values)
+
+
+def build(company, first, last, settings, handed_over=nothing_handed_over, state=None, **values):
+	"""Read and build with the state of document ids a test gives, none by default."""
+	return reading.build(company, first, last, settings, handed_over, lambda sources: state, **values)
+
+
+def records_of(built) -> dict:
+	"""What a hand-over built here handed over, as the app's records of submitted hand-overs give it."""
+	return {
+		key.removeprefix("source:"): {
+			"period": entry["period"],
+			"handover": "KBM-TEST",
+			"sha256": entry["sha256"],
+			"document_id": entry["guid"],
+		}
+		for key, entry in built.handover.document_ids.vouchers.items()
+	}
+
+
 def month(number: int) -> tuple[str, str]:
 	first = f"2026-{number:02d}-01"
 	return first, str(frappe.utils.get_last_day(first))
@@ -36,7 +63,7 @@ def rows_of(data: dict, voucher: str | None = None) -> list[tuple[str, str, str,
 
 
 def batch_rows(built) -> list[list[str]]:
-	batch = next(file for file in built.files if file.name.endswith(".csv"))
+	batch = next(file for file in built.handover.files if file.name.endswith(".csv"))
 	return list(csv.reader(io.StringIO(batch.data().decode("cp1252"), newline=""), delimiter=";"))[2:]
 
 
@@ -45,9 +72,9 @@ class InvoicesTest(SiteTestCase):
 		first, last = month(1)
 		invoice = site_data.simple_sales_invoice("2026-01-05")
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, last, SETTINGS)
+			read(site_data.COMPANY, first, last, SETTINGS)
 		self.assertIn(f"Sales Invoice {invoice.name}: has no document image", refused.exception.problems[0])
-		result = reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice))
+		result = read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice))
 		self.assertEqual(
 			rows_of(result.data), [("100.00", "H", "8401", "10001", ""), ("19.00", "H", "1776", "10001", "")]
 		)
@@ -71,7 +98,7 @@ class InvoicesTest(SiteTestCase):
 			[site_data._item(100, "income_account", "8401"), site_data._item(50, "income_account", "8300")],
 			[site_data._tax("1776", amount=19), site_data._tax("1771", amount=3.5)],
 		)
-		data = reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
+		data = read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
 		self.assertEqual(
 			rows_of(data),
 			[
@@ -101,7 +128,7 @@ class InvoicesTest(SiteTestCase):
 			],
 			[site_data._tax("1776", rate=19)],
 		)
-		data = reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
+		data = read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
 		self.assertEqual(
 			rows_of(data),
 			[
@@ -123,9 +150,7 @@ class InvoicesTest(SiteTestCase):
 			return_against=invoice.name,
 			update_outstanding_for_self=0,
 		)
-		data = reading.read(
-			site_data.COMPANY, first, last, SETTINGS, releases=released(invoice, credit_note)
-		).data
+		data = read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice, credit_note)).data
 		voucher = f"Sales Invoice {credit_note.name}"
 		self.assertEqual(
 			rows_of(data, voucher),
@@ -143,7 +168,7 @@ class InvoicesTest(SiteTestCase):
 		)
 		attached = site_data.attach(invoice, "RE-2026-0815.pdf")
 		site_data.attach(invoice, "notiz.txt", b"invented note")
-		result = reading.read(site_data.COMPANY, first, last, SETTINGS)
+		result = read(site_data.COMPANY, first, last, SETTINGS)
 		self.assertEqual(
 			rows_of(result.data), [("100.00", "S", "4930", "70001", ""), ("19.00", "S", "1576", "70001", "")]
 		)
@@ -157,33 +182,36 @@ class InvoicesTest(SiteTestCase):
 		self.assertEqual((voucher["kind"], voucher["gross_amount"]), ("incoming_invoice", "119.00"))
 		self.assertEqual({b["document_number"] for b in result.data["bookings"]}, {"RE-2026-0815"})
 
-		built = reading.build(
+		built = build(
 			site_data.COMPANY, first, last, SETTINGS, created_at=datetime(2026, 5, 2, 9), require_schema=False
 		)
-		self.assertEqual(built.names(), ["package-2026-04.zip", "EXTF_Buchungsstapel_2026-04.csv"])
-		package = zipfile.ZipFile(io.BytesIO(built.files[0].data()))
+		self.assertEqual(built.handover.names(), ["package-2026-04.zip", "EXTF_Buchungsstapel_2026-04.csv"])
+		package = zipfile.ZipFile(io.BytesIO(built.handover.files[0].data()))
 		self.assertEqual(len(package.namelist()), 2)
-		state = built.document_ids.to_state()
+		self.assertEqual(built.files, {os.path.abspath(attached.get_full_path()): attached.name})
+		self.assertEqual(built.data, result.data)
+		self.assertTrue(built.format_version)
+		state = built.handover.document_ids.to_state()
 		(entry,) = state["vouchers"].values()
 		self.assertEqual({row[19] for row in batch_rows(built)}, {f'BEDI "{entry["guid"]}"'})
 		self.assertEqual(list(state["vouchers"]), [f"source:Purchase Invoice {invoice.name}"])
 
-		unlinked = reading.build(
+		unlinked = build(
 			site_data.COMPANY,
 			first,
 			last,
 			{**SETTINGS, "store_version": "new"},
 			created_at=datetime(2026, 5, 2, 9),
 		)
-		self.assertEqual({entry["guid"] for entry in unlinked.document_ids.vouchers.values()}, {None})
-		self.assertEqual(unlinked.names(), ["RE-2026-0815.pdf", "EXTF_Buchungsstapel_2026-04.csv"])
+		self.assertEqual(
+			{entry["guid"] for entry in unlinked.handover.document_ids.vouchers.values()}, {None}
+		)
+		self.assertEqual(unlinked.handover.names(), ["RE-2026-0815.pdf", "EXTF_Buchungsstapel_2026-04.csv"])
 		self.assertEqual({(row[10], row[19]) for row in batch_rows(unlinked)}, {("RE-2026-0815", "")})
 
 		# A file attached after the hand-over does not change the voucher: its id stands for the files of then.
 		site_data.attach(invoice, "nachtrag.pdf", site_data.minimal_pdf("A later page"))
-		again = reading.read(
-			site_data.COMPANY, first, last, SETTINGS, built.document_ids.confirmed().to_state()
-		)
+		again = read(site_data.COMPANY, first, last, SETTINGS, lambda vouchers: records_of(built))
 		self.assertEqual(again.data["vouchers"][0]["file"], os.path.abspath(attached.get_full_path()))
 		self.assertTrue(any("attached after its first hand-over are left out" in n for n in again.notes))
 
@@ -195,7 +223,7 @@ class InvoicesTest(SiteTestCase):
 		os.environ["KANZLEIBOTE_XSD_DIR"] = frappe.get_site_path("private", "kanzleibote-no-schema")
 		try:
 			with self.assertRaises(HandoverRefused) as refused:
-				reading.build(site_data.COMPANY, first, last, SETTINGS)
+				build(site_data.COMPANY, first, last, SETTINGS)
 			self.assertIn("which this build requires", refused.exception.problems[0])
 		finally:
 			if before is None:
@@ -208,7 +236,7 @@ class InvoicesTest(SiteTestCase):
 		invoice = site_data.purchase_invoice(
 			"2026-05-04", [site_data._tax("1577", rate=19), site_data._tax("1787", rate=19, deduct=True)]
 		)
-		data = reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
+		data = read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
 		self.assertEqual(
 			rows_of(data), [("100.00", "S", "4930", "70001", ""), ("19.00", "S", "1577", "1787", "")]
 		)
@@ -225,7 +253,7 @@ class InvoicesTest(SiteTestCase):
 			paid_amount=119,
 			base_paid_amount=119,
 		)
-		data = reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
+		data = read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
 		self.assertEqual(
 			rows_of(data), [("100.00", "S", "4930", "1000", ""), ("19.00", "S", "1576", "1000", "")]
 		)
@@ -261,7 +289,7 @@ class PaymentsAndJournalsTest(SiteTestCase):
 		payment = site_data.payment_with_discount(
 			invoice, "2026-06-08", 116.62, [("8730", 2.00), ("1776", 0.38)]
 		)
-		data = reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
+		data = read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice)).data
 		voucher = f"Payment Entry {payment.name}"
 		(found,) = [v for v in data["vouchers"] if v["id"] == voucher]
 		self.assertEqual(
@@ -286,7 +314,7 @@ class PaymentsAndJournalsTest(SiteTestCase):
 			"2026-06-21", [site_data._item(200, "income_account", "8401")], [site_data._tax("1776", rate=19)]
 		)
 		payment = site_data.payment_of([one, two], "2026-06-23", [119, 238], 357)
-		data = reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(one, two)).data
+		data = read(site_data.COMPANY, first, last, SETTINGS, releases=released(one, two)).data
 		voucher = f"Payment Entry {payment.name}"
 		self.assertEqual(
 			[
@@ -311,9 +339,7 @@ class PaymentsAndJournalsTest(SiteTestCase):
 			update_outstanding_for_self=1,
 		)
 		payment = site_data.payment_of([invoice, credit_note], "2026-06-28", [238, -119], 119)
-		data = reading.read(
-			site_data.COMPANY, first, last, SETTINGS, releases=released(invoice, credit_note)
-		).data
+		data = read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice, credit_note)).data
 		voucher = f"Payment Entry {payment.name}"
 		rows = [
 			(b["amount"], b["side"], b["account"], b["contra_account"], b["document_number"])
@@ -340,7 +366,7 @@ class PaymentsAndJournalsTest(SiteTestCase):
 			},
 		)
 		payment = site_data.advance_received("2026-07-21", 119)
-		data = reading.read(site_data.COMPANY, first, last, SETTINGS).data
+		data = read(site_data.COMPANY, first, last, SETTINGS).data
 		self.assertEqual(rows_of(data), [("119.00", "H", "1710", "1200", "")])
 		(voucher,) = data["vouchers"]
 		self.assertEqual(voucher["id"], f"Payment Entry {payment.name}")
@@ -360,9 +386,9 @@ class PaymentsAndJournalsTest(SiteTestCase):
 			],
 		)
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, last, SETTINGS)
+			read(site_data.COMPANY, first, last, SETTINGS)
 		self.assertIn("have no centre", refused.exception.problems[0])
-		data = reading.read(site_data.COMPANY, first, last, {**SETTINGS, "clearing_account": "1360"}).data
+		data = read(site_data.COMPANY, first, last, {**SETTINGS, "clearing_account": "1360"}).data
 		self.assertEqual(
 			rows_of(data),
 			[
@@ -372,7 +398,7 @@ class PaymentsAndJournalsTest(SiteTestCase):
 				("70.00", "S", "4970", "1360", ""),
 			],
 		)
-		result = reading.read(site_data.COMPANY, first, last, {**SETTINGS, "pairing_fallback": "greedy"})
+		result = read(site_data.COMPANY, first, last, {**SETTINGS, "pairing_fallback": "greedy"})
 		self.assertEqual(
 			rows_of(result.data),
 			[
@@ -388,11 +414,11 @@ class PaymentsAndJournalsTest(SiteTestCase):
 	def test_a_journal_entry_with_one_line_on_each_side_and_its_cost_centre(self):
 		first, last = month(8)
 		site_data.journal_entry("2026-08-31", [(account("4970"), 12.5, 0), (account("1200"), 0, 12.5)])
-		data = reading.read(site_data.COMPANY, first, last, SETTINGS).data
+		data = read(site_data.COMPANY, first, last, SETTINGS).data
 		self.assertEqual(rows_of(data), [("12.50", "S", "4970", "1200", "")])
 		self.assertNotIn("cost_center", data["bookings"][0])
 		mapped = {**SETTINGS, "cost_centers": {site_data.cost_center(): "100"}}
-		data = reading.read(site_data.COMPANY, first, last, mapped).data
+		data = read(site_data.COMPANY, first, last, mapped).data
 		self.assertEqual(data["bookings"][0]["cost_center"], "100")
 
 	def test_an_opening_entry_is_refused(self):
@@ -401,7 +427,7 @@ class PaymentsAndJournalsTest(SiteTestCase):
 			"2026-08-11", [(account("1200"), 500, 0), (account("1000"), 0, 500)], is_opening="Yes"
 		)
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, last, SETTINGS)
+			read(site_data.COMPANY, first, last, SETTINGS)
 		self.assertIn(f"Journal Entry {entry.name}: is an opening entry", refused.exception.problems[0])
 
 
@@ -412,7 +438,7 @@ class RefusalsTest(SiteTestCase):
 			"2026-09-15", [(account("4970"), 5, 0), (site_data.unnumbered_cash(), 0, 5)]
 		)
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, last, SETTINGS)
+			read(site_data.COMPANY, first, last, SETTINGS)
 		problem = refused.exception.problems[0]
 		self.assertTrue(problem.startswith(f"Journal Entry {entry.name}: entry "))
 		self.assertIn("has no account number", problem)
@@ -423,7 +449,7 @@ class RefusalsTest(SiteTestCase):
 			"2026-10-05", [site_data._tax("1576", rate=19)], supplier="Muster Ohne Nummer"
 		)
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, last, SETTINGS)
+			read(site_data.COMPANY, first, last, SETTINGS)
 		self.assertIn("is no debtor or creditor number", refused.exception.problems[0])
 
 	def test_an_automatic_account_is_refused_unless_key_40_is_allowed(self):
@@ -432,9 +458,9 @@ class RefusalsTest(SiteTestCase):
 			"2026-11-03", [site_data._item(100, "income_account", "8400")], [site_data._tax("1776", rate=19)]
 		)
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice))
+			read(site_data.COMPANY, first, last, SETTINGS, releases=released(invoice))
 		self.assertIn("8400 are automatic accounts", refused.exception.problems[0])
-		data = reading.read(
+		data = read(
 			site_data.COMPANY,
 			first,
 			last,
@@ -448,7 +474,7 @@ class RefusalsTest(SiteTestCase):
 	def test_a_hand_over_needs_the_immutable_ledger(self):
 		frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", 0)
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, *month(1), SETTINGS)
+			read(site_data.COMPANY, *month(1), SETTINGS)
 		self.assertIn("the immutable ledger is off", refused.exception.problems[0])
 
 	def test_cancellations_with_the_immutable_ledger(self):
@@ -460,23 +486,23 @@ class RefusalsTest(SiteTestCase):
 		invoice.reload()
 		invoice.cancel()
 		ref = f"Sales Invoice {invoice.name}"
-		result = reading.read(site_data.COMPANY, first, day, SETTINGS)
+		result = read(site_data.COMPANY, first, day, SETTINGS)
 		self.assertEqual(result.data["vouchers"], [])
 		self.assertIn(f"{ref}: cancelled within the period; it and its reversal are left out", result.notes)
 
-		state = {
-			"format": "kanzleibote-document-ids/2",
-			"client": "1001/1",
-			"purpose": "real",
-			"vouchers": {f"source:{ref}": {"guid": None, "sha256": [], "issued": "x", "period": "2026-09"}},
-		}
+		records = {ref: {"period": "2026-09", "handover": "KBM-2026-09", "sha256": [], "document_id": None}}
+
+		def handed_over(vouchers):
+			self.assertIn(("Sales Invoice", invoice.name), vouchers)
+			return records
+
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, day, SETTINGS, state)
+			read(site_data.COMPANY, first, day, SETTINGS, handed_over)
 		self.assertIn(
 			f"{ref}: was handed over in period 2026-09 and is cancelled since", refused.exception.problems[0]
 		)
 		self.assertIn("settled_cancellations", refused.exception.problems[0])
-		result = reading.read(site_data.COMPANY, first, day, SETTINGS, state, settled_cancellations=[ref])
+		result = read(site_data.COMPANY, first, day, SETTINGS, handed_over, settled_cancellations=[ref])
 		self.assertTrue(any("settled outside the hand-over" in note for note in result.notes))
 
 	def test_a_voucher_cancelled_in_a_later_period_is_refused_in_its_own(self):
@@ -486,7 +512,7 @@ class RefusalsTest(SiteTestCase):
 		invoice.cancel()
 		first, last = str(get_first_day(earlier)), str(frappe.utils.get_last_day(earlier))
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, first, last, SETTINGS)
+			read(site_data.COMPANY, first, last, SETTINGS)
 		self.assertIn(
 			"only part of it, the original or its reversal, falls into this period",
 			refused.exception.problems[0],
@@ -502,13 +528,13 @@ class RefusalsTest(SiteTestCase):
 		currency = frappe.db.get_value("Company", site_data.COMPANY, "default_currency")
 		frappe.db.set_value("Company", site_data.COMPANY, "default_currency", "USD", update_modified=False)
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, *month(1), SETTINGS)
+			read(site_data.COMPANY, *month(1), SETTINGS)
 		self.assertIn("only EUR", refused.exception.problems[0])
 		frappe.db.set_value("Company", site_data.COMPANY, "default_currency", currency, update_modified=False)
 
 	def test_wrong_settings_are_refused_before_anything_is_read(self):
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.read(site_data.COMPANY, *month(1), {**SETTINGS, "account_length": 3})
+			read(site_data.COMPANY, *month(1), {**SETTINGS, "account_length": 3})
 		self.assertIn("'account_length'", refused.exception.problems[0])
 
 
@@ -535,10 +561,8 @@ class CompaniesTest(SiteTestCase):
 				site_data.journal_entry("2026-04-04", [(account("4970"), 25, 0), (account("1200"), 0, 25)]),
 			)
 		second_settings = {**SETTINGS, "client_number": 2}
-		one = reading.read(site_data.COMPANY, first, last, SETTINGS, releases=released(*own[:2])).data
-		two = reading.read(
-			site_data.SECOND_COMPANY, first, last, second_settings, releases=released(*other[:2])
-		).data
+		one = read(site_data.COMPANY, first, last, SETTINGS, releases=released(*own[:2])).data
+		two = read(site_data.SECOND_COMPANY, first, last, second_settings, releases=released(*other[:2])).data
 		self.assertEqual({v["number"] for v in one["vouchers"]}, {document.name for document in own})
 		self.assertEqual({v["number"] for v in two["vouchers"]}, {document.name for document in other})
 		self.assertEqual(
@@ -554,7 +578,7 @@ class CompaniesTest(SiteTestCase):
 		self.assertEqual(one["company"]["client_number"], 1)
 		self.assertEqual(two["company"]["client_number"], 2)
 
-		built_one = reading.build(
+		built_one = build(
 			site_data.COMPANY,
 			first,
 			last,
@@ -563,7 +587,7 @@ class CompaniesTest(SiteTestCase):
 			releases=released(*own[:2]),
 			require_schema=False,
 		)
-		built_two = reading.build(
+		built_two = build(
 			site_data.SECOND_COMPANY,
 			first,
 			last,
@@ -572,14 +596,17 @@ class CompaniesTest(SiteTestCase):
 			releases=released(*other[:2]),
 			require_schema=False,
 		)
-		self.assertEqual((built_one.document_ids.client, built_two.document_ids.client), ("1001/1", "1001/2"))
+		self.assertEqual(
+			(built_one.handover.document_ids.client, built_two.handover.document_ids.client),
+			("1001/1", "1001/2"),
+		)
 		with self.assertRaises(HandoverRefused) as refused:
-			reading.build(
+			build(
 				site_data.SECOND_COMPANY,
 				first,
 				last,
 				second_settings,
-				built_one.document_ids.to_state(),
+				state=built_one.handover.document_ids.to_state(),
 				releases=released(*other[:2]),
 				require_schema=False,
 			)

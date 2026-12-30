@@ -145,6 +145,54 @@ class SettingsTest(TestCase):
 		with self.assertRaises(HandoverRefused):
 			company_settings.read(["no"])
 
+	def test_the_settings_of_a_record_with_its_options_and_accounts_by_number(self):
+		raw = company_settings.from_record(
+			{
+				"adviser_number": 1001,
+				"client_number": 1,
+				"account_length": 4,
+				"chart": "SKR03",
+				"store_version": "New",
+				"batch_lock": 1,
+				"document_state": "Inbox",
+				"tax_accounts": ["1776", "1576"],
+				"automatic_accounts": ["8400"],
+				"automatic_accounts_mode": "Tax Key 40",
+				"clearing_account": "1360",
+				"pairing_fallback": "In Order",
+				"intra_community_accounts": ["8125"],
+				"cost_centers": {"Vertrieb - KBM": "100"},
+			},
+			"test",
+		)
+		chosen = company_settings.read(raw)
+		self.assertEqual(
+			(
+				chosen.store_version,
+				chosen.batch_lock,
+				chosen.document_state,
+				chosen.automatic_accounts_mode,
+				chosen.pairing_fallback,
+				chosen.purpose,
+				chosen.clearing_account,
+			),
+			("new", True, "inbox", "key_40", "greedy", "test", "1360"),
+		)
+		self.assertEqual(raw["tax_accounts"], ["1576", "1776"])
+		self.assertEqual(chosen.cost_centers, {"Vertrieb - KBM": "100"})
+		self.assertEqual(chosen.intra_community_accounts, frozenset({"8125"}))
+
+	def test_an_option_the_form_does_not_offer_is_refused_by_read(self):
+		raw = company_settings.from_record({**RAW, "store_version": "Neu", "pairing_fallback": None}, "real")
+		self.assertEqual(
+			(raw["store_version"], raw["clearing_account"], raw["cost_centers"]), ("Neu", "", {})
+		)
+		self.assertNotIn("pairing_fallback", raw)
+		with self.assertRaises(HandoverRefused) as refused:
+			company_settings.read(raw)
+		self.assertEqual(len(refused.exception.problems), 1)
+		self.assertIn("'store_version'", refused.exception.problems[0])
+
 
 class InputTest(TestCase):
 	def test_an_invoice_becomes_a_voucher_with_its_rows(self):
@@ -234,7 +282,7 @@ class InputTest(TestCase):
 			{**RAW, "batch_lock": True, "store_version": "new", "document_state": "inbox", "purpose": "test"}
 		)
 		data = build_input(journal_entry(), settings=chosen)
-		self.assertEqual(data["batch"], {"description": "Buchungsstapel 2026-11", "lock": True})
+		self.assertEqual(data["batch"], {"description": "TEST Buchungsstapel 2026-11", "lock": True})
 		self.assertEqual((data["purpose"], data["documents"]), ("test", {"state": "inbox"}))
 		self.assertEqual(data["company"]["store_version"], "new")
 

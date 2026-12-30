@@ -203,7 +203,60 @@ def make() -> None:
 					"enabled": 1,
 				}
 			).insert(ignore_permissions=True)
+	for company, client_number in ((COMPANY, 1), (SECOND_COMPANY, 2)):
+		tax_adviser_settings(company, client_number)
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the data stands under every test class
+
+
+TAX_ACCOUNTS = ("1576", "1577", "1771", "1776", "1787")
+
+
+def tax_adviser_settings(company: str = COMPANY, client_number: int = 1):
+	"""The Tax Adviser Settings of a company with the numbers of SETTINGS, its accounts linked by number."""
+	if frappe.db.exists("Tax Adviser Settings", company):
+		return frappe.get_doc("Tax Adviser Settings", company)
+	with use_company(company):
+		return frappe.get_doc(
+			{
+				"doctype": "Tax Adviser Settings",
+				"company": company,
+				"adviser_number": 1001,
+				"client_number": client_number,
+				"account_length": 4,
+				"chart": "SKR03",
+				"tax_accounts": [{"account": account(number)} for number in TAX_ACCOUNTS],
+				"automatic_accounts": [{"account": account("8400")}],
+			}
+		).insert(ignore_permissions=True)
+
+
+def make_user(email: str, roles: list[str], companies: list[str] = ()) -> str:
+	"""A desk user with the roles, limited by User Permission to the companies given."""
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "Kanzleibote",
+				"send_welcome_email": 0,
+				"roles": [{"role": role} for role in roles],
+			}
+		).insert(ignore_permissions=True)
+	for company in companies:
+		frappe.get_doc(
+			{"doctype": "User Permission", "user": email, "allow": "Company", "for_value": company}
+		).insert(ignore_permissions=True)
+	return email
+
+
+@contextmanager
+def as_user(email: str):
+	before = frappe.session.user
+	frappe.set_user(email)
+	try:
+		yield
+	finally:
+		frappe.set_user(before)
 
 
 def _item(rate, account_field: str, number: str, qty: float = 1, **values) -> dict:

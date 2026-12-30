@@ -219,6 +219,8 @@ jobs:
       - name: Remove the app and check the site without it
         working-directory: /home/runner/frappe-bench
         run: |
+          (cd sites && ../env/bin/python -m kanzleibote.tests.ci test_site leave_records_on_the_site)
+          bench --site test_site set-config kanzleibote_remove_handovers 1
           bench --site test_site uninstall-app kanzleibote --yes --no-backup
           (cd sites && ../env/bin/python -m kanzleibote.tests.ci test_site check_the_site_without_the_app)
           bench --site test_site migrate

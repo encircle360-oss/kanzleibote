@@ -1,11 +1,12 @@
-"""The menu of the module, read from the files without a bench: the sidebar links the workspace and the lists of
-ERPNext a hand-over is read from, each with an icon the desk has; the workspace leads to the same; the rail of ERPNext
-gets one entry for the sidebar; the block about the app stays at the bottom of the workspace.
+"""The menu of the module, read from the files without a bench: the sidebar links the workspace, every list and report
+of the app and the lists of ERPNext a hand-over is read from, each with an icon the desk has; the workspace leads to
+the same; the rail of ERPNext gets one entry for the sidebar; the block about the app stays at the bottom of the
+workspace.
 
 ERPNext shapes the sidebar of a module (erpnext/accounts/sidebar/accounts/accounts.json) as links with an icon of their
 own, the workspace first. An icon is a symbol of the sprites the desk loads: those of Frappe and ERPNext, pinned in
-desk_symbols.txt, and the app's own (app_include_icons in hooks.py). The app has no DocType or report of its own;
-its menu leads to the documents of ERPNext a hand-over reads (READ)."""
+desk_symbols.txt, and the app's own (app_include_icons in hooks.py). After its own lists the menu leads to the
+documents of ERPNext a hand-over reads (READ)."""
 
 import csv
 import json
@@ -27,7 +28,14 @@ ASSETS = "/assets/kanzleibote/"
 SVG = "{http://www.w3.org/2000/svg}"
 # The desk cuts a label after about 22 characters, in the sidebar as on a shortcut card.
 LONGEST_LABEL = 20
-WORKSPACE_ROLES = {"Accounts Manager", "Accounts User", "Auditor", "System Manager"}
+WORKSPACE_ROLES = {
+	"Accounts Manager",
+	"Accounts User",
+	"Auditor",
+	"System Manager",
+	"Kanzleibote Manager",
+	"Kanzleibote User",
+}
 # The documents of ERPNext a hand-over is read from.
 READ = {
 	("DocType", "Sales Invoice"),
@@ -100,9 +108,14 @@ class SidebarMenuTest(TestCase):
 		self.assertEqual(sorted(offered() - linked), [], "missing from the sidebar")
 		self.assertEqual(sorted(linked - offered() - READ), [], "neither of the app nor extended by it")
 
-	def test_the_app_has_no_doctype_or_report_and_links_what_a_hand_over_reads(self):
-		self.assertEqual(offered(), set())
-		self.assertEqual(self.links() - {("Workspace", read_json(WORKSPACE)["name"])}, READ)
+	def test_the_lists_of_the_app_come_before_what_a_hand_over_reads(self):
+		self.assertEqual(
+			{("DocType", name) for name in ("Handover", "Tax Adviser Settings", "Document Store ID")},
+			offered(),
+		)
+		order = [(item["link_type"], item["link_to"]) for item in self.items[1:]]
+		self.assertEqual(set(order[: len(offered())]), offered())
+		self.assertEqual(set(order[len(offered()) :]), READ)
 
 	def test_names_each_entry_once_with_its_own_icon_the_desk_has(self):
 		targets = Counter((item["link_type"], item["link_to"]) for item in self.items)

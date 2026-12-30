@@ -21,6 +21,7 @@ GERMAN_NAMES = {
 	"input-format.md": "eingabeformat.md",
 	"erpnext.md": "erpnext.md",
 	"format-package.md": "formatpaket.md",
+	"user-guide.md": "anleitung.md",
 }
 # The pages outside docs/ that have a German mirror next to them.
 ROOT_PAGES = {ROOT / "README.md": ROOT / "README.de.md", ROOT / "CHANGELOG.md": ROOT / "CHANGELOG.de.md"}
