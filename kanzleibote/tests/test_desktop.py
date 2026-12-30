@@ -73,22 +73,58 @@ class StatusWriterTest(TestCase):
 		self.assertIsNone(session["credentialWrittenAt"])
 		self.assertTrue(session["updatedAt"].endswith("Z"))
 
-	def test_the_newest_log_files_of_the_program_are_copied_and_older_copies_removed(self):
+	def write_logs(self, source, days, kinds=("final", "state", "details")):
+		"""The program's three logs per day, written in the order details, state, final, so that by write time a
+		details log can be newer than the final log of the same or an earlier day."""
+		source.mkdir(exist_ok=True)
+		moment = 1_700_000_000
+		for day in days:
+			for kind in kinds:
+				log = source / f"{kind}{day}.log"
+				log.write_text(f"{kind} {day}\n", encoding="utf-8")
+				moment += 60
+				os.utime(log, (moment, moment))
+
+	def test_the_final_and_state_logs_of_the_last_three_days_are_copied(self):
 		source, target = self.folder / "LOG", self.folder / "status" / "log"
-		source.mkdir()
-		for number in range(7):
-			log = source / f"program-{number}.log"
-			log.write_text(f"line {number}\n", encoding="utf-8")
-			os.utime(log, (1_700_000_000 + number, 1_700_000_000 + number))
+		self.write_logs(source, ("20261227", "20261228", "20261229", "20261230", "20261231"))
 		(source / "notes.txt").write_text("not a log\n", encoding="utf-8")
 		target.mkdir(parents=True)
-		(target / "program-old.log").write_text("gone\n", encoding="utf-8")
+		(target / "final20261201.log").write_text("gone\n", encoding="utf-8")
 		self.writer.copy_logs(source, target)
 		self.assertEqual(
 			sorted(path.name for path in target.iterdir()),
-			[f"program-{number}.log" for number in range(2, 7)],
+			sorted(
+				f"{kind}{day}.log"
+				for kind in ("final", "state")
+				for day in ("20261229", "20261230", "20261231")
+			),
 		)
-		self.assertEqual((target / "program-6.log").read_text(encoding="utf-8"), "line 6\n")
+		self.assertEqual((target / "final20261231.log").read_text(encoding="utf-8"), "final 20261231\n")
+
+	def test_many_newer_details_logs_never_push_out_a_final_log(self):
+		source, target = self.folder / "LOG", self.folder / "status" / "log"
+		self.write_logs(source, ("20261230", "20261231"), kinds=("final", "state"))
+		for number in range(10):
+			details = source / f"details2026123{number % 2}.log"
+			details.write_text("details\n", encoding="utf-8")
+			os.utime(details, (1_800_000_000 + number, 1_800_000_000 + number))
+		self.writer.copy_logs(source, target)
+		names = {path.name for path in target.iterdir()}
+		self.assertLessEqual({"final20261230.log", "final20261231.log", "state20261231.log"}, names)
+		self.assertFalse([name for name in names if name.startswith("details")])
+
+	def test_a_grown_log_is_copied_again(self):
+		source, target = self.folder / "LOG", self.folder / "status" / "log"
+		self.write_logs(source, ("20261231",), kinds=("final",))
+		self.writer.copy_logs(source, target)
+		log = source / "final20261231.log"
+		log.write_text("final 20261231\nsecond line\n", encoding="utf-8")
+		os.utime(log, (1_900_000_000, 1_900_000_000))
+		self.writer.copy_logs(source, target)
+		self.assertEqual(
+			(target / "final20261231.log").read_text(encoding="utf-8"), "final 20261231\nsecond line\n"
+		)
 
 	def test_the_status_is_readable_for_the_group_only(self):
 		"""The connector runs under its own user id in the desktop's group: it reads the status through the group,
@@ -96,12 +132,12 @@ class StatusWriterTest(TestCase):
 		status, source = self.folder / "status", self.folder / "LOG"
 		status.mkdir()
 		source.mkdir()
-		(source / "program.log").write_text("line\n", encoding="utf-8")
+		(source / "final20261231.log").write_text("line\n", encoding="utf-8")
 		self.writer.write(status / "session.json", self.writer.session(self.folder / "missing.reg"))
 		self.writer.copy_logs(source, status / "log")
 		self.assertEqual((status / "session.json").stat().st_mode & 0o7777, 0o640)
 		self.assertEqual((status / "log").stat().st_mode & 0o7777, 0o2750)
-		self.assertEqual((status / "log" / "program.log").stat().st_mode & 0o7777, 0o640)
+		self.assertEqual((status / "log" / "final20261231.log").stat().st_mode & 0o7777, 0o640)
 
 	def test_a_missing_log_folder_leaves_an_empty_copy(self):
 		target = self.folder / "status" / "log"
