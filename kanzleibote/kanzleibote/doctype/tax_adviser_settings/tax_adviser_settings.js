@@ -6,7 +6,7 @@ frappe.ui.form.on("Tax Adviser Settings", {
 			filters: { company: frm.doc.company, is_group: 0, account_number: ["is", "set"] },
 		});
 		for (const table of ["tax_accounts", "automatic_accounts", "intra_community_accounts"]) {
-			frm.set_query("account", table, accounts);
+			frm.set_query(table, accounts);
 		}
 		frm.set_query("clearing_account", accounts);
 		frm.set_query("input_tax_account", "reverse_charge_pairs", accounts);

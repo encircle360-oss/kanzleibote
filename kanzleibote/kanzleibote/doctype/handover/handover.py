@@ -31,6 +31,7 @@ class Handover(Document):
 			frappe.throw(_(messages.PERIOD_REVERSED))
 		self.period = period_label(getdate(self.date_from), getdate(self.date_to))
 		for_company(self.company)
+		self.currency = frappe.get_cached_value("Company", self.company, "default_currency")
 		if self.purpose == registry.CORRECTION:
 			self.check_corrects()
 		else:

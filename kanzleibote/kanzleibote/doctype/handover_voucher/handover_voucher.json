@@ -29,9 +29,8 @@
   },
   {
    "fieldname": "voucher_no",
-   "fieldtype": "Dynamic Link",
+   "fieldtype": "Data",
    "label": "Voucher",
-   "options": "voucher_type",
    "read_only": 1,
    "in_list_view": 1,
    "columns": 2,
@@ -65,6 +64,7 @@
    "fieldname": "amount",
    "fieldtype": "Currency",
    "label": "Amount",
+   "options": "currency",
    "read_only": 1,
    "in_list_view": 1,
    "columns": 1

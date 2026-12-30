@@ -21,9 +21,9 @@ SUPERSEDED = "Superseded"
 REGULAR = "Regular"
 CORRECTION = "Correction"
 TEST = "Test"
-# The purpose of the format package for each purpose of a hand-over: a correction belongs to the real data set.
+# The purpose of the format package for each purpose of a hand-over: a correction belongs to the data set of the regular ones.
 FORMAT_PURPOSES = {REGULAR: "real", CORRECTION: "real", TEST: "test"}
-# The purpose a document id is issued for: a correction uses the ids of the real data set.
+# The purpose a document id is issued for: a correction uses the ids of the regular hand-overs.
 ID_PURPOSES = {REGULAR: REGULAR, CORRECTION: REGULAR, TEST: TEST}
 NEW = "New"
 REPEATED = "Repeated"

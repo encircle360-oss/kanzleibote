@@ -475,7 +475,11 @@ def assemble(
 	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
 	built = handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
 	return Built(
-		built, data, kanzleibote_format.__version__, dict(files), findings.table(warnings=built.warnings)
+		built,
+		data,
+		kanzleibote_format.__version__,
+		dict(files),
+		findings.table(warnings=built.warnings, vouchers=[voucher["id"] for voucher in data["vouchers"]]),
 	)
 
 

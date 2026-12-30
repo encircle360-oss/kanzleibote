@@ -27,8 +27,8 @@ frappe.ui.form.on("Handover", {
 			return;
 		}
 		if (frm.doc.docstatus === 0) {
-			frm.add_custom_button(__("Build"), () => run(frm, "build"));
 			if (frm.doc.build_status === "Built" && !frm.is_dirty()) {
+				frm.add_custom_button(__("Build"), () => run(frm, "build"));
 				frm.page.set_primary_action(__("Submit"), () => confirm_submit(frm));
 			} else if (!frm.is_dirty()) {
 				frm.page.set_primary_action(__("Build"), () => run(frm, "build"));
@@ -109,7 +109,7 @@ function render_findings(frm) {
 			return `<tr>
 				<td>${frappe.utils.escape_html(row.voucher || "")}</td>
 				<td><span class="indicator-pill ${indicator}">${level}</span></td>
-				<td>${frappe.utils.escape_html(row.text)}</td>
+				<td title="${frappe.utils.escape_html(row.detail || row.text)}">${frappe.utils.escape_html(row.text)}</td>
 				<td>${row.way_out ? frappe.utils.escape_html(__(row.way_out)) : ""}</td>
 			</tr>`;
 		})
@@ -131,13 +131,15 @@ function render_files(frm) {
 			(row) => `<tr>
 				<td>${frappe.utils.escape_html(row.file_name)}</td>
 				<td>${__(row.kind)}</td>
+				<td>${__(row.route)}</td>
 				<td>${__(row.state)}</td>
+				<td class="text-right">${frappe.utils.escape_html(String(row.size || 0))}</td>
 				<td>${row.route === "Download" ? `<button class="btn btn-xs btn-default" data-row="${frappe.utils.escape_html(row.name)}">${__("Download")}</button>` : __(row.route)}</td>
 			</tr>`
 		)
 		.join("");
 	field.$wrapper.html(`<table class="table table-bordered table-sm kanzleibote-files">
-		<thead><tr><th>${__("File Name")}</th><th>${__("Kind")}</th><th>${__("State")}</th><th></th></tr></thead>
+		<thead><tr><th>${__("File Name")}</th><th>${__("Kind")}</th><th>${__("Route")}</th><th>${__("State")}</th><th class="text-right">${__("Size in Bytes")}</th><th></th></tr></thead>
 		<tbody>${body}</tbody>
 	</table>`);
 	field.$wrapper.find("button[data-row]").on("click", (event) => download(frm, $(event.currentTarget).data("row")));

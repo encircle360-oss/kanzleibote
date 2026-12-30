@@ -20,6 +20,7 @@
   "voucher_count",
   "booking_count",
   "document_count",
+  "findings_section",
   "findings_html",
   "vouchers_section",
   "vouchers",
@@ -28,6 +29,7 @@
   "files",
   "accounting_period",
   "record_section",
+  "currency",
   "store_version",
   "format_version",
   "ledger_rule_version",
@@ -149,6 +151,12 @@
    "no_copy": 1
   },
   {
+   "fieldname": "findings_section",
+   "fieldtype": "Section Break",
+   "label": "Findings",
+   "depends_on": "eval:doc.findings && doc.findings !== '[]'"
+  },
+  {
    "fieldname": "findings_html",
    "fieldtype": "HTML",
    "label": "Findings"
@@ -182,6 +190,7 @@
    "label": "Files",
    "options": "Handover File",
    "read_only": 1,
+   "hidden": 1,
    "no_copy": 1
   },
   {
@@ -198,6 +207,13 @@
    "fieldtype": "Section Break",
    "label": "Record",
    "collapsible": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1
   },
   {
    "fieldname": "store_version",
@@ -325,6 +341,7 @@
  "states": [],
  "description": "What a company gives its tax office for one period: the vouchers, the booking batch and the document images, with the document ids issued for them.",
  "is_submittable": 1,
+ "protect_attached_files": 1,
  "naming_rule": "By script",
  "track_changes": 1
 }

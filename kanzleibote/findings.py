@@ -7,7 +7,7 @@ names no voucher. The code comes from the sentence, so that the desk can offer t
 of the arguments of the functions the sentence was written for."""
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 
 from kanzleibote import messages
@@ -15,6 +15,7 @@ from kanzleibote import messages
 REFUSAL = "refusal"
 WARNING = "warning"
 READ_SIDE = re.compile(r"^(?P<doctype>[A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*) (?P<name>\S+): (?P<text>.*)$", re.S)
+INDEXED = re.compile(r"^vouchers\[(?P<index>\d+)\]: (?P<text>.*)$", re.S)
 FORMAT_PACKAGE = re.compile(r"^voucher (?P<voucher>.+?) \((?P<number>[^()]*)\): (?P<text>.*)$", re.S)
 # Code, pattern of the sentence, way out on the desk ("" where the sentence names it).
 CODES = (
@@ -58,7 +59,9 @@ class Finding:
 	voucher: str
 	level: str
 	code: str
+	# What happened; the whole sentence is the detail, whose way out the desk replaces by its own.
 	text: str
+	detail: str
 	way_out: str
 
 
@@ -69,21 +72,27 @@ def code_of(text: str) -> tuple[str, str]:
 	return "note", ""
 
 
-def parse(sentence: str, level: str) -> Finding:
-	"""One sentence of the read side, the format package or the app as a row."""
+def parse(sentence: str, level: str, vouchers: Sequence[str] = ()) -> Finding:
+	"""One sentence of the read side, the format package or the app as a row; vouchers are the ids of the input's
+	vouchers in their order, by which the format package names a voucher as vouchers[n]."""
 	voucher, text = "", sentence
-	if match := FORMAT_PACKAGE.match(sentence):
+	if (match := INDEXED.match(sentence)) and int(match["index"]) < len(vouchers):
+		voucher, text = vouchers[int(match["index"])], match["text"]
+	elif match := FORMAT_PACKAGE.match(sentence):
 		voucher, text = match["voucher"], match["text"]
 	elif match := READ_SIDE.match(sentence):
 		voucher, text = f"{match['doctype']} {match['name']}", match["text"]
 	code, way_out = code_of(text)
-	return Finding(voucher, level, code, text, way_out)
+	shown = re.split(r"; |\. ", text, maxsplit=1)[0] if way_out else text
+	return Finding(voucher, level, code, shown, text, way_out)
 
 
-def table(problems: Iterable[str] = (), warnings: Iterable[str] = ()) -> list[dict]:
+def table(
+	problems: Iterable[str] = (), warnings: Iterable[str] = (), vouchers: Sequence[str] = ()
+) -> list[dict]:
 	"""The rows of the table of findings, refusals first, each in the order given."""
-	rows = [parse(problem, REFUSAL) for problem in problems]
-	rows += [parse(warning, WARNING) for warning in warnings]
+	rows = [parse(problem, REFUSAL, vouchers) for problem in problems]
+	rows += [parse(warning, WARNING, vouchers) for warning in warnings]
 	return [asdict(row) for row in rows]
 
 

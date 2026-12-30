@@ -310,3 +310,5 @@ Tax Adviser Account Pair,Kontenpaar Steuerkanzlei
 Input Tax Account,Vorsteuerkonto,Tax Adviser Account Pair
 Output Tax Account,Umsatzsteuerkonto,Tax Adviser Account Pair
 Reverse Charge Pairs,Paare der Steuerschuldumkehr,Tax Adviser Settings
+Currency,Währung
+Currency,Währung,Handover

@@ -135,6 +135,10 @@ def create_accounting_period(handover: str) -> str:
 			"company": doc.company,
 			"start_date": doc.date_from,
 			"end_date": doc.date_to,
+			"closed_documents": [
+				{"document_type": doctype, "closed": 1}
+				for doctype in frappe.get_hooks("period_closing_doctypes")
+			],
 		}
 	).insert()
 	doc.db_set("accounting_period", period.name)
