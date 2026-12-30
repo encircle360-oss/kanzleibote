@@ -276,7 +276,7 @@ public class ItemController {
 
   private static ObjectNode visible(ObjectNode item) {
     ObjectNode copy = item.deepCopy();
-    copy.remove("request_digest");
+    copy.remove(List.of("request_digest", "key_digest"));
     for (var file : copy.withArray("files")) {
       ((ObjectNode) file).remove(List.of("attempt_started_at", "until", "follows_earlier"));
     }

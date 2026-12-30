@@ -465,7 +465,8 @@ components:
           description: >-
             With not_placed, why: name_in_use (a file of the same name appeared), interrupted (the
             connector stopped while placing, before any file was linked), folder_not_usable (a link
-            across two mounts), or the name of the I/O error.
+            across two mounts), or the name of the I/O error. With a mailed item not_sent, interrupted:
+            the connector stopped while queueing it, before its key was written.
         files:
           type: array
           items:
