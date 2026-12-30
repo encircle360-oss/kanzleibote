@@ -203,7 +203,7 @@ What mail mode takes and what it cannot do:
 - **No ids, no links to bookings.** A mailed document carries no document id, so it is not linked to a booking; the package kind and its description file are refused.
 - **Only what the mail server says.** The connector knows whether its mail server accepted or refused a mail; whether the mail reached the document store is not knowable in this mode, and no state claims it.
 - **The same checks first.** Type by content, size, file name and the idempotency key are checked before anything is stored; a repeated call never sends a second mail.
-- **A persisted outbox.** The item and a copy of each document are stored before the call returns, owner-readable only, and the copy is removed once its mail is accepted or given up. Retries survive a restart. An attempt is marked before its mail goes out; if the connector stops during it, the file becomes `interrupted` and is never sent again, because whether the server accepted it is not known.
+- **A persisted outbox.** The item and a copy of each document are stored before the call returns, readable only by the connector's own user, and the copy is removed once its mail is accepted or given up. Retries survive a restart. An attempt is marked before its mail goes out; if the connector stops during it, the file becomes `interrupted` and is never sent again, because whether the server accepted it is not known.
 - **No addresses in the log.** The log names the item, the file name, the company, the kind and the outcome, never an address or content; the item, the description and the health never show an address.
 
 ## Sending files

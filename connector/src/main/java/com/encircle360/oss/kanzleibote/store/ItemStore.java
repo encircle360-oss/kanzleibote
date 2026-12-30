@@ -51,7 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <pre>
  * root/.kanzleibote/items/         one JSON record per item, of either mode
  * root/.kanzleibote/keys/          digest of company and idempotency key -> item id
- * root/.kanzleibote/outbox/        the documents of mails not yet accepted or given up, owner only
+ * root/.kanzleibote/outbox/        the documents of mails not yet accepted or given up, for the connector only
  * site/.kanzleibote/staging/       files being written, never watched
  * </pre>
  *
