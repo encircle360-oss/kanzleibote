@@ -1,4 +1,4 @@
-<!-- translated from docs/en/input-format.md sha256 e208025d217a70378cc9409b1360bc0aa435d75d1bc998436a62c0760aca2741 -->
+<!-- translated from docs/en/input-format.md sha256 5fa53a8530628745391ae8f8b46cbb45d16e2a9140b432604445247298dae23a -->
 # Eingabeformat
 
 [English](../en/input-format.md)
@@ -12,6 +12,7 @@ Die Eingabe nennt ihre Version in `format`. Die aktuelle Version ist **`kanzleib
 - Ein **hinzugefügtes, optionales** Feld behält die Version: Ein Release des Formatpakets, das das Feld kennt, liest Eingaben mit und ohne es, und ein älteres Release übergeht es.
 - **Eine geänderte Bedeutung** eines bestehenden Felds, **ein neues Pflichtfeld**, ein entferntes Feld oder eine strengere Regel für einen bestehenden Wert ergibt eine neue Version, `kanzleibote-handover/2`.
 - Ein Release des Formatpakets liest jede Version, die es nennt, und weist jede andere Version mit einer Meldung ab, die die gelesenen Versionen nennt. Release 0.1 liest `kanzleibote-handover/1`.
+- Was das Paket aus einer Eingabe baut, gehört nicht zum Vertrag: `store_version: new` wies den Stapel früher ab und ergibt jetzt einen Stapel ohne Verknüpfungen neben den einfachen Dateien. Das Feld bedeutet dasselbe, die Version des Speichers, auf der der Bestand läuft, deshalb bleibt die Eingabe `kanzleibote-handover/1`; die geänderte Ausgabe ist eine Sache der eigenen Version des Pakets.
 - Die Unterstützung einer Version aufzugeben, ist eine Hauptversion des Formatpakets (sein [README](../../format/README.md#versions)).
 
 Der Stand der Beleg-IDs hat eine eigene Version, `kanzleibote-document-ids/1`, nach derselben Regel.
@@ -82,7 +83,7 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `chart` | ja | `SKR03` oder `SKR04` (Header-Feld 27) |
 | `automatic_accounts` | nein | die Konten mit Automatikfunktion im Kontenrahmen der Kanzlei; ohne sie und ohne `tax_accounts` gibt es eine Warnung |
 | `tax_accounts` | nein | die Vorsteuer- und Umsatzsteuerkonten |
-| `store_version` | nein | `previous` (Vorgabe) oder `new`: die Version des Belegspeichers des Herstellers, auf der der Bestand läuft. `new` weist Paket und Stapel ab; es entstehen nur einfache Dateien |
+| `store_version` | nein | `previous` (Vorgabe) oder `new`: die Version des Belegspeichers des Herstellers, auf der der Bestand läuft. mit `new` entsteht kein Paket: Der Stapel trägt keine Belegverknüpfungen, Beleg-IDs werden nicht vergeben, und die Belegdateien sind nach der Rechnungsnummer benannt |
 
 ## Stapel
 

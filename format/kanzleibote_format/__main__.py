@@ -1,7 +1,8 @@
 """The command line of kanzleibote-format.
 
     kanzleibote-format check INPUT.json --out DIR    check everything and name what would be written; writes nothing
-    kanzleibote-format build INPUT.json --out DIR    write the package(s), the batch and the state of the document ids
+    kanzleibote-format build INPUT.json --out DIR    write the package(s), the batch and the state of the document ids;
+                                                      for the new store version the batch without links and the plain files
     kanzleibote-format plain INPUT.json --out DIR    write the document files alone, without XML
 
 Exit code 0: written (or, for check, everything holds); 2: refused, every problem is listed and nothing is written.
@@ -99,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
 		if result.document_ids is not None:
 			document_ids.save_file(result.document_ids, state)
 		print(f"Wrote {result.documents} documents and {result.bookings} booking rows:")
-	for path in [*paths, *([state] if state else [])]:
+	for path in [*paths, *([state] if result.document_ids is not None else [])]:
 		print(f"  {path}")
 	return 0
 

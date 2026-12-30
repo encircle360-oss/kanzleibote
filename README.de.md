@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 75e88406f7492adeebffa13ddcb1cd9d809b1f78b470c7c768f92bdd18c4c343 -->
+<!-- translated from README.md sha256 d480b9e65c5218ae85b6862f83a368ec2a2a1a271fc194a810853ce77445420b -->
 <div align="center">
 
 # Kanzleibote
@@ -51,7 +51,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 **Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält das Gerüst: Lizenz, Dokumentation, Regeln zum Mitmachen, Linter und die Sicherheitsprüfungen. Connector, Desktop, der Kern der App und die Frappe-Seite folgen in eigenen Pull Requests.
 
-- **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die einfachen Belegdateien und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Noch von keiner Kanzlei importiert ([Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist)).
+- **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die nach der Rechnungsnummer benannten einfachen Belegdateien (mit einem Stapel ohne Verknüpfungen für die neue Version des Belegspeichers) und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Ein Stapel mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege; was noch offen ist, steht auf der Seite [Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist).
 - **App, Leseseite** (`kanzleibote/`): die App mit Arbeitsbereich, Eintrag in der Leiste und Infobox, ohne DocType oder Custom Field; sie baut die Eingabe einer Übergabe für ein Unternehmen und einen Zeitraum aus den gebuchten Sales Invoices, Purchase Invoices, Journal Entries und Payment Entries und ihren Hauptbucheinträgen, paart die Einträge zu Zeilen, die je Beleg ausgeglichen sind und keinen Steuerschlüssel tragen, und weist ab, was sie nicht ohne Raten übergeben kann ([ERPNext](docs/de/erpnext.md)). Die Unternehmensnummern sind ein ausdrückliches Argument, bis ihr Platz entschieden ist; eine Oberfläche gibt es noch nicht.
 
 ## Voraussetzungen

@@ -71,6 +71,7 @@ def transcripts(work: Path) -> dict[str, str]:
 	data = json.loads((period / "input.json").read_text(encoding="utf-8"))
 	data["company"]["store_version"] = "new"
 	(period / "input-new-store.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+	new_store = _run(work, ["build", "period-2026-11/input-new-store.json", "--out", "new-store"], "out")
 	plain = _run(work, ["plain", "period-2026-11/input-new-store.json", "--out", "plain"], "out")
 	data = json.loads((period / "input.json").read_text(encoding="utf-8"))
 	data["company"]["store_version"] = "previous"
@@ -78,7 +79,13 @@ def transcripts(work: Path) -> dict[str, str]:
 	data["vouchers"][1]["currency"] = "USD"
 	(period / "input-refused.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 	refused = _run(work, ["build", "period-2026-11/input-refused.json", "--out", "out2"], "err")
-	return {"format-check": check, "format-build": build, "format-plain": plain, "format-refused": refused}
+	return {
+		"format-check": check,
+		"format-build": build,
+		"format-build-new-store": new_store,
+		"format-plain": plain,
+		"format-refused": refused,
+	}
 
 
 def make(target: Path = PICTURES) -> list[Path]:

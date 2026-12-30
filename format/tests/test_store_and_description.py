@@ -76,18 +76,36 @@ def new_store(d):
 	d["company"]["store_version"] = "new"
 
 
-def test_new_store_version_refuses_the_document_package(write_input, tmp_path):
-	inp = write_input(new_store)
-	with pytest.raises(HandoverRefused, match="new version of the vendor's document store") as exc:
-		build(inp, tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
-	assert "1027787" in str(exc.value) and "plain hand-over" in str(exc.value)
-	assert not (tmp_path / "o").exists() and not (tmp_path / "s.json").exists()
+PLAIN_NAMES = [
+	"AR-2026-0107.pdf",
+	"BK-2026-0011.pdf",
+	"ER-2026-0041.pdf",
+	"ER-2026-0042.pdf",
+	"ER-2026-0042_2.pdf",
+]
 
 
-def test_new_store_version_still_allows_plain_files(write_input, tmp_path):
-	built = handover.build_plain(model.load_file(write_input(new_store)))
-	assert built.kind == handover.PLAIN and built.document_ids is None and built.bookings == 0
-	assert len(handover.write(built, tmp_path / "plain")) == 5
+def test_new_store_version_builds_a_batch_without_links_next_to_the_plain_files(write_input, tmp_path):
+	"""No document package and no document ids; each file is named by the invoice number of its rows' Belegfeld 1,
+	where the document store's search finds it."""
+	built = handover.build_package(model.load_file(write_input(new_store)), created_at=CREATED_AT)
+	assert built.kind == handover.PLAIN and built.document_ids is None
+	assert built.names() == [*PLAIN_NAMES, "EXTF_Buchungsstapel_2026-11.csv"]
+	assert (built.documents, built.bookings) == (4, 6)
+	rows = [line.split(";") for line in built.files[-1].data().decode("cp1252").split("\r\n")[2:-1]]
+	assert {row[19] for row in rows} == {'""'}
+	numbers = {row[10].strip('"') for row in rows}
+	assert {name.removesuffix(".pdf").removesuffix("_2") for name in PLAIN_NAMES} == numbers
+	assert any("no document links" in warning for warning in built.warnings)
+	written = handover.write(built, tmp_path / "o")
+	assert sorted(path.name for path in (tmp_path / "o").iterdir()) == sorted(path.name for path in written)
+
+
+def test_plain_files_alone_for_either_store_version(write_input, tmp_path):
+	for mutate in (new_store, lambda d: None):
+		built = handover.build_plain(model.load_file(write_input(mutate)))
+		assert built.kind == handover.PLAIN and built.document_ids is None and built.bookings == 0
+		assert built.names() == PLAIN_NAMES
 
 
 def test_previous_store_version_is_the_default_and_explicit_value_works(write_input, tmp_path):

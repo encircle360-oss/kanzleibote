@@ -1,7 +1,8 @@
 """A hand-over built from its parts, and written into a folder.
 
-`build_package` builds the booking batch, the document package and the state of the document ids; `build_plain`
-lists the document images alone. Both check everything first and write nothing: the result holds the files, and the
+`build_package` builds the booking batch, the document package and the state of the document ids, or for a data set on
+the new store version the batch without document links and the plain files; `build_plain` lists the document images
+alone. Both check everything first and write nothing: the result holds the files, and the
 caller keeps the new state of the document ids only after the files were written or carried on. `write` puts the files
 of a hand-over into a folder, each atomically.
 """
@@ -19,12 +20,11 @@ from kanzleibote_format.model import Period
 
 PACKAGE = "package"
 PLAIN = "plain"
-NEW_STORE_REFUSAL = (
-	"company.store_version is 'new': the new version of the vendor's document store (DATEV Belege online) does not "
-	"accept the XML interface through the upload program (help document 1027787 lists it among the restrictions "
-	"expected to be lifted from Q4/2027; an upload is refused with #DCO01301), and a batch with document links has "
-	"nothing to link to there. No package or batch was built. Build a plain hand-over: the document files alone are "
-	"accepted by both versions."
+NEW_STORE_NOTE = (
+	"company.store_version is 'new': the new version of the vendor's document store does not take the document "
+	"package through the upload program yet (help document 1027787 expects it from Q4/2027; an upload is refused "
+	"with #DCO01301). The batch carries no document links and no document ids were issued; each document file is "
+	"named by its invoice number, by which the store finds it."
 )
 
 
@@ -67,12 +67,13 @@ def build_package(
 	extended_types: bool = False,
 	reissue_changed: bool = False,
 ) -> Handover:
-	"""The batch, the package parts and the new state of the document ids; refused for the new store version."""
-	if period.company.store_version == "new":
-		raise HandoverRefused([NEW_STORE_REFUSAL])
+	"""The batch, the package parts and the new state of the document ids. For a data set on the new store version
+	the batch without document links next to the plain files, and no document ids."""
 	created_at = created_at or now()
 	accounting.check(period)
 	document_files.check(period, extended_types)
+	if period.company.store_version == "new":
+		return _unlinked(period, created_at)
 	ids = document_ids if document_ids is not None else DocumentIds(period.company.client, period.purpose)
 	if (ids.client, ids.purpose) != (period.company.client, period.purpose):
 		DocumentIds.from_state(ids.to_state(), period.company.client, period.purpose)
@@ -108,11 +109,21 @@ def _check_schema(xmls: list[bytes], warnings: list[str]) -> None:
 		raise HandoverRefused(found)
 
 
+def _unlinked(period: Period, created_at: datetime) -> Handover:
+	content, batch_warnings = batch.build(period, {}, created_at)
+	files = [HandoverFile(name, source=path) for name, path in plain_files.collect(period)]
+	files.append(HandoverFile(batch.file_name(period.label), content))
+	documents = sum(1 for voucher in period.vouchers if voucher.files)
+	warnings = [*period.warnings, NEW_STORE_NOTE, *batch_warnings]
+	return Handover(period.label, PLAIN, tuple(files), None, warnings, documents, len(period.bookings))
+
+
 def build_plain(period: Period, extended_types: bool = False) -> Handover:
 	"""The document images alone, after the checks of the files; no batch, no document ids."""
 	document_files.check(period, extended_types)
 	files = tuple(HandoverFile(name, source=path) for name, path in plain_files.collect(period))
-	return Handover(period.label, PLAIN, files, None, list(period.warnings), len(files), 0)
+	documents = sum(1 for voucher in period.vouchers if voucher.files)
+	return Handover(period.label, PLAIN, files, None, list(period.warnings), documents, 0)
 
 
 def write(handover: Handover, directory: Path) -> list[Path]:

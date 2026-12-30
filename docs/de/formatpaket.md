@@ -1,4 +1,4 @@
-<!-- translated from docs/en/format-package.md sha256 070fd8ddc653665fe6f264f578550fe89096abc5a34951fa04f4fec69fccf3e2 -->
+<!-- translated from docs/en/format-package.md sha256 26d970ed87235c25e5d66a54087a8665c0dcf504a14b66bee3c981b43dad2d9d -->
 # Das Formatpaket
 
 [English](../en/format-package.md)
@@ -53,9 +53,11 @@ kanzleibote-format build period-2026-11/input.json --out out --state document-id
 
 ![build: das Paket, der Stapel und der Stand](../bilder/format-build.svg)
 
-Übergeben Sie zuerst das Paket und importieren Sie danach den Stapel ([Übergabe](uebergabe.md#reihenfolge-von-hochladen-und-import)).
+Übergeben Sie zuerst das Paket und importieren Sie danach den Stapel ([Übergabe](uebergabe.md#reihenfolge-von-hochladen-und-import)); das Upload-Programm übernimmt ein Paket, das im Ordner „ohne Belegtyp" des Unternehmens liegt, ohne weitere Einstellung. Für einen Bestand auf der neuen Version des Belegspeichers schreibt `build` stattdessen den Stapel ohne Verknüpfungen neben den Belegdateien ([unten](#die-neue-version-des-belegspeichers)):
 
-**plain** schreibt nur die Belegbilder unter ihren eigenen Namen, ohne XML und ohne Beleg-IDs, nach denselben Prüfungen der Dateien; hier für das Beispiel mit `"store_version": "new"`:
+![build für die neue Version des Belegspeichers: einfache Dateien und der Stapel ohne Verknüpfungen](../bilder/format-build-new-store.svg)
+
+**plain** schreibt nur die Belegbilder, jedes nach der Rechnungsnummer in Belegfeld 1 der Zeilen seines Belegs benannt, ohne XML, Stapel und Beleg-IDs, nach denselben Prüfungen der Dateien; hier für das Beispiel mit `"store_version": "new"`:
 
 ```sh
 kanzleibote-format plain period-2026-11/input-new-store.json --out plain
@@ -82,7 +84,6 @@ Die häufigsten:
 | `Belegfeld 1` | die Belegnummer hat Leerzeichen, Umlaute, Punkte oder mehr als 36 Zeichen; sie ist der Schlüssel offener Posten und wird nie verändert, geben Sie deshalb eine passende `document_number` an |
 | `outside the period`, `fiscal year` | ein Buchungsdatum außerhalb des Zeitraums oder ein Zeitraum außerhalb des Wirtschaftsjahrs, das mit `fiscal_year_start` beginnt |
 | `files changed since document id` | die Dateien eines Belegs weichen von denen ab, für die seine Beleg-ID vergeben wurde ([unten](#der-stand-der-beleg-ids)) |
-| `store_version is 'new'` | der Bestand läuft auf der neuen Version des Belegspeichers ([unten](#die-neue-version-des-belegspeichers)) |
 | `unknown input format` | die Eingabe nennt eine Version des Eingabeformats, die dieses Release nicht liest; aktualisieren Sie das Paket oder schreiben Sie die genannte Version |
 | `not allowed`, `20 MB`, `not a PDF`, `file not found` | ein Belegbild eines Typs, einer Größe oder eines Inhalts, den der Upload nicht annimmt, oder ein falscher Pfad |
 
@@ -99,7 +100,7 @@ Der Belegspeicher nimmt eine Beleg-ID nur einmal an und übergeht ein Dokument, 
 
 ## Die neue Version des Belegspeichers
 
-Ein Bestand auf der neuen Version des Belegspeichers des Herstellers weist das Belegpaket über das Upload-Programm derzeit ab; der Hersteller erwartet, diese Einschränkung ab Q4/2027 aufzuheben ([Übergabe](uebergabe.md#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)). Setzen Sie `"store_version": "new"` im Abschnitt des Unternehmens: `check` und `build` weisen dann mit diesem Grund ab, und `plain` schreibt die Belegbilder, die beide Versionen annehmen. Ein Stapel mit Belegverknüpfungen hat auf der neuen Version noch nichts, worauf er verweisen kann.
+Ein Bestand auf der neuen Version des Belegspeichers des Herstellers weist das Belegpaket über das Upload-Programm derzeit ab; der Hersteller erwartet, diese Einschränkung ab Q4/2027 aufzuheben ([Übergabe](uebergabe.md#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)). Setzen Sie `"store_version": "new"` im Abschnitt des Unternehmens: `build` schreibt dann den Stapel **ohne** Belegverknüpfungen und die Belegbilder als einfache Dateien, die beide Versionen annehmen, jede nach ihrer Rechnungsnummer benannt (`<Nummer>.pdf`, eine zweite Datei `<Nummer>_2.pdf`); Beleg-IDs werden nicht vergeben, und kein Stand wird geschrieben. Die Kanzlei findet jeden Beleg im Speicher über die Rechnungsnummer seiner Buchung. Die Umstellung auf die neue Version nimmt die Kanzlei vor, und sie lässt sich nicht rückgängig machen.
 
 ## Testzeiträume
 
