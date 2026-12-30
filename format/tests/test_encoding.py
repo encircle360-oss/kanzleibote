@@ -44,6 +44,39 @@ def test_euro_sign_is_0x80(write_input, tmp_path):
 	assert b'"B\xfcrobedarf 100 \x80"' in data
 
 
+def test_a_booking_text_outside_windows_1252_is_transliterated_with_a_warning(write_input, tmp_path):
+	inp = write_input(lambda d: d["bookings"][0].update(text="Łódź Papier ✓ Đuro"))
+	result = build(inp, tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
+	assert '"Lódz Papier _ Duro"'.encode("cp1252") in result.batch.read_bytes()
+	assert any("'Łódź Papier ✓ Đuro' becomes 'Lódz Papier _ Duro'" in w for w in result.warnings)
+
+
+def test_cost_centre_vat_id_service_date_and_due_date(write_input, tmp_path):
+	def mutate(d):
+		d["bookings"][0].update(
+			cost_center="100", eu_vat_id="ATU12345678", service_date="2026-10-31", due_date="2026-12-03"
+		)
+
+	rows = list(
+		csv.reader(
+			io.StringIO(
+				build(write_input(mutate), tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
+				.batch.read_bytes()
+				.decode("cp1252"),
+				newline="",
+			),
+			delimiter=";",
+		)
+	)
+	assert (rows[2][36], rows[2][39], rows[2][114], rows[2][116]) == (
+		"100",
+		"ATU12345678",
+		"31102026",
+		"03122026",
+	)
+	assert (rows[3][36], rows[3][39], rows[3][114], rows[3][116]) == ("", "", "", "")
+
+
 def test_every_line_ends_with_crlf_and_rows_have_125_fields(example):
 	data = batch_bytes(example)
 	assert data.endswith(b"\r\n")

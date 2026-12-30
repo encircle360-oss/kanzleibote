@@ -114,7 +114,9 @@ def test_plain_export_copies_only_the_documents(test_period, tmp_path):
 	built = handover.build_plain(model.load_file(test_period / "input.json"))
 	written = handover.write(built, tmp_path / "plain")
 	assert sorted(p.name for p in written) == ["TEST-AR-0001.pdf", "TEST-ER-0001.pdf", "TEST-SO-0001.pdf"]
-	assert sorted(p.name for p in (tmp_path / "plain").iterdir()) == sorted(p.name for p in written)
+	assert sorted(p.name for p in (tmp_path / "plain").iterdir()) == sorted(
+		[handover.MANIFEST, *(p.name for p in written)]
+	)
 	for path in written:
 		source = test_period / "pdfs" / path.name.replace("-", "_")
 		assert path.read_bytes() == source.read_bytes()
@@ -159,5 +161,5 @@ def test_test_and_real_ids_never_share_a_state_file(test_period, example, tmp_pa
 
 def test_test_period_default_state_file_name(test_period, tmp_path):
 	result = build(test_period / "input.json", tmp_path / "o", created_at=TEST_CREATED_AT)
-	assert result.state.name == "document-ids.test.json"
+	assert result.state.name == "document-ids-1001-1.test.json"
 	assert json.loads(result.state.read_text(encoding="utf-8"))["purpose"] == "test"

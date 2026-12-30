@@ -10,9 +10,9 @@ A package hand-over consists of:
 
 1. **`package-<period>.zip`** (or `package-<period>-partNN.zip` when split): the document package in the format of the vendor's *XML-Schnittstelle online*, a `document.xml` with the document images. Each voucher with an image becomes one document under a document id (GUID) that Kanzleibote chose.
 2. **`EXTF_Buchungsstapel_<period>.csv`**: the booking batch in the *DATEV-Format* (EXTF, header version 700, format category 21 "Buchungsstapel", format version 13). Each row carries its voucher's document id in field 20 "Beleglink" as `BEDI "<GUID>"`, so that after the tax office imports the batch each booking opens its document image.
-3. **The state of the document ids**, which the caller keeps: which id was issued for which voucher, with the SHA-256 of its files.
+3. **The state of the document ids**, which the caller keeps outside the folder of the files: which id was issued for which voucher, with the SHA-256 of its files, and which vouchers were handed over without one.
 
-For a data set on the new version of the vendor's document store, which does not take the package yet ([Observed with the vendor's document store](#observed-with-the-vendors-document-store-december-2026)), a hand-over consists of the batch **without** document links and the document images as plain files, each named by the invoice number in Belegfeld 1 of its voucher's rows (`<number>.pdf`, a second file `<number>_2.pdf`); no document ids are issued. The plain files alone can also be built for either version. Bookings link to their documents only with a document package carried to a data set on the previous store version; plain files, however they reach the document store (the connector's watched folder or its mail mode, or a download by a person who uploads them), are found there by the invoice number in Belegfeld 1.
+For a data set on the new version of the vendor's document store, which does not take the package yet ([Observed with the vendor's document store](#observed-with-the-vendors-document-store-december-2026)), a hand-over consists of the batch **without** document links and the document images as plain files, each named by the invoice number in Belegfeld 1 of its voucher's rows (`<number>.pdf`, a second file `<number>_2.pdf`); no document ids are issued, and the state records the vouchers without one. The plain files alone can also be built for either version. Bookings link to their documents only with a document package carried to a data set on the previous store version. Plain files, however they reach the document store (the connector's watched folder or its mail mode, or a download by a person who uploads them), carry no id and are not linked to their bookings; a person at the tax office can search for them by the invoice number in the file name.
 
 Recommended order at the tax office: the documents first, then the batch import ([Order of upload and import](#order-of-upload-and-import)). The upload program takes a package placed in the company's folder "ohne Belegtyp" without further configuration.
 
@@ -87,8 +87,12 @@ File name prefix `EXTF_`; line 1 the header (31 fields), line 2 the column headi
 | 10 | Belegdatum | booking date as DDMM | R: date outside the period; the period must lie in the fiscal year of header field 13 |
 | 11 | Belegfeld 1 | `document_number` (default: the voucher number) | R: up to 36 of `A-Z a-z 0-9 _ $ & % * + - /`; it is the key of open items, so it is never altered |
 | 12 | Belegfeld 2 | `document_field_2` | R: up to 12 (help document 1003221; the portal says 36), same characters |
-| 14 | Buchungstext | `text` | T at 60 with a warning; control characters become spaces with a warning; R: characters outside Windows-1252 |
-| 20 | Beleglink | `BEDI "<GUID>"` | generated; empty for a voucher without image |
+| 14 | Buchungstext | `text` | T at 60 with a warning; control characters become spaces, and characters outside Windows-1252 become their base letter (`Łódź` becomes `Lódz`) or `_`, with a warning: the text is informational |
+| 20 | Beleglink | `BEDI "<GUID>"` | generated; empty for a voucher without image and for the new store version |
+| 37 | KOST1 | `cost_center` | R: 1 to 8 letters and digits, a length every version of the vendor's programs takes |
+| 40 | EU-Land u. UStID (Bestimmung) | `eu_vat_id` | R: the code of an EU member state (`EL` for Greece, `XI` for Northern Ireland) and 2 to 13 capitals or digits |
+| 115 | Leistungsdatum | `service_date` as DDMMYYYY | R: an ISO date in the input |
+| 117 | Fälligkeit | `due_date` of the row as DDMMYYYY | R: an ISO date in the input |
 | others | empty | text columns as `""`, the others empty, as in the vendor's example file | |
 
 Header: field 8 origin `""`, 17 description (R: up to 30 of `A-Z a-z 0-9 _ . / -` and space), 18 dictation code (R: empty, 2 or 4 capitals), 19 = 1 (financial accounting), 20 = 0, **21 Festschreibung = 0 by default**, so that the tax office can still correct imported bookings (`batch.lock: true` writes 1), 22 `EUR`, 27 `03` or `04` from the chart [S7]. Encoding Windows-1252, CR/LF after every line including the last, no byte order mark.
@@ -96,8 +100,13 @@ Header: field 8 origin `""`, 17 description (R: up to 30 of `A-Z a-z 0-9 _ . / -
 ### Accounting checks
 
 - **Each voucher balances.** For an invoice, the rows' net movement on the partner account equals the gross amount (debit for an outgoing invoice, credit for an incoming one; a negative gross amount is a credit note). For another voucher without partner account the row amounts add up to the gross amount. Net plus tax equals gross where both are given.
+- **Two different accounts.** A row whose account equals its contra account is refused: it moves nothing and can only come from a pairing error. A row of a personal account against a personal account is accepted with a warning: neither the format description nor the vendor's public help says whether the import takes it ([What is not verified](#what-is-not-verified)); a clearing account between the two is the safe way.
 - **No tax computed twice.** Tax keys work only on accounts without an automatic tax function [S13]. A tax key other than 40 on an automatic account is refused, a tax key on a tax account is refused, and a voucher that books its tax explicitly on a tax account uses neither tax keys nor automatic accounts, except an automatic account with key 40, which lifts the automatic function [S13]. Three ways are therefore accepted: explicit tax rows on non-automatic accounts without key, gross rows with a key on non-automatic accounts, or gross rows on automatic accounts without key. The lists of automatic and tax accounts come from the adviser's chart; without them a warning is given.
 - Every problem is collected and reported together; nothing is written on a refusal.
+
+### Tax and the VAT return
+
+A batch with explicit tax rows carries the tax as booking rows on the tax accounts and **no tax key**; an automatic account with key 40 has its automatic function lifted. The tax office's accounting program therefore books the amounts, but it has no tax base and no tax rate per booking from which to derive the lines of a VAT return, to reconcile tax against revenue, or to fill the recapitulative statement of intra-community supplies. Which tax return lines the program fills from such rows is not verified. A company that hands over such batches must agree with its tax office who prepares and files the VAT return, and from which figures. Field 40 (EU country and VAT id) is written only where the input gives it.
 
 ## Order of upload and import
 
@@ -120,11 +129,11 @@ The portal terms reserve the distribution of the portal contents [S22, E.2.3], s
 Uploads and an import with invented data, as reported by the people who made them:
 
 - **Data set on the previous version of the document store:** the package was accepted; the documents arrived with the document type from the XML. The `keywords` arrived verbatim as the document's note ("Notiz"), the `description` as the business partner's name ("Geschäftspartner-Name"). Invoice number, date and amount were read by the document store itself from the PDF.
-- **Import at a tax office:** a batch of three rows with Beleglinks was imported into the tax office's accounting program; every booking opened its uploaded document, and the import marked the linked documents as booked in the document store.
+- **Import at a tax office:** a batch of three rows with Beleglinks was imported into the tax office's accounting program; every booking opened its uploaded document through its Beleglink, and the import marked the linked documents as booked in the document store.
 - **The vendor's check programs:** the vendor's checking program for the DATEV format accepted a generated batch (0 messages on the header and 0 on the records; field 9 passes empty, unpadded and padded), and the vendor's check tool for the XML interface accepted a generated `document.xml` in all ten steps. Both are Windows programs of the vendor and are not part of Kanzleibote.
-- **Data set on the new version of the document store:** the package was refused with the message #DCO01301 that the company uses the new version; plain files were accepted. Help document 1027787 expects the XML interface through the upload program back "voraussichtlich ab Q4/2027" [S23]. The conversion of a data set to the new version is made by the tax office and cannot be undone.
+- **Data set on the new version of the document store:** the package was refused with the message #DCO01301 that the company uses the new version; plain files were accepted. Documents delivered as plain files carry no id and cannot be linked to a booking. Help document 1027787 expects the XML interface through the upload program back "voraussichtlich ab Q4/2027" [S23]. The conversion of a data set to the new version is made by the tax office and cannot be undone.
 
-Consequences: `description` carries the partner's name (40 characters, cut at a word boundary), the rest goes into `keywords`. With `company.store_version: new` no package is built: the batch carries no document links, no document ids are issued, and the document files are named by invoice number, by which the store finds them.
+Consequences: `description` carries the partner's name (40 characters, cut at a word boundary), the rest goes into `keywords`. With `company.store_version: new` no package is built: the batch carries no document links, no document ids are issued, and the document files are named by invoice number, so that a person can search for them; there is no link.
 
 ## The test period
 
@@ -139,13 +148,19 @@ Package
 - The header carries only `date`.
 - Description and keywords: typographic characters become ASCII, other characters outside the character set become `_` with a warning (informational fields only). Every `document.xml` is checked against the character set before anything is written, and against the vendor's schema when it is in the cache.
 - File types: the set valid for every version by default; `--extended-file-types` adds the types of the previous version. PDF files must start with `%PDF-`. Empty files and files over 20,000,000 bytes are refused.
-- Splitting: a new ZIP when the next document would exceed 4999 documents, 5000 ZIP entries or the size limit (default 100 MB, at most 465 MB). Writing a package hand-over removes package parts of an earlier build of the same period that it no longer has.
-- A voucher without document image gets no id and no document; its rows carry an empty Beleglink, with a warning.
+- Splitting: a new ZIP when the next document would exceed 4999 documents, 5000 ZIP entries or the size limit (default 100 MB, at most 465 MB).
+- Writing: the files of a hand-over are written into a hidden folder inside the output folder and moved into place once all of them are there, so that a failure leaves no part of a hand-over. A write removes only files that an earlier write of the same period put into the folder and this one no longer has (the list is `.kanzleibote-files.json` in the folder); without that list only package parts of the same period, by their exact names. Nothing else in the folder is touched, and a state of document ids inside the output folder is refused.
+- An incoming or outgoing invoice without document image is refused unless the input releases it with a reason (`document_missing_reason`): a booking without its document cannot be checked, and an image added after the rows were imported cannot be linked without importing them again. Another voucher without image, and a released invoice, gets no id and no document; its rows carry an empty Beleglink, and the warning, with the reason, is part of the result, so that the caller keeps it with the hand-over.
 - Plain files are named by the invoice number in Belegfeld 1 of their voucher's rows (the voucher number where it has none), letters, digits, `-` and `_` kept and every other character `_`; a second file of a voucher gets `_2`, and a voucher whose invoice number another voucher already uses also carries its voucher number.
 
 Document ids
 - `uuid4`, upper case, the same in XML and batch.
-- The state is keyed by `<kind>|<voucher number>`; the voucher number is unique per kind. A second build reuses the id. If the files of a voucher changed, the build is refused, since the document store would skip the known id and the new content would never arrive; reissuing gives a new id and keeps the old one under `superseded` (the old document stays in the store and is dealt with there). One state per data set; the caller keeps the new state only after the files were written.
+- The state is keyed by the voucher's `source` where the input gives one (a stable identity in the producing system, such as voucher type and name), else by `<kind>|<voucher number>`. Without a source a journal entry and a payment of the same number, both of kind `other`, would share an entry; with it they never do. An entry kept under `<kind>|<number>` moves to the source's key when the voucher first carries a source, unless it is of kind `other` and its files differ, which is refused as ambiguous.
+- A second build reuses the id. If the files of a voucher changed, the build is refused, since the document store would skip the known id and the new content would never arrive; reissuing gives a new id and keeps the old one under `superseded` (the old document stays in the store and is dealt with there).
+- Every voucher handed over is recorded, with its id or without one (no image, or the new store version), and with the period of its first hand-over, so that a caller can tell later what the tax office already has.
+- One state per data set, by default `document-ids-<adviser>-<client>.json` (`.test.json` for test periods) in `$KANZLEIBOTE_STATE_DIR`, else in the user's data folder (`$XDG_DATA_HOME/kanzleibote` or `~/.local/share/kanzleibote`): the state is data that must outlive every output folder, and the output folder is written, cleaned and delivered.
+- Order: the state with the new ids is saved first, each new id marked `pending`, then the files are written, then the state is saved again with the ids confirmed. An id that is issued and never used does no harm; an id that is used and forgotten uploads a duplicate. A later build that finds a pending entry uses the same id and warns.
+- A build holds an exclusive lock on `<state>.lock` from loading the state to confirming it; a second build of the same data set waits (30 seconds by default) and then stops with exit code 4, writing nothing.
 
 ## What is not verified
 
@@ -154,6 +169,9 @@ Checked by the tests: `document.xml` against the vendor's schema and character s
 - that several rows may link the same id (the import above had one row per document);
 - the length of Belegfeld 2 (12 or 36), handled by the stricter value;
 - tax keys in a real import (the rows Kanzleibote writes from ERPNext carry none; key 40 only where the settings allow it);
+- how the tax office's program treats explicit tax rows on tax accounts in its VAT reconciliation and its VAT return; the batch carries the tax as rows of its own and no tax key, so the program cannot derive a tax base from it ([Tax and the VAT return](#tax-and-the-vat-return));
+- whether the import refuses a row whose account equals its contra account (the format package refuses it before) or a personal account against a personal account (warned);
+- the rules for fields 37, 40, 115 and 117, written conservatively and not yet checked against the published expressions or an import;
 - documents uploaded after the batch import, and locked (`processID=2`) documents;
 - whether a document id becomes free again after its document was deleted;
 - where plain files appear in the new version of the document store.

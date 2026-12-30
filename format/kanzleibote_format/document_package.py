@@ -151,11 +151,12 @@ def description(voucher: Voucher, warnings: list[str]) -> str:
 
 
 def keywords(voucher: Voucher, test: bool) -> str:
-	"""The document store shows the keywords as the note ("Notiz") of the document."""
+	"""The document store shows the keywords as the note ("Notiz") of the document; the date is the date on the
+	document where the input gives one (a supplier's invoice date), else the voucher's date."""
 	bits = [TEST_LABEL] if test else []
 	bits += [
 		f"Belegnr. {voucher.number}",
-		f"Datum {voucher.date.strftime('%d.%m.%Y')}",
+		f"Datum {(voucher.document_date or voucher.date).strftime('%d.%m.%Y')}",
 		f"Betrag {voucher.gross_amount:.2f} {voucher.currency}".replace(".", ","),
 	]
 	if voucher.partner_name:

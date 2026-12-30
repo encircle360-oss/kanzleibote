@@ -31,9 +31,9 @@ def test_the_same_voucher_numbers_in_two_companies_get_their_own_ids_batches_and
 	ids_one = json.loads((tmp_path / "one.json").read_text(encoding="utf-8"))
 	ids_two = json.loads((tmp_path / "two.json").read_text(encoding="utf-8"))
 	assert (ids_one["client"], ids_two["client"]) == ("1001/1", "1001/2")
-	assert ids_one["documents"].keys() == ids_two["documents"].keys()
-	guids_one = {entry["guid"] for entry in ids_one["documents"].values()}
-	guids_two = {entry["guid"] for entry in ids_two["documents"].values()}
+	assert ids_one["vouchers"].keys() == ids_two["vouchers"].keys()
+	guids_one = {entry["guid"] for entry in ids_one["vouchers"].values()}
+	guids_two = {entry["guid"] for entry in ids_two["vouchers"].values()}
 	assert guids_one.isdisjoint(guids_two)
 	for result, guids, client in ((one, guids_one, b";1001;1;"), (two, guids_two, b";1001;2;")):
 		batch = result.batch.read_bytes()

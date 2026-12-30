@@ -89,7 +89,9 @@ def test_new_store_version_builds_a_batch_without_links_next_to_the_plain_files(
 	"""No document package and no document ids; each file is named by the invoice number of its rows' Belegfeld 1,
 	where the document store's search finds it."""
 	built = handover.build_package(model.load_file(write_input(new_store)), created_at=CREATED_AT)
-	assert built.kind == handover.PLAIN and built.document_ids is None
+	assert built.kind == handover.PLAIN
+	assert {entry["guid"] for entry in built.document_ids.vouchers.values()} == {None}
+	assert len(built.document_ids.vouchers) == 4
 	assert built.names() == [*PLAIN_NAMES, "EXTF_Buchungsstapel_2026-11.csv"]
 	assert (built.documents, built.bookings) == (4, 6)
 	rows = [line.split(";") for line in built.files[-1].data().decode("cp1252").split("\r\n")[2:-1]]
@@ -97,8 +99,11 @@ def test_new_store_version_builds_a_batch_without_links_next_to_the_plain_files(
 	numbers = {row[10].strip('"') for row in rows}
 	assert {name.removesuffix(".pdf").removesuffix("_2") for name in PLAIN_NAMES} == numbers
 	assert any("no document links" in warning for warning in built.warnings)
+	assert any("a person can search for it" in warning for warning in built.warnings)
 	written = handover.write(built, tmp_path / "o")
-	assert sorted(path.name for path in (tmp_path / "o").iterdir()) == sorted(path.name for path in written)
+	assert sorted(path.name for path in (tmp_path / "o").iterdir()) == sorted(
+		[handover.MANIFEST, *(path.name for path in written)]
+	)
 
 
 def test_plain_files_alone_for_either_store_version(write_input, tmp_path):

@@ -28,7 +28,12 @@ PROMPT = "\x1b[32m$\x1b[0m "
 
 
 def _run(work: Path, arguments: list[str], stream: str) -> str:
-	environment = {**os.environ, "PYTHONPATH": str(FORMAT), "KANZLEIBOTE_XSD_DIR": str(work / "no-schema")}
+	environment = {
+		**os.environ,
+		"PYTHONPATH": str(FORMAT),
+		"KANZLEIBOTE_XSD_DIR": str(work / "no-schema"),
+		"KANZLEIBOTE_STATE_DIR": str(work / "states"),
+	}
 	completed = subprocess.run(  # noqa: S603 -- this interpreter with fixed arguments
 		[sys.executable, "-m", "kanzleibote_format", *arguments],
 		cwd=work,
@@ -71,7 +76,18 @@ def transcripts(work: Path) -> dict[str, str]:
 	data = json.loads((period / "input.json").read_text(encoding="utf-8"))
 	data["company"]["store_version"] = "new"
 	(period / "input-new-store.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-	new_store = _run(work, ["build", "period-2026-11/input-new-store.json", "--out", "new-store"], "out")
+	new_store = _run(
+		work,
+		[
+			"build",
+			"period-2026-11/input-new-store.json",
+			"--out",
+			"new-store",
+			"--state",
+			"document-ids-new-store.json",
+		],
+		"out",
+	)
 	plain = _run(work, ["plain", "period-2026-11/input-new-store.json", "--out", "plain"], "out")
 	data = json.loads((period / "input.json").read_text(encoding="utf-8"))
 	data["company"]["store_version"] = "previous"

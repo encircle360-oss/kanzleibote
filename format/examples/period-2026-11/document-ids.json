@@ -1,14 +1,15 @@
 {
-  "format": "kanzleibote-document-ids/1",
+  "format": "kanzleibote-document-ids/2",
   "client": "1001/1",
   "purpose": "real",
-  "documents": {
+  "vouchers": {
     "incoming_invoice|ER-2026-0041": {
       "guid": "AF62CA47-C148-4C22-BEC1-7B6573A01B4C",
       "sha256": [
         "001260b7b4e4b18c1c1b9cae0a069f1c589c91831678558b64afc23cfd1921f3"
       ],
-      "issued": "2026-12-01T09:00:00"
+      "issued": "2026-12-01T09:00:00",
+      "period": "2026-11"
     },
     "incoming_invoice|ER-2026-0042": {
       "guid": "79077079-AE5A-4419-A1D1-55B93149CBB7",
@@ -16,21 +17,24 @@
         "167eaac80dda93f9f056b7015bcf1e7313cc9a7e825b0a34b2ed4530c3a9e2c6",
         "b72f7c464d3759cf13141eb642fdb38f277e9c331be2c062587cca8bb12e349e"
       ],
-      "issued": "2026-12-01T09:00:00"
+      "issued": "2026-12-01T09:00:00",
+      "period": "2026-11"
     },
     "other|BK-2026-0011": {
       "guid": "62751BF9-7925-43DC-922F-ADA44F9F2D88",
       "sha256": [
         "54779422e21b9685e61f4aece6c7dc0abac1a2a2d717e36db9e8454b0cac1657"
       ],
-      "issued": "2026-12-01T09:00:00"
+      "issued": "2026-12-01T09:00:00",
+      "period": "2026-11"
     },
     "outgoing_invoice|AR-2026-0107": {
       "guid": "11C5BCCC-FE6E-498E-B7E7-57F293984B7D",
       "sha256": [
         "e47c5e1cf549dfe7910cd114cbcec116e215d129804d8d469437ee0060c786b9"
       ],
-      "issued": "2026-12-01T09:00:00"
+      "issued": "2026-12-01T09:00:00",
+      "period": "2026-11"
     }
   }
 }

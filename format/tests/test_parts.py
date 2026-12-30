@@ -65,12 +65,12 @@ def test_an_empty_file_is_refused(write_input, tmp_path):
 
 
 def test_the_state_of_document_ids():
-	assert DocumentIds.from_state(None, "1001/1", "real").documents == {}
+	assert DocumentIds.from_state(None, "1001/1", "real").vouchers == {}
 	with pytest.raises(HandoverRefused, match="not a state of document ids"):
 		DocumentIds.from_state({"format": "other"}, "1001/1", "real")
 	with pytest.raises(HandoverRefused, match="not a state of document ids"):
 		DocumentIds.from_state(["no mapping"], "1001/1", "real")
-	assert document_ids.state_file_name("real") == "document-ids.json"
+	assert document_ids.state_file_name("1001/1", "real") == "document-ids-1001-1.json"
 
 
 def test_an_unreadable_state_file_is_refused(example, tmp_path):
@@ -96,7 +96,7 @@ def test_assigning_leaves_the_given_state_as_it_is(example):
 	inp, _, _, _ = example
 	ids = DocumentIds("1001/1", "real")
 	_, issued = ids.assign(model.load_file(inp), CREATED_AT, False)
-	assert ids.documents == {} and len(issued.documents) == 4
+	assert ids.vouchers == {} and len(issued.vouchers) == 4
 
 
 def test_a_state_object_of_another_data_set_is_refused(example):
@@ -175,3 +175,32 @@ def test_the_amount_field():
 def test_a_voucher_without_document_image_has_no_plain_file(write_input):
 	period = model.load_file(write_input(lambda d: d["vouchers"][3].pop("file")))
 	assert "BK-2026-0011.pdf" not in [name for name, _ in plain_files.collect(period)]
+
+
+def test_an_invoice_settled_in_its_own_voucher_leaves_the_partner_account_balanced(write_input, tmp_path):
+	def settled(d):
+		d["vouchers"][2]["settled_in_voucher"] = True
+		d["bookings"][4].update(account="1000")
+
+	result = build(write_input(settled), tmp_path / "o", tmp_path / "s.json", created_at=CREATED_AT)
+	assert result.bookings == 6
+	with pytest.raises(HandoverRefused, match="does not balance"):
+		build(
+			write_input(lambda d: d["vouchers"][2].update(settled_in_voucher=True)),
+			tmp_path / "p",
+			tmp_path / "t.json",
+			created_at=CREATED_AT,
+		)
+	with pytest.raises(HandoverRefused, match="true or false"):
+		model.load_file(write_input(lambda d: d["vouchers"][2].update(settled_in_voucher="yes")))
+
+
+def test_a_build_that_requires_the_schema_is_refused_without_it(example):
+	inp, _, _, _ = example
+	with pytest.raises(HandoverRefused, match="which this build requires"):
+		handover.build_package(model.load_file(inp), created_at=CREATED_AT, require_schema=True)
+
+
+def test_the_date_on_the_document_goes_into_the_note(write_input):
+	period = model.load_file(write_input(lambda d: d["vouchers"][0].update(document_date="2026-10-30")))
+	assert "Datum 30.10.2026" in document_package.keywords(period.vouchers[0], False)
