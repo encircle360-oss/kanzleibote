@@ -1,39 +1,80 @@
-<!-- translated from docs/en/sign-in.md sha256 01ee800645a64d3f7089cc7186134eeff081ce30825980e2845bc102501495fb -->
+<!-- translated from docs/en/sign-in.md sha256 b9e12bdd7d602f854b8169c8d5733d51afb09561bd8f63ef5ef95af0c138e963 -->
 # Anmeldung am Upload-Programm, Schritt für Schritt
 
 [English](../en/sign-in.md)
 
 Einmal nach der Einrichtung, danach etwa alle 30 Tage oder wenn der Connector meldet, dass keine Anmeldung gespeichert ist. Die Anmeldung geschieht immer von Hand, durch eine Person des Unternehmens mit ihrer eigenen persönlichen Anmeldung an den Diensten des Herstellers (SmartLogin oder SmartCard, mit dem Recht „Belege | Standardrechte" für den Bestand des Unternehmens). Nichts in Kanzleibote gibt diese Anmeldung ein, speichert sie in eigenem Namen oder gibt sie weiter. Hintergrund zum Desktop steht auf der Seite [Desktop](desktop.md).
 
-Die Schritte verwenden die Compose-Datei aus [Bereitstellung](bereitstellung.md); für das Kubernetes-Beispiel weichen die Befehle ab, wie dort beschrieben.
+Die Schritte verwenden die Compose-Datei aus [Bereitstellung](bereitstellung.md); für das Kubernetes-Beispiel weichen die Befehle ab, wie dort beschrieben. Die Bilder der Schritte im Upload-Programm sind gezeichnete Schemata: Die Zahlen in den Bildern sind die Nummern der Schritte, und die Beschriftungen sind die des Programms.
 
 ## Vorbereitung (nur beim ersten Mal)
 
 1. In der Datei `.env` neben `deploy/compose/compose.yaml` den Wert `DESKTOP_ACCEPT_VENDOR_TERMS=yes` setzen. Damit darf der erste Start das Upload-Programm von DATEV und die Microsoft-.NET-Laufzeiten von Microsoft herunterladen und installieren. **Damit nehmen Sie die Nutzungsbedingungen der DATEV ([go.datev.de/agb](https://go.datev.de/agb)) und die Lizenz von Microsoft für die .NET-Laufzeiten ([license-information.md](https://github.com/dotnet/core/blob/main/license-information.md)) an**, siehe [Desktop](desktop.md#erster-start-und-der-annahmeschalter).
 2. Im Ordner `deploy/compose/` ausführen: `docker compose up -d`
-3. Etwa zwei Minuten warten. `docker compose logs desktop` muss `desktop-setup: done` zeigen.
+3. Etwa zwei Minuten warten. `docker compose logs desktop` muss `desktop-setup: done` zeigen. Ohne den Schalter zeigt es stattdessen, was fehlt, und wartet:
 
-## Anmelden
+   ![Die Meldung des Desktops ohne den Annahmeschalter](../bilder/desktop-waiting.svg)
+
+## Die Fernansicht öffnen
 
 1. Auf Ihrem eigenen Rechner einen Tunnel zu der Maschine öffnen, auf der der Desktop läuft:
    `ssh -L 6080:127.0.0.1:6080 <benutzer>@<host>`
+   (für das Kubernetes-Beispiel: `kubectl port-forward`, siehe [Bereitstellung](bereitstellung.md#kubernetes)).
 2. Im Browser öffnen: <http://127.0.0.1:6080/vnc.html>
-3. Den Benutzer `desktop` und das Passwort aus `DESKTOP_VIEW_PASSWORD` in `.env` eingeben, dann auf **Connect** klicken (es gibt kein zweites Passwort).
-4. Im Fenster des Upload-Programms die Meldung „Betriebssystem nicht unterstützt" mit **Ignorieren** schließen.
-5. Oben auf **Anmelden** klicken. Firefox öffnet sich mit der Anmeldeseite des Herstellers.
-6. **DATEV SmartLogin** wählen und auf **Weiter** klicken.
-7. Den angezeigten QR-Code mit der App SmartLogin auf Ihrem Telefon scannen und in der App bestätigen.
-8. Wenn Firefox meldet, dass die Anmeldung abgeschlossen ist: Firefox schließen (Kreuz oben rechts).
-9. Im Upload-Programm Berater und Mandant wählen.
+3. Den Benutzer `desktop` (1) und das Passwort aus `DESKTOP_VIEW_PASSWORD` in `.env` (2) eingeben und bestätigen (3).
 
-## Ordner einrichten (nur beim ersten Mal)
+   ![Die Passwortabfrage der Fernansicht](../bilder/remote-view-password.de.svg)
 
-1. Im Upload-Programm den Mandantenordner anlegen. Als Basisordner ist `D:\belege` vorgegeben; so lassen.
-2. Das Programm legt je Belegtyp einen Unterordner an (zum Beispiel Rechnungseingang). Notieren Sie die genauen Ordnernamen.
-3. Falls XML-Pakete hochgeladen werden sollen: einen Ordner „ohne Belegtyp" als XML-Schnittstelle einrichten. Auf einem Bestand mit der neuen Version des Belegspeichers des Herstellers werden XML-Pakete abgewiesen ([Desktop](desktop.md#beobachtet)).
-4. **Einstellungen** öffnen. Unter „Umgang mit hochgeladenen Belegen" muss **Ablegen** mit dem Ordner `D:\archiv` gewählt sein. Auf **Speichern** klicken.
-5. Dem Connector mitteilen, welches seiner Ziele zu welchem dieser Ordner gehört, je Unternehmen (Mandant) des Upload-Programms, wie seine Seite es beschreibt ([Connector](connector.md)). Die Pfade beginnen bei `belege/`, wie notiert, zum Beispiel `belege/<Mandantenordner>/Rechnungseingang`.
-6. Erst wenn alles geprüft ist: oben rechts **Automatisch hochladen** einschalten.
+4. Auf **Verbinden** klicken (1). Ein zweites Passwort gibt es nicht.
+
+   ![Die Verbindungsseite der Fernansicht](../bilder/remote-view-connect.de.svg)
+
+## Anmelden
+
+1. Im Fenster des Upload-Programms die Meldung „Betriebssystem nicht unterstützt" mit **Ignorieren** schließen (1).
+2. Oben auf **Anmelden** klicken (2). Firefox öffnet sich mit der Anmeldeseite des Herstellers.
+
+   ![Schritt 1 und 2 im Upload-Programm](../bilder/program-sign-in.de.svg)
+
+3. **DATEV SmartLogin** wählen (1) und auf **Weiter** klicken (2).
+4. Den angezeigten QR-Code (3) mit der App SmartLogin auf Ihrem Telefon scannen und in der App bestätigen.
+
+   ![Schritt 3 und 4 auf der Anmeldeseite](../bilder/program-login.de.svg)
+
+5. Wenn Firefox meldet, dass die Anmeldung abgeschlossen ist: Firefox schließen (Kreuz oben rechts).
+
+## Den Unternehmensordner einrichten (nur beim ersten Mal)
+
+1. Im Upload-Programm Berater und Mandant wählen (1).
+2. Den Unternehmensordner anlegen und als Schema für den Ordnernamen **Beraternummer - Mandantennummer** wählen (2). Der Connector findet die Ordner des Unternehmens an diesem Namen, zum Beispiel `29098-55003`.
+3. Den Basisordner beim vorgegebenen `D:\belege` lassen (3). Das Programm legt unter dem Unternehmensordner je Belegtyp einen Unterordner an.
+
+   ![Schritte 1 bis 3 für den Unternehmensordner](../bilder/program-company-folder.de.svg)
+
+4. Falls XML-Pakete hochgeladen werden sollen: einen Ordner „ohne Belegtyp" als XML-Schnittstelle einrichten. Auf einem Bestand mit der neuen Version des Belegspeichers des Herstellers werden XML-Pakete abgewiesen ([Desktop](desktop.md#beobachtet)).
+5. **Einstellungen** öffnen (1). Unter „Umgang mit hochgeladenen Belegen" muss **Ablegen** gewählt sein (2), mit dem Ordner `D:\archiv` (3). Auf **Speichern** klicken (4).
+
+   ![Schritt 5 in den Einstellungen](../bilder/program-settings.de.svg)
+
+## Das Unternehmen im Connector erlauben
+
+Der Connector bedient nur die Unternehmen, die seine Konfiguration nennt; als Vorgabe keines.
+
+1. Das Unternehmen mit Berater- und Mandantennummer in `KANZLEIBOTE_COMPANIES_ALLOWED` in `.env` eintragen, mehrere durch Kommas getrennt, zum Beispiel `KANZLEIBOTE_COMPANIES_ALLOWED=29098-55003` (für das Kubernetes-Beispiel in `deployment.yaml`).
+2. Den Connector neu starten: `docker compose up -d connector`
+3. Prüfen, dass der Connector das Unternehmen und seine Ordner findet:
+
+   ```sh
+   curl -s -H "Authorization: Bearer <KANZLEIBOTE_API_TOKEN aus .env>" http://127.0.0.1:8090/v1/companies
+   ```
+
+   Was die Antwort enthält und wie Dateien eingeliefert werden, steht auf der Seite [Connector](connector.md).
+
+## Das automatische Hochladen einschalten
+
+Erst wenn alles geprüft ist: oben rechts **Automatisch hochladen** einschalten (1). Von da an lädt das Programm jede Datei hoch, die der Connector in einen überwachten Ordner legt.
+
+![Das automatische Hochladen einschalten](../bilder/program-auto-upload.de.svg)
 
 ## Prüfen
 

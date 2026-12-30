@@ -2,9 +2,15 @@
 
 [Deutsch](../de/bereitstellung.md)
 
-The desktop and Kanzleibote Connector run together, for one company: the connector hands documents to a folder that the company's own copy of the upload program watches, in the desktop next to it. Any system hands files in over the connector's plain HTTP interface ([Connector](connector.md)); each of its targets is mapped to a folder of one company (client) in the upload program. Neither part is an interface of or to the vendor's online services, and each company runs them for itself, with the personal sign-in of one of its people, not as a service for others.
+The desktop and Kanzleibote Connector run together, for one company: the connector hands documents to a folder that the company's own copy of the upload program watches, in the desktop next to it. Any system hands files in over the connector's plain HTTP interface ([Connector](connector.md)); the connector serves only the companies (adviser and client numbers) of the upload program that its configuration allows. Neither part is an interface of or to the vendor's online services, and each company runs them for itself, with the personal sign-in of one of its people, not as a service for others.
 
-`deploy/` holds two examples: a compose file for one machine and a Kubernetes example with one pod. Both are a starting point to read and adapt, not a finished installation.
+`deploy/` holds two examples: a compose file for one machine and a Kubernetes example with one pod. Both are a starting point to read and adapt, not a finished installation. What the desktop is and is not, and everything about it, is on the page [Desktop](desktop.md).
+
+## Requirements
+
+- **amd64 only.** The upload program is a Windows x64 program, so the desktop image exists for amd64 (x86-64) only; it does not run on arm64, and emulation is not supported. The connector is built for amd64 and arm64, but it shares the desktop's pod or machine, so the whole installation needs amd64. In a cluster with arm64 nodes, the Kubernetes example selects amd64 nodes with `nodeSelector: kubernetes.io/arch: amd64`.
+- Compose: Docker or Podman with compose on one machine. Kubernetes: a cluster with at least one amd64 node, a storage class (encrypted for the Wine volume) and `kubectl`.
+- Memory, disk, the vendor contract and the personal sign-in as on the page [Desktop](desktop.md#requirements).
 
 ## Layout
 
@@ -29,7 +35,11 @@ docker compose up -d    # builds the desktop from desktop/ and the connector fro
 docker compose logs desktop
 ```
 
+![docker compose ps after the start](../bilder/compose-ps.svg)
+
 `.env.example` names every variable with an empty value. Without `DESKTOP_ACCEPT_VENDOR_TERMS=yes`, the desktop downloads nothing and waits; the connector runs either way and reports the state. Setting the switch is your acceptance of the vendor's and Microsoft's terms ([Desktop](desktop.md#first-start-and-the-acceptance-switch)). Then sign in as the page [Sign-in](sign-in.md) describes, through an SSH tunnel to port 6080.
+
+Once the company folder exists in the program, name the company in `KANZLEIBOTE_COMPANIES_ALLOWED` and start the connector again ([Allowed companies](#allowed-companies)).
 
 The connector listens on `127.0.0.1:8090` of the host. A system on another machine reaches it through a tunnel or a reverse proxy with TLS in front of it; every call carries `KANZLEIBOTE_API_TOKEN`.
 
@@ -50,6 +60,8 @@ The connector listens on `127.0.0.1:8090` of the host. A system on another machi
 
    The example references this Secret by name only (`secretKeyRef`); the repository holds no Secret.
 3. Apply the example: `kubectl -n <namespace> apply -k deploy/kubernetes`
+
+   ![The pod, the claims and the Service of the example](../bilder/kubernetes-get.svg)
 4. When you have decided to accept the vendor's and Microsoft's terms, set `DESKTOP_ACCEPT_VENDOR_TERMS` to `"yes"` in `deployment.yaml` and apply again.
 5. Open the remote view on your own computer and sign in ([Sign-in](sign-in.md)):
 
@@ -57,7 +69,10 @@ The connector listens on `127.0.0.1:8090` of the host. A system on another machi
    kubectl -n <namespace> port-forward deployment/kanzleibote 6080:6080
    ```
 
+   ![kubectl port-forward to the remote view](../bilder/kubernetes-port-forward.svg)
+
    then <http://127.0.0.1:6080/vnc.html>. The remote view has no Service and no Ingress on purpose.
+6. After the company folder is set up in the program, name the company in `KANZLEIBOTE_COMPANIES_ALLOWED` in `deployment.yaml` and apply again ([Allowed companies](#allowed-companies)).
 
 Systems in the cluster reach the connector at `http://kanzleibote-connector.<namespace>.svc:8090`. The status volume is an `emptyDir`: the desktop writes it at every start and every 30 seconds, it lives as long as the pod, and nothing in it needs to survive the pod, so it needs no storage of its own. `/dev/shm` of the desktop is a memory `emptyDir` of 512 MiB, as in compose.
 
@@ -66,6 +81,32 @@ The pod runs as uid and gid 1000 with `fsGroup: 1000`, the connector as uid 1001
 `networkpolicy.yaml` is an example for clusters whose network plugin enforces NetworkPolicies: it lets in only the connector's port, from pods labelled `kanzleibote-client: "true"`, and lets out DNS and HTTPS to public addresses. Label the pods of the system that hands files in.
 
 The manifests are checked in the CI against the Kubernetes schemas (`kubectl kustomize` and `kubeconform`). The example has not been run in a cluster.
+
+## Allowed companies
+
+The connector serves only the companies of the upload program named in `KANZLEIBOTE_COMPANIES_ALLOWED`, as adviser and client number separated by a hyphen, several separated by commas, for example `29098-55003`. Empty, as in both examples, means none. The company's folder in the program must be named after the scheme adviser number - client number ([Sign-in](sign-in.md#setting-up-the-company-folder-first-time-only)). In compose the value comes from `.env`; in Kubernetes it is a plain value in `deployment.yaml`, which a ConfigMap may supply instead. `GET /v1/companies` on the connector shows which companies it found and serves ([Connector](connector.md)).
+
+## Time zone
+
+The program writes the times in its log without an offset, in the desktop's time zone, and the connector reads them in the zone of `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. Both examples therefore set one zone three times: `TZ` of the desktop, `TZ` of the connector and `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. In compose, `KANZLEIBOTE_TIME_ZONE` in `.env` sets all three (empty: `Europe/Berlin`); in Kubernetes, change the three values in `deployment.yaml` together.
+
+## Upgrades
+
+- Rebuild the images ([Desktop](desktop.md#upgrades) for Wine, the program and the runtimes) and re-create the containers: `docker compose up -d --build`, or push the new images, change their version under `images` in `kustomization.yaml` and apply again. `strategy: Recreate` stops the old pod first.
+- The volumes stay, and with them the installed program, its sign-in and the connector's records.
+
+## Troubleshooting
+
+| What you see | Why | What to do |
+|---|---|---|
+| The pod stays `Pending` with "didn't match Pod's node affinity/selector" | no amd64 node | add an amd64 node; the desktop does not run on arm64 |
+| `exec format error` in the desktop's log | the image runs on an arm64 machine | run it on amd64 |
+| The pod stays `Pending` on its claims | no storage class, or none set | set `storageClassName` in the claims |
+| `CreateContainerConfigError` | the Secret `kanzleibote` or one of its keys is missing | create it as in step 2 |
+| The connector serves no company | `KANZLEIBOTE_COMPANIES_ALLOWED` is empty, or the folder is not named adviser-client | name the company and check the folder name ([Allowed companies](#allowed-companies)) |
+| Uploads are matched to the wrong files | the time zones differ | set one zone for both containers ([Time zone](#time-zone)) |
+
+Everything about the desktop itself is under [Troubleshooting](desktop.md#troubleshooting) on the page Desktop.
 
 ## Security
 

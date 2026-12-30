@@ -2,11 +2,22 @@
 
 [Deutsch](../de/desktop.md)
 
-The desktop in `desktop/` is the container in which a company runs the vendor's free Windows upload program, DATEV Belegtransfer, under Wine. It has a virtual display, a remote view in the browser for the person who signs in, and Firefox for the vendor's browser sign-in. Next to it runs Kanzleibote Connector, which hands documents to a folder that the user's own copy of the upload program watches. Desktop and connector stand on their own: any system hands files in over the connector's plain HTTP interface ([Connector](connector.md)), and each target there is mapped to a folder of one company (client) in the upload program. Neither is an interface of or to the vendor's online services. Each user runs them for their own company with their own personal sign-in, not as a service for others.
+The desktop in `desktop/` is the container in which a company runs the vendor's free Windows upload program, DATEV Belegtransfer, under Wine. It has a virtual display, a remote view in the browser for the person who signs in, and Firefox for the vendor's browser sign-in. Next to it runs Kanzleibote Connector, which hands documents to a folder that the user's own copy of the upload program watches. This page is the guide to the desktop: what it is, what it needs, how it starts, how it is kept safe, upgraded and repaired. How desktop and connector are installed together, with compose or with Kubernetes, is on the page [Deployment](deployment.md); the sign-in itself, step by step, on the page [Sign-in](sign-in.md).
 
-How both are started together is on the page [Deployment](deployment.md); the sign-in itself, step by step, on the page [Sign-in](sign-in.md).
+## What it is and is not
 
-The upload program is not supported by its vendor under Wine or Linux, and the vendor may change it at any time in a way that stops the desktop from working. Check at the tax office that every hand-over arrived before relying on it.
+- **It is** a container setup in which a company runs its own copy of the upload program, with its own contract and the personal sign-in of one of its people. Desktop and connector stand on their own: any system hands files in over the connector's plain HTTP interface ([Connector](connector.md)), and the connector serves only the companies (adviser and client numbers) of the upload program that its configuration allows.
+- **It is not** an interface of or to the vendor's online services, not a product of the vendor, and not a service for others: each user runs it for their own company. Nothing in it enters, stores on its own behalf or forwards the sign-in, and nothing clicks or types in the program's window.
+- **It holds no file of the vendor.** The program and Microsoft's runtimes are downloaded on the first start, and only after the explicit acceptance switch.
+- The upload program is not supported by its vendor under Wine or Linux, and the vendor may change it at any time in a way that stops the desktop from working. Check at the tax office that every hand-over arrived before relying on it.
+
+## Requirements
+
+- **An amd64 (x86-64) machine or node.** The upload program is a Windows x64 program, and the desktop image exists for amd64 only; it does not run on arm64, and emulation is not supported. The connector is built for amd64 and arm64, but next to the desktop it runs where the desktop runs.
+- A container runtime with compose, or a Kubernetes cluster with an amd64 node ([Deployment](deployment.md)).
+- About 500 MB of memory at idle and up to 3 GB while the program works; about 5 GB of disk for the Wine volume and 4.8 GB for the image.
+- The company's contract for the vendor's online document store and a personal sign-in of one of its people (SmartLogin with the app on a phone, or SmartCard), with the right "Belege | Standardrechte" for the company's data set.
+- Access from the desktop to the internet over HTTPS: for the downloads of the first start, the sign-in and the uploads.
 
 ## Security: whoever can read the Wine volume can use the sign-in
 
@@ -40,18 +51,13 @@ Debian trixie (pinned by digest), Wine from WineHQ pinned to one build, Xvfb, op
 docker build -f desktop/Containerfile -t kanzleibote-desktop:local desktop
 ```
 
-The image is about 4.8 GB. Wine is pinned to the build the desktop was run with, `WINE_VERSION=11.0.0.0~trixie-1` (packages `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). To move it, list the versions and build with another one:
-
-```sh
-docker run --rm --entrypoint bash kanzleibote-desktop:local -c 'apt-get update -qq 2>/dev/null; apt-cache madison winehq-stable'
-docker build --build-arg WINE_VERSION=<version> -f desktop/Containerfile -t kanzleibote-desktop:local desktop
-```
-
-The first command runs as the unprivileged user and may not be able to update the package lists; then run it with `--user 0`. After a move, repeat the first start against a fresh Wine volume and look at the program's windows before relying on the new build.
+The image is about 4.8 GB and is built for amd64. Wine is pinned to the build the desktop was run with, see [Upgrades](#upgrades).
 
 ## First start and the acceptance switch
 
 Without `DESKTOP_ACCEPT_VENDOR_TERMS=yes`, the desktop downloads nothing. It prints what is missing, where it would download it from and which terms apply, writes `{"state": "not-accepted"}` to `setup.json` in the status volume, and waits; its status writer keeps running, so that the connector can report the state.
+
+![The desktop's message without the acceptance switch](../bilder/desktop-waiting.svg)
 
 **Setting `DESKTOP_ACCEPT_VENDOR_TERMS=yes` is your acceptance of the vendor's and Microsoft's terms.** The first start then downloads the upload program from `download.datev.de` and the Microsoft .NET runtimes from `builds.dotnet.microsoft.com` and installs them silently into the Wine volume. The silent install skips the installer's consent step, so by setting the switch you accept:
 
@@ -88,10 +94,16 @@ The program keeps its configuration as JSON in its settings folder in the prefix
 
 noVNC on port 6080, behind HTTP basic authentication: user `desktop` (or `DESKTOP_VIEW_USER`) and `DESKTOP_VIEW_PASSWORD`, at least 12 characters, compared in constant time and never on a command line. x11vnc itself listens inside the container only. The compose file publishes port 6080 on the host's loopback only; the Kubernetes example publishes it not at all ([Deployment](deployment.md)). Reach it through an SSH tunnel or `kubectl port-forward`, never through a public address.
 
+The browser first asks for the user and the password (1, 2, 3), then noVNC shows its own page with **Connect** (1); there is no second password.
+
+![The remote view's password prompt](../bilder/remote-view-password.en.svg)
+
+![The remote view's connect page](../bilder/remote-view-connect.en.svg)
+
 ## What survives a restart
 
 - **Wine volume** (`/data/wine`): the prefix with the runtimes, the program, its settings and logs, and its stored sign-in. A restart installs nothing again.
-- **Documents volume** (`/data/docs`): the watched folders, the archive and the connector's records.
+- **Documents volume** (`/data/docs`): the watched folders, the archive, and the connector's records in `.kanzleibote/`.
 - **Status volume** (`/data/status`): rewritten by the desktop at every start and every 30 seconds; nothing in it needs to be kept.
 - Not kept: Firefox's profile, which is not needed after the sign-in, and the container's `/tmp`.
 
@@ -106,6 +118,39 @@ The desktop writes into the status volume, readable for the connector:
 | `setup.json` | the state of the first-start setup: `not-accepted`, `installing`, `installed` or `failed`, with a message |
 | `session.json` | `credentialEntries` and `credentialWrittenAt` of the program's stored sign-in, never a value, and `updatedAt` |
 | `log/` | copies of the program's five newest log files, from which the connector tells whether a file was uploaded or refused |
+
+## Time zone
+
+The program writes the times in its log without an offset, in the desktop's time zone (`TZ`, `Europe/Berlin` by default). The connector reads those times in the zone named by `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE`. Both examples set `TZ` of both containers and that setting to one value, `KANZLEIBOTE_TIME_ZONE` in compose ([Deployment](deployment.md#time-zone)). If they differ, the connector matches log lines to the wrong files.
+
+## Upgrades
+
+- **Wine.** It is pinned to `WINE_VERSION=11.0.0.0~trixie-1` (packages `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). To move it, list the versions and build with another one:
+
+  ```sh
+  docker run --rm --user 0 --entrypoint bash kanzleibote-desktop:local -c 'apt-get update -qq; apt-cache madison winehq-stable'
+  docker build --build-arg WINE_VERSION=<version> -f desktop/Containerfile -t kanzleibote-desktop:local desktop
+  ```
+
+  Then repeat the first start against a fresh Wine volume and look at the program's windows before relying on the new build.
+- **Debian packages** follow the base image, which is pinned by digest; a new digest in `desktop/Containerfile` and a rebuild bring Debian's updates.
+- **The program.** The image names version 5.51 by default: `APP_INSTALLER_URL` and `APP_INSTALLER_SHA256`. The program also looks for new versions at every start and may update itself inside the Wine volume. For a fresh install of a newer version, set the new URL and the SHA-256 that you checked against the vendor's publication, keep `APP_INSTALLER_SIGNER`, and start against a fresh Wine volume; the setup refuses an installer whose signature or hash does not match. A fresh volume needs a new sign-in.
+- **The .NET runtimes.** `DOTNET_DESKTOP_URL`, `DOTNET_DESKTOP_SHA512`, `DOTNET_ASPNET_URL` and `DOTNET_ASPNET_SHA512` name the runtimes; take URL and SHA-512 together from Microsoft's release metadata. They are installed on the first start only.
+- **The image itself** is rebuilt and the container re-created; the Wine volume, and with it the installed program and the sign-in, stays.
+
+## Troubleshooting
+
+| What you see | Why | What to do |
+|---|---|---|
+| The log says "nothing will be downloaded", the container waits | the acceptance switch is not set | read the terms and set `DESKTOP_ACCEPT_VENDOR_TERMS=yes` ([First start](#first-start-and-the-acceptance-switch)) |
+| `desktop-setup: FAILED: … does not match the pinned value` | the publisher serves another file than the pinned one, usually a newer version | check the new version and set URL and hash ([Upgrades](#upgrades)) |
+| `desktop-setup: FAILED: download failed` | no HTTPS access to the publisher | allow HTTPS out of the desktop |
+| The browser asks for the password again and again | wrong user or password | user `desktop` (or `DESKTOP_VIEW_USER`) and `DESKTOP_VIEW_PASSWORD` |
+| The remote view stays black or noVNC cannot connect | the program or the display is still starting | wait a minute; `supervisorctl -c /etc/desktop/supervisord.conf status` in the container shows each part |
+| The program's window does not appear | a fault under Wine | see [Known faults under Wine](#known-faults-under-wine) and `desktop-logs/app-stdout.log` in the prefix |
+| The connector reports no stored sign-in | the session ended or was revoked | sign in again ([Sign-in](sign-in.md)) |
+| An XML package is refused with `DCO01301` | the company's data set uses the new version of the vendor's document store | upload plain document files ([Observed](#observed)) |
+| Files stay in the watched folder | automatic upload is off, or the program is not signed in | switch on **Automatisch hochladen** after checking ([Sign-in](sign-in.md)) |
 
 ## Known faults under Wine
 
@@ -145,3 +190,7 @@ Observed with version 5.51 of the program and Wine 11.0 (December 2026):
 - **Another Wine build** than the pinned one.
 - **The Windows guest** described above.
 - **The vendor's terms** for running the program in a container under Wine; see [Disclaimer](disclaimer.md).
+
+## Pictures
+
+The pictures of the pages Desktop, Sign-in and Deployment are made by `scripts/desktop_pictures.py` (`python3 scripts/desktop_pictures.py` at the root of the repository), with `scripts/render_terminal.py` for the terminal pictures. The desktop's message is taken from its entrypoint; the outputs of compose and kubectl are examples made from the files in `deploy/`. Every step inside the vendor's program is shown as a drawn diagram with numbered marks and the labels the program shows, never as a capture of the program or of the vendor's pages.

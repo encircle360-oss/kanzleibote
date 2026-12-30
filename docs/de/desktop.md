@@ -1,13 +1,24 @@
-<!-- translated from docs/en/desktop.md sha256 7d188afb358845c63c8200db2d82ee9563cbe32948e6f07d7bd98ec194216619 -->
+<!-- translated from docs/en/desktop.md sha256 61e662b112a248f2c2b0287b6efd4e50a95a5956c37394b7c8d187fcd33936e4 -->
 # Desktop
 
 [English](../en/desktop.md)
 
-Der Desktop in `desktop/` ist der Container, in dem ein Unternehmen das kostenlose Windows-Upload-Programm des Herstellers, DATEV Belegtransfer, unter Wine betreibt. Er hat einen virtuellen Bildschirm, eine Fernansicht im Browser für die Person, die sich anmeldet, und Firefox für die Browser-Anmeldung des Herstellers. Neben ihm läuft Kanzleibote Connector, der Belege in einen Ordner legt, den die eigene Installation des Upload-Programms des Nutzers überwacht. Desktop und Connector stehen für sich: Jedes System liefert Dateien über die schlichte HTTP-Schnittstelle des Connectors ein ([Connector](connector.md)), und jedes Ziel dort ist einem Ordner eines Unternehmens (Mandanten) im Upload-Programm zugeordnet. Keiner von beiden ist eine Schnittstelle der Online-Dienste des Herstellers oder zu ihnen. Jeder Nutzer betreibt sie für sein eigenes Unternehmen mit seiner eigenen persönlichen Anmeldung, nicht als Dienst für andere.
+Der Desktop in `desktop/` ist der Container, in dem ein Unternehmen das kostenlose Windows-Upload-Programm des Herstellers, DATEV Belegtransfer, unter Wine betreibt. Er hat einen virtuellen Bildschirm, eine Fernansicht im Browser für die Person, die sich anmeldet, und Firefox für die Browser-Anmeldung des Herstellers. Neben ihm läuft Kanzleibote Connector, der Belege in einen Ordner legt, den die eigene Installation des Upload-Programms des Nutzers überwacht. Diese Seite ist die Anleitung zum Desktop: was er ist, was er braucht, wie er startet, wie er geschützt, aktualisiert und repariert wird. Wie Desktop und Connector zusammen installiert werden, mit Compose oder mit Kubernetes, steht auf der Seite [Bereitstellung](bereitstellung.md); die Anmeldung selbst, Schritt für Schritt, auf der Seite [Anmeldung](anmeldung.md).
 
-Wie beide zusammen gestartet werden, steht auf der Seite [Bereitstellung](bereitstellung.md); die Anmeldung selbst, Schritt für Schritt, auf der Seite [Anmeldung](anmeldung.md).
+## Was das ist und was nicht
 
-Das Upload-Programm wird von seinem Hersteller unter Wine oder Linux nicht unterstützt, und der Hersteller kann es jederzeit so ändern, dass der Desktop nicht mehr funktioniert. Prüfen Sie bei der Kanzlei, dass jede Übergabe angekommen ist, bevor Sie sich darauf verlassen.
+- **Es ist** ein Container-Aufbau, in dem ein Unternehmen seine eigene Installation des Upload-Programms betreibt, mit seinem eigenen Vertrag und der persönlichen Anmeldung einer seiner Personen. Desktop und Connector stehen für sich: Jedes System liefert Dateien über die schlichte HTTP-Schnittstelle des Connectors ein ([Connector](connector.md)), und der Connector bedient nur die Unternehmen (Berater- und Mandantennummer) des Upload-Programms, die seine Konfiguration erlaubt.
+- **Es ist keine** Schnittstelle der Online-Dienste des Herstellers oder zu ihnen, kein Produkt des Herstellers und kein Dienst für andere: Jeder Nutzer betreibt es für sein eigenes Unternehmen. Nichts darin gibt die Anmeldung ein, speichert sie in eigenem Namen oder gibt sie weiter, und nichts klickt oder tippt im Fenster des Programms.
+- **Es enthält keine Datei des Herstellers.** Das Programm und die Laufzeiten von Microsoft werden beim ersten Start heruntergeladen, und nur nach dem ausdrücklichen Annahmeschalter.
+- Das Upload-Programm wird von seinem Hersteller unter Wine oder Linux nicht unterstützt, und der Hersteller kann es jederzeit so ändern, dass der Desktop nicht mehr funktioniert. Prüfen Sie bei der Kanzlei, dass jede Übergabe angekommen ist, bevor Sie sich darauf verlassen.
+
+## Voraussetzungen
+
+- **Eine amd64-Maschine (x86-64) oder ein amd64-Node.** Das Upload-Programm ist ein Windows-x64-Programm, und das Desktop-Image gibt es nur für amd64; es läuft nicht auf arm64, und Emulation wird nicht unterstützt. Der Connector wird für amd64 und arm64 gebaut, läuft neben dem Desktop aber dort, wo der Desktop läuft.
+- Eine Container-Laufzeit mit Compose oder ein Kubernetes-Cluster mit einem amd64-Node ([Bereitstellung](bereitstellung.md)).
+- Etwa 500 MB Arbeitsspeicher im Leerlauf und bis zu 3 GB, während das Programm arbeitet; etwa 5 GB Platte für das Wine-Volume und 4,8 GB für das Image.
+- Der Vertrag des Unternehmens für den Online-Belegspeicher des Herstellers und eine persönliche Anmeldung einer seiner Personen (SmartLogin mit der App auf einem Telefon oder SmartCard), mit dem Recht „Belege | Standardrechte" für den Bestand des Unternehmens.
+- Zugang vom Desktop ins Internet über HTTPS: für die Downloads beim ersten Start, die Anmeldung und die Uploads.
 
 ## Sicherheit: Wer das Wine-Volume lesen kann, kann die Anmeldung nutzen
 
@@ -41,18 +52,13 @@ Debian trixie (per Digest festgelegt), Wine von WineHQ auf einen Build festgeleg
 docker build -f desktop/Containerfile -t kanzleibote-desktop:local desktop
 ```
 
-Das Image ist etwa 4,8 GB groß. Wine ist auf den Build festgelegt, mit dem der Desktop betrieben wurde, `WINE_VERSION=11.0.0.0~trixie-1` (Pakete `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). Um ihn zu wechseln, die Versionen auflisten und mit einer anderen bauen:
-
-```sh
-docker run --rm --entrypoint bash kanzleibote-desktop:local -c 'apt-get update -qq 2>/dev/null; apt-cache madison winehq-stable'
-docker build --build-arg WINE_VERSION=<version> -f desktop/Containerfile -t kanzleibote-desktop:local desktop
-```
-
-Der erste Befehl läuft als unprivilegierter Benutzer und kann die Paketlisten womöglich nicht aktualisieren; dann mit `--user 0` ausführen. Nach einem Wechsel den ersten Start mit einem frischen Wine-Volume wiederholen und die Fenster des Programms ansehen, bevor Sie sich auf den neuen Build verlassen.
+Das Image ist etwa 4,8 GB groß und für amd64 gebaut. Wine ist auf den Build festgelegt, mit dem der Desktop betrieben wurde, siehe [Aktualisierungen](#aktualisierungen).
 
 ## Erster Start und der Annahmeschalter
 
 Ohne `DESKTOP_ACCEPT_VENDOR_TERMS=yes` lädt der Desktop nichts herunter. Er gibt aus, was fehlt, woher er es laden würde und welche Bedingungen gelten, schreibt `{"state": "not-accepted"}` in `setup.json` im Status-Volume und wartet; sein Status-Schreiber läuft weiter, damit der Connector den Stand melden kann.
+
+![Die Meldung des Desktops ohne den Annahmeschalter](../bilder/desktop-waiting.svg)
 
 **Mit `DESKTOP_ACCEPT_VENDOR_TERMS=yes` nehmen Sie die Bedingungen des Herstellers und von Microsoft an.** Der erste Start lädt dann das Upload-Programm von `download.datev.de` und die Microsoft-.NET-Laufzeiten von `builds.dotnet.microsoft.com` herunter und installiert sie still in das Wine-Volume. Die stille Installation überspringt den Zustimmungsschritt des Installationsprogramms; mit dem Schalter nehmen Sie deshalb an:
 
@@ -89,10 +95,16 @@ Das Programm hält seine Konfiguration als JSON in seinem Einstellungsordner im 
 
 noVNC auf Port 6080, hinter HTTP-Basic-Authentifizierung: Benutzer `desktop` (oder `DESKTOP_VIEW_USER`) und `DESKTOP_VIEW_PASSWORD`, mindestens 12 Zeichen, in konstanter Zeit verglichen und nie auf einer Befehlszeile. x11vnc selbst lauscht nur im Container. Die Compose-Datei veröffentlicht Port 6080 nur auf dem Loopback des Hosts; das Kubernetes-Beispiel veröffentlicht ihn gar nicht ([Bereitstellung](bereitstellung.md)). Erreichen Sie sie über einen SSH-Tunnel oder `kubectl port-forward`, nie über eine öffentliche Adresse.
 
+Der Browser fragt zuerst nach Benutzer und Passwort (1, 2, 3), dann zeigt noVNC seine eigene Seite mit **Verbinden** (1); ein zweites Passwort gibt es nicht.
+
+![Die Passwortabfrage der Fernansicht](../bilder/remote-view-password.de.svg)
+
+![Die Verbindungsseite der Fernansicht](../bilder/remote-view-connect.de.svg)
+
 ## Was einen Neustart überdauert
 
 - **Wine-Volume** (`/data/wine`): das Präfix mit den Laufzeiten, dem Programm, seinen Einstellungen und Protokollen und seiner gespeicherten Anmeldung. Ein Neustart installiert nichts erneut.
-- **Dokumenten-Volume** (`/data/docs`): die überwachten Ordner, die Ablage und die Aufzeichnungen des Connectors.
+- **Dokumenten-Volume** (`/data/docs`): die überwachten Ordner, die Ablage und die Aufzeichnungen des Connectors in `.kanzleibote/`.
 - **Status-Volume** (`/data/status`): vom Desktop bei jedem Start und alle 30 Sekunden neu geschrieben; nichts darin muss aufbewahrt werden.
 - Nicht aufbewahrt: das Profil von Firefox, das nach der Anmeldung nicht gebraucht wird, und `/tmp` des Containers.
 
@@ -107,6 +119,39 @@ Der Desktop schreibt in das Status-Volume, lesbar für den Connector:
 | `setup.json` | der Stand der Einrichtung beim ersten Start: `not-accepted`, `installing`, `installed` oder `failed`, mit einer Meldung |
 | `session.json` | `credentialEntries` und `credentialWrittenAt` der gespeicherten Anmeldung des Programms, nie ein Wert, und `updatedAt` |
 | `log/` | Kopien der fünf neuesten Protokolldateien des Programms, aus denen der Connector erkennt, ob eine Datei hochgeladen oder abgewiesen wurde |
+
+## Zeitzone
+
+Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone des Desktops (`TZ`, Vorgabe `Europe/Berlin`). Der Connector liest diese Zeiten in der Zone, die `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` nennt. Beide Beispiele setzen `TZ` beider Container und diese Einstellung auf einen Wert, in Compose über `KANZLEIBOTE_TIME_ZONE` ([Bereitstellung](bereitstellung.md#zeitzone)). Weichen sie voneinander ab, ordnet der Connector Protokollzeilen den falschen Dateien zu.
+
+## Aktualisierungen
+
+- **Wine.** Es ist auf `WINE_VERSION=11.0.0.0~trixie-1` festgelegt (Pakete `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). Um es zu wechseln, die Versionen auflisten und mit einer anderen bauen:
+
+  ```sh
+  docker run --rm --user 0 --entrypoint bash kanzleibote-desktop:local -c 'apt-get update -qq; apt-cache madison winehq-stable'
+  docker build --build-arg WINE_VERSION=<version> -f desktop/Containerfile -t kanzleibote-desktop:local desktop
+  ```
+
+  Danach den ersten Start mit einem frischen Wine-Volume wiederholen und die Fenster des Programms ansehen, bevor Sie sich auf den neuen Build verlassen.
+- **Debian-Pakete** folgen dem Basis-Image, das per Digest festgelegt ist; ein neuer Digest in `desktop/Containerfile` und ein Neubau bringen die Aktualisierungen von Debian.
+- **Das Programm.** Das Image nennt als Vorgabe Version 5.51: `APP_INSTALLER_URL` und `APP_INSTALLER_SHA256`. Das Programm sucht außerdem bei jedem Start nach neuen Versionen und kann sich im Wine-Volume selbst aktualisieren. Für eine frische Installation einer neueren Version die neue URL und den SHA-256 setzen, den Sie mit der Veröffentlichung des Herstellers verglichen haben, `APP_INSTALLER_SIGNER` beibehalten und mit einem frischen Wine-Volume starten; die Einrichtung weist ein Installationsprogramm ab, dessen Signatur oder Hash nicht passt. Ein frisches Volume braucht eine neue Anmeldung.
+- **Die .NET-Laufzeiten.** `DOTNET_DESKTOP_URL`, `DOTNET_DESKTOP_SHA512`, `DOTNET_ASPNET_URL` und `DOTNET_ASPNET_SHA512` nennen die Laufzeiten; URL und SHA-512 zusammen aus den Release-Metadaten von Microsoft nehmen. Sie werden nur beim ersten Start installiert.
+- **Das Image selbst** wird neu gebaut und der Container neu angelegt; das Wine-Volume und mit ihm das installierte Programm und die Anmeldung bleiben.
+
+## Fehlersuche
+
+| Was Sie sehen | Warum | Was zu tun ist |
+|---|---|---|
+| Das Protokoll sagt „nothing will be downloaded", der Container wartet | der Annahmeschalter ist nicht gesetzt | die Bedingungen lesen und `DESKTOP_ACCEPT_VENDOR_TERMS=yes` setzen ([Erster Start](#erster-start-und-der-annahmeschalter)) |
+| `desktop-setup: FAILED: … does not match the pinned value` | der Herausgeber liefert eine andere Datei als die festgelegte, meist eine neuere Version | die neue Version prüfen und URL und Hash setzen ([Aktualisierungen](#aktualisierungen)) |
+| `desktop-setup: FAILED: download failed` | kein HTTPS-Zugang zum Herausgeber | HTTPS aus dem Desktop heraus erlauben |
+| Der Browser fragt immer wieder nach dem Passwort | falscher Benutzer oder falsches Passwort | Benutzer `desktop` (oder `DESKTOP_VIEW_USER`) und `DESKTOP_VIEW_PASSWORD` |
+| Die Fernansicht bleibt schwarz oder noVNC verbindet nicht | Programm oder Bildschirm starten noch | eine Minute warten; `supervisorctl -c /etc/desktop/supervisord.conf status` im Container zeigt jeden Teil |
+| Das Fenster des Programms erscheint nicht | ein Fehler unter Wine | siehe [Bekannte Fehler unter Wine](#bekannte-fehler-unter-wine) und `desktop-logs/app-stdout.log` im Präfix |
+| Der Connector meldet keine gespeicherte Anmeldung | die Sitzung ist abgelaufen oder wurde widerrufen | neu anmelden ([Anmeldung](anmeldung.md)) |
+| Ein XML-Paket wird mit `DCO01301` abgewiesen | der Bestand des Unternehmens nutzt die neue Version des Belegspeichers des Herstellers | einfache Belegdateien hochladen ([Beobachtet](#beobachtet)) |
+| Dateien bleiben im überwachten Ordner liegen | das automatische Hochladen ist aus, oder das Programm ist nicht angemeldet | nach der Prüfung **Automatisch hochladen** einschalten ([Anmeldung](anmeldung.md)) |
 
 ## Bekannte Fehler unter Wine
 
@@ -146,3 +191,7 @@ Beobachtet mit Version 5.51 des Programms und Wine 11.0 (Dezember 2026):
 - **Ein anderer Wine-Build** als der festgelegte.
 - **Der oben beschriebene Windows-Gast.**
 - **Die Bedingungen des Herstellers** für den Betrieb des Programms in einem Container unter Wine; siehe [Haftungsausschluss](haftungsausschluss.md).
+
+## Bilder
+
+Die Bilder der Seiten Desktop, Anmeldung und Bereitstellung macht `scripts/desktop_pictures.py` (`python3 scripts/desktop_pictures.py` in der Wurzel des Repositorys), mit `scripts/render_terminal.py` für die Terminal-Bilder. Die Meldung des Desktops stammt aus seinem Entrypoint; die Ausgaben von Compose und kubectl sind Beispiele, gemacht aus den Dateien in `deploy/`. Jeder Schritt im Programm des Herstellers ist als gezeichnetes Schema mit nummerierten Markierungen und den Beschriftungen des Programms dargestellt, nie als Aufnahme des Programms oder der Seiten des Herstellers.
