@@ -1,7 +1,8 @@
 """What installing, migrating and removing the app do beyond what Frappe does with the module.
 
 Installing and migrating are refused on a Frappe or ERPNext older than the app needs (requirements.py). They make the
-roles Kanzleibote Manager and Kanzleibote User when they are missing, and fetch the vendor's schema of document.xml
+roles Kanzleibote Manager, Kanzleibote User and Kanzleibote Portal User (the tax office's website users, without
+desk) when they are missing, and fetch the vendor's schema of document.xml
 into the bench's sites folder when it is not there yet; a server that cannot reach the vendor's portal is told how to
 fetch it later. Removing the app is refused while hand-overs exist, unless the site configuration says so: a
 hand-over and its document ids are records a company may have to keep. It then takes away what the app made: Frappe
@@ -23,7 +24,10 @@ APP = "kanzleibote"
 SIDEBAR = "Kanzleibote"
 MANAGER_ROLE = "Kanzleibote Manager"
 USER_ROLE = "Kanzleibote User"
-ROLES = (MANAGER_ROLE, USER_ROLE)
+PORTAL_ROLE = "Kanzleibote Portal User"
+ROLES = (MANAGER_ROLE, USER_ROLE, PORTAL_ROLE)
+# The role of the tax office's website users opens no desk.
+WITHOUT_DESK = (PORTAL_ROLE,)
 DOCTYPES = (
 	"Tax Adviser Settings",
 	"Tax Adviser Account",
@@ -34,6 +38,7 @@ DOCTYPES = (
 	"Handover File",
 	"Document Store ID",
 	"Kanzleibote Settings",
+	"Tax Adviser Access",
 )
 # The key of the site configuration that allows removing the app while hand-overs exist.
 REMOVE_HANDOVERS = "kanzleibote_remove_handovers"
@@ -79,9 +84,9 @@ def after_migrate():
 def ensure_roles():
 	for role in ROLES:
 		if not frappe.db.exists("Role", role):
-			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
-				ignore_permissions=True
-			)
+			frappe.get_doc(
+				{"doctype": "Role", "role_name": role, "desk_access": int(role not in WITHOUT_DESK)}
+			).insert(ignore_permissions=True)
 
 
 def fetch_schema() -> None:

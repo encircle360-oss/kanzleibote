@@ -50,6 +50,40 @@ def german_user() -> str:
 	return password
 
 
+def tax_office_users() -> dict[str, tuple[str, str]]:
+	"""A website user of the tax office per language with access to the company, and a password made for the run."""
+	from frappe.utils.password import update_password
+
+	users = {}
+	for language in ("en", "de"):
+		email = f"kanzlei-{language}@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": email,
+					"first_name": "Kanzlei",
+					"send_welcome_email": 0,
+					"user_type": "Website User",
+					"language": language,
+				}
+			).insert(ignore_permissions=True)
+		if not frappe.db.exists("Tax Adviser Access", {"user": email, "company": site_data.COMPANY}):
+			frappe.get_doc(
+				{
+					"doctype": "Tax Adviser Access",
+					"user": email,
+					"company": site_data.COMPANY,
+					"may_set_batch_lock": 1,
+					"may_set_notification": 1,
+				}
+			).insert(ignore_permissions=True)
+		password = secrets.token_urlsafe(24)
+		update_password(email, password)
+		users[language] = (email, password)
+	return users
+
+
 def make(path: str) -> None:
 	site_data.make()
 	# The desk sends a person to the setup wizard until every app counts as set up.
@@ -91,6 +125,7 @@ def make(path: str) -> None:
 		release(submitted, invoice.name)
 		building.build(submitted, site_data.COMPANY)
 		building.submit(submitted, site_data.COMPANY)
+	tax_office = tax_office_users()
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the browser reads in requests of its own
 	Path(path).write_text(
 		frappe.as_json(
@@ -98,6 +133,7 @@ def make(path: str) -> None:
 				"company": site_data.COMPANY,
 				"german_user": GERMAN_USER,
 				"german_password": password,
+				"tax_office": tax_office,
 				"refused": refused,
 				"built": built,
 				"submitted": submitted,

@@ -1,0 +1,109 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "user",
+  "company",
+  "enabled",
+  "preferences_section",
+  "may_set_batch_lock",
+  "may_set_notification",
+  "column_break_preferences",
+  "notify_on_new_handover"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "A website user of the tax office; desk users are not allowed."
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "preferences_section",
+   "fieldtype": "Section Break",
+   "label": "What the Tax Office Sets Itself"
+  },
+  {
+   "fieldname": "may_set_batch_lock",
+   "fieldtype": "Check",
+   "label": "May Set the Lock on Import",
+   "default": "0"
+  },
+  {
+   "fieldname": "may_set_notification",
+   "fieldtype": "Check",
+   "label": "May Set the Notification",
+   "default": "0"
+  },
+  {
+   "fieldname": "column_break_preferences",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "notify_on_new_handover",
+   "fieldtype": "Check",
+   "label": "Notify on a New Hand-over",
+   "default": "0",
+   "description": "An e-mail to the user when a regular hand-over of the company is submitted."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kanzleibote",
+ "name": "Tax Adviser Access",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "permlevel": 0,
+   "role": "Kanzleibote Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1
+  },
+  {
+   "permlevel": 0,
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "description": "The access of one website user of the tax office to the submitted hand-overs of one company, on the pages for the tax office.",
+ "autoname": "hash",
+ "naming_rule": "Random",
+ "title_field": "user",
+ "track_changes": 1
+}

@@ -98,6 +98,20 @@ Kanzleibote > Document IDs lists the registry: one row per id, named by the id i
 
 ![The registry of document ids](../bilder/en/document-ids.png)
 
+## The pages for the tax office
+
+The people of the tax office are website users of the site, never desk users: they have no permission on Handover, File or any other record of the app, and a call of `/api/resource` or `frappe.client` for them is refused.
+
+- **The person.** A Kanzleibote Manager creates the website user (User, type Website User, without roles) and sends it the link to set its password (the user's Reset Password). Keep self sign-up off (Website Settings, Disable Signup), so that nobody makes a website user of their own.
+- **Access.** Kanzleibote > Tax Adviser Access holds one row per person and company: the website user, the company, *Enabled*, and what the person may set: the lock on import of the company's batches and the notification on a new hand-over. A desk user takes no row. A Kanzleibote Manager keeps the rows. With the first enabled row a person gets the role *Kanzleibote Portal User*, which opens no desk and puts the page into the person's portal menu; it goes with the last enabled row, and without it the page shows nothing. Give a tax-office user no role profile: a role profile sets the user's roles on every save and can drop the portal role again.
+- **The page** `/tax-office` lists, per company of an enabled row, the submitted regular hand-overs, newest period first, each with its files to download; a test hand-over is not shown. Nothing else of the site is shown, and a person sees no company without a row.
+
+![The page of the tax office](../bilder/en/tax-office.png)
+
+- **Downloads** go through one method, which checks the person's enabled row for the hand-over's company, that the file belongs to a submitted regular hand-over of that company and that it is still the copy that went out, with the same check and sentence as the download on the desk; a guessed hand-over, row or file address is refused alike. Every attempt is logged in Frappe's Access Log with the person, the hand-over and the file, a refused one as *Download refused*, a replaced copy included, with the hand-over and row in the log's reference field when they have the form of a name and as *not a valid name* otherwise; the person learns no more than that it is refused. The Access Log records the address the request came from: behind a proxy, the proxy must set `X-Forwarded-For` to the address it sees. Frappe keeps the Access Log until Access Log is added in Log Settings, which then deletes entries older than the days set there; when you add it, set the days to as long as the downloads must be traceable. The method is limited to 120 calls a minute per signed-in person, and a file goes out with `Cache-Control: no-store`.
+- **Preferences.** Where the row allows it, the person sets on the page whether the company's batches are locked on import and whether a new regular hand-over of the company is mailed to them. A change of the lock goes through the Tax Adviser Settings, whose history names the person, with a comment that it was set through the page.
+- **Two-factor sign-in.** These users see a company's books, so enforce two-factor sign-in for them: in System Settings turn on Two Factor Authentication and choose the method (an authenticator app, a one-time code by e-mail or SMS), then open the role *Kanzleibote Portal User* (Role list) and tick Two Factor Authentication there. The first sign-in then asks for the second factor, and only a person who passed it reaches the page.
+
 ## Close the period
 
 A submitted regular hand-over offers **Create Accounting Period**. After a question it creates an ERPNext Accounting Period for the hand-over's company and period, with the voucher types ERPNext closes, and links it on the hand-over: new or changed vouchers in a handed-over month are then refused by ERPNext. The app never creates one by itself. An Accounting Period cannot end in the future, and it stays when the app is removed.

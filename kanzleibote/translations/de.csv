@@ -354,6 +354,35 @@ Idempotency Key,Idempotenzschlüssel,Handover File
 Item at the Connector,Vorgang beim Connector,Handover File
 Mode,Modus,Handover File
 Reason,Grund,Handover File
+"<p>{0} has submitted its hand-over for {1}.</p><p><a href=""{2}"">Open the hand-overs</a></p>","<p>{0} hat seine Übergabe für {1} gebucht.</p><p><a href=""{2}"">Übergaben öffnen</a></p>"
+A website user of the tax office; desk users are not allowed.,Ein Website-Benutzer der Kanzlei; Desk-Benutzer sind nicht erlaubt.
+An e-mail to the user when a regular hand-over of the company is submitted.,"Eine E-Mail an den Benutzer, wenn eine reguläre Übergabe des Unternehmens gebucht wird."
+E-mail me when a new hand-over is submitted,"Mir eine E-Mail senden, wenn eine neue Übergabe gebucht wird"
+Enabled,Aktiv
+Hand-overs to the Tax Office,Übergaben an die Kanzlei
+Lock the batch on import,Stapel beim Import festschreiben
+May Set the Lock on Import,Darf das Festschreiben einstellen
+May Set the Notification,Darf die Benachrichtigung einstellen
+New hand-over of {0} for {1},Neue Übergabe von {0} für {1}
+No company has given you access to its hand-overs yet.,Noch hat Ihnen kein Unternehmen Zugang zu seinen Übergaben gegeben.
+No submitted hand-over yet.,Noch keine gebuchte Übergabe.
+Notify on a New Hand-over,Bei neuer Übergabe benachrichtigen
+Save,Speichern
+Tax Adviser Access,Zugang Steuerkanzlei
+"The access of one website user of the tax office to the submitted hand-overs of one company, on the pages for the tax office.","Der Zugang eines Website-Benutzers der Kanzlei zu den gebuchten Übergaben eines Unternehmens, auf den Seiten für die Kanzlei."
+This is not available to you.,Das steht Ihnen nicht zur Verfügung.
+User,Benutzer
+What the Tax Office Sets Itself,Was die Kanzlei selbst einstellt
+Your settings are saved.,Ihre Einstellungen sind gespeichert.
+{0} has an access row for {1} already.,{0} hat bereits einen Zugang für {1}.
+{0} is no website user; the tax office gets access through website users only.,{0} ist kein Website-Benutzer; die Kanzlei erhält Zugang nur über Website-Benutzer.
+Company,Unternehmen,Tax Adviser Access
+Enabled,Aktiv,Tax Adviser Access
+May Set the Lock on Import,Darf das Festschreiben einstellen,Tax Adviser Access
+May Set the Notification,Darf die Benachrichtigung einstellen,Tax Adviser Access
+Notify on a New Hand-over,Bei neuer Übergabe benachrichtigen,Tax Adviser Access
+User,Benutzer,Tax Adviser Access
+What the Tax Office Sets Itself,Was die Kanzlei selbst einstellt,Tax Adviser Access
 Document id {0} keeps what it was issued for; only its state moves from Issued to Handed Over.,"Belegkennung {0} behält, wofür sie vergeben wurde; nur ihr Status geht von Vergeben zu Übergeben."
 "File {0} of hand-over {1} is missing or no longer the file that went out, so it is not downloaded. Ask the site's administrator to restore it from a backup.","Datei {0} der Übergabe {1} fehlt oder ist nicht mehr die Datei, die hinausging, darum wird sie nicht heruntergeladen. Bitten Sie den Administrator der Site, sie aus einer Sicherung wiederherzustellen."
 "{0} {1} is in the submitted hand-over {2}, which keeps it as part of what went out.","{0} {1} ist in der gebuchten Übergabe {2}, die ihn als Teil dessen aufbewahrt, was hinausging."
@@ -362,6 +391,8 @@ Files Created At,Dateien erstellt am
 "The creation time written into the batch and the document.xml, so that the same files can be built again from the input.","Die Erstellungszeit, die in den Stapel und die document.xml geschrieben wurde, damit sich dieselben Dateien aus der Eingabe wieder bauen lassen."
 File of the Voucher,Datei des Belegs,Handover File
 Files Created At,Dateien erstellt am,Handover
+Kanzleibote: the mail about hand-over {0} could not be sent,Kanzleibote: Die E-Mail zur Übergabe {0} konnte nicht gesendet werden
+Lock on import set by {0} through the tax office page.,Festschreiben beim Import eingestellt von {0} über die Seite der Kanzlei.
 A file of the same name lies in the watched folder; the sweep tries again once the upload program has taken it.,"Eine Datei desselben Namens liegt im überwachten Ordner; der Lauf versucht es erneut, sobald das Upload-Programm sie genommen hat."
 Attempt,Versuch
 Attempts,Versuche
@@ -386,3 +417,4 @@ Earlier Items,Frühere Vorgänge,Handover File
 Handed In At,Eingereicht am,Handover File
 Retried Since,Erneut versucht seit,Handover File
 Retries,Erneute Versuche,Handover File
+Too many downloads in a short time; try again in a minute.,Zu viele Downloads in kurzer Zeit; versuchen Sie es in einer Minute erneut.

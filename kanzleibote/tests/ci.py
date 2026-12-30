@@ -21,9 +21,10 @@ DOCTYPES = (
 	"Handover File",
 	"Document Store ID",
 	"Kanzleibote Settings",
+	"Tax Adviser Access",
 )
 SWEEP = "kanzleibote.delivery.sweep"
-ROLES = ("Kanzleibote Manager", "Kanzleibote User")
+ROLES = ("Kanzleibote Manager", "Kanzleibote User", "Kanzleibote Portal User")
 # The column of the registry that the database keeps unique.
 UNIQUE_COLUMN = "live_key"
 LEFT_ID = "99999999-9999-4999-8999-999999999999"

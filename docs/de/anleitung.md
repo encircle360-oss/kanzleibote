@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 d10d8d3104aee39640ce64ea62d413592d7fce393658d97b3c28e8c9b5730933 -->
+<!-- translated from docs/en/user-guide.md sha256 e4b108e4aed44fa1f7149eb3126326b70ea31a04a472bbd0d2b8becce5c9c8fc -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -98,6 +98,20 @@ Kanzleibote > Connector enthält Adresse und Token des Kanzleibote Connectors, e
 Kanzleibote > Belegkennungen listet das Verzeichnis: eine Zeile je Kennung, benannt nach der Kennung selbst, mit Unternehmen, Beleg, dem SHA-256 seiner Dateien, der Übergabe, die sie vergeben hat, und ihrem Status (*Vergeben*, *Übergeben*, *Ersetzt*). Die Datenbank hält eine gültige Kennung je Unternehmen, Beleg und Zweck, welche Erstellungen auch gleichzeitig laufen. Keine Rolle kann eine Kennung von Hand anlegen, ändern oder löschen, und das Löschen oder Umbenennen wird auch dem Administrator verweigert. Ein Beleg zeigt seine Kennungen im Reiter Verbindungen seines Formulars, unter Steuerkanzlei; dem Beleg wird kein Feld hinzugefügt.
 
 ![Das Verzeichnis der Belegkennungen](../bilder/de/document-ids.png)
+
+## Die Seiten für die Kanzlei
+
+Die Personen der Kanzlei sind Website-Benutzer der Site, nie Desk-Benutzer: Sie haben keine Berechtigung auf Handover, File oder einen anderen Datensatz der App, und ein Aufruf von `/api/resource` oder `frappe.client` wird ihnen verweigert.
+
+- **Die Person.** Ein Kanzleibote Manager legt den Website-Benutzer an (User, Typ Website User, ohne Rollen) und schickt ihm den Link, mit dem er sein Passwort setzt (Reset Password am Benutzer). Lassen Sie die Selbstregistrierung ausgeschaltet (Website Settings, Disable Signup), damit niemand selbst einen Website-Benutzer anlegt.
+- **Zugang.** Kanzleibote > Zugang Steuerkanzlei enthält eine Zeile je Person und Unternehmen: den Website-Benutzer, das Unternehmen, *Aktiv* und was die Person selbst einstellen darf: das Festschreiben der Stapel des Unternehmens beim Import und die Benachrichtigung bei einer neuen Übergabe. Ein Desk-Benutzer erhält keine Zeile. Ein Kanzleibote Manager pflegt die Zeilen. Mit der ersten aktiven Zeile erhält eine Person die Rolle *Kanzleibote Portal User*, die keinen Desk öffnet und die Seite in das Portalmenü der Person stellt; sie geht mit der letzten aktiven Zeile, und ohne sie zeigt die Seite nichts. Geben Sie einem Benutzer der Kanzlei kein Rollenprofil: Ein Rollenprofil setzt die Rollen des Benutzers bei jedem Speichern und kann die Portalrolle wieder entfernen.
+- **Die Seite** `/tax-office` listet je Unternehmen einer aktiven Zeile die gebuchten regulären Übergaben, der neueste Zeitraum zuerst, jede mit ihren Dateien zum Herunterladen; eine Test-Übergabe wird nicht gezeigt. Sonst zeigt sie nichts von der Site, und ohne Zeile sieht eine Person kein Unternehmen.
+
+![Die Seite der Kanzlei](../bilder/de/tax-office.png)
+
+- **Downloads** gehen über eine einzige Methode, die die aktive Zeile der Person für das Unternehmen der Übergabe prüft, dass die Datei zu einer gebuchten regulären Übergabe dieses Unternehmens gehört und dass sie noch die Kopie ist, die hinausging, mit derselben Prüfung und demselben Satz wie der Download im Desk; eine geratene Übergabe, Zeile oder Dateiadresse wird gleich abgewiesen. Jeder Versuch wird im Access Log von Frappe mit Person, Übergabe und Datei protokolliert, ein abgewiesener als *Download refused*, eine ersetzte Kopie eingeschlossen, mit Übergabe und Zeile im Referenzfeld des Protokolls, wenn sie die Form eines Namens haben, und sonst als *not a valid name*; die Person erfährt nicht mehr, als dass er abgewiesen ist. Das Access Log hält die Adresse fest, von der die Anfrage kam: Hinter einem Proxy muss der Proxy `X-Forwarded-For` auf die Adresse setzen, die er sieht. Frappe behält das Access Log, bis Access Log in den Log Settings eingetragen wird, die dann Einträge löschen, die älter als die dort gesetzten Tage sind; wenn Sie es eintragen, setzen Sie die Tage so lang, wie die Downloads nachvollziehbar sein müssen. Die Methode ist auf 120 Aufrufe je Minute und angemeldeter Person begrenzt, und eine Datei geht mit `Cache-Control: no-store` hinaus.
+- **Einstellungen.** Wo die Zeile es erlaubt, stellt die Person auf der Seite ein, ob die Stapel des Unternehmens beim Import festgeschrieben werden und ob ihr eine neue reguläre Übergabe des Unternehmens gemailt wird. Eine Änderung des Festschreibens geht über die Einstellungen Steuerkanzlei, deren Verlauf die Person nennt, mit einem Kommentar, dass sie über die Seite gesetzt wurde.
+- **Anmeldung mit zweitem Faktor.** Diese Benutzer sehen die Bücher eines Unternehmens, erzwingen Sie für sie daher die Anmeldung mit zweitem Faktor: Schalten Sie in den System Settings die Zwei-Faktor-Authentifizierung ein und wählen Sie das Verfahren (eine Authenticator-App, ein Einmalcode per E-Mail oder SMS), öffnen Sie dann die Rolle *Kanzleibote Portal User* (Rollenliste) und haken Sie dort Two Factor Authentication an. Die erste Anmeldung fragt dann nach dem zweiten Faktor, und nur wer ihn bestanden hat, erreicht die Seite.
 
 ## Den Zeitraum schließen
 

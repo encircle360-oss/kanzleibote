@@ -112,7 +112,13 @@ class SidebarMenuTest(TestCase):
 		self.assertEqual(
 			{
 				("DocType", name)
-				for name in ("Handover", "Tax Adviser Settings", "Document Store ID", "Kanzleibote Settings")
+				for name in (
+					"Handover",
+					"Tax Adviser Settings",
+					"Document Store ID",
+					"Kanzleibote Settings",
+					"Tax Adviser Access",
+				)
 			},
 			offered(),
 		)

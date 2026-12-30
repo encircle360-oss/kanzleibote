@@ -55,6 +55,27 @@ FILE_CHANGED = (
 	"site's administrator to restore it from a backup."
 )
 VOUCHER_IN_HANDOVER = "{0} {1} is in the submitted hand-over {2}, which keeps it as part of what went out."
+ACCESS_NOT_WEBSITE_USER = "{0} is no website user; the tax office gets access through website users only."
+ACCESS_TWICE = "{0} has an access row for {1} already."
+PORTAL_REFUSED = "This is not available to you."
+PORTAL_SAVED = "Your settings are saved."
+PORTAL_TITLE = "Hand-overs to the Tax Office"
+PORTAL_MAIL_SUBJECT = "New hand-over of {0} for {1}"
+PORTAL_MAIL_TEXT = (
+	'<p>{0} has submitted its hand-over for {1}.</p><p><a href="{2}">Open the hand-overs</a></p>'
+)
+PORTAL_SET_BY = "Lock on import set by {0} through the tax office page."
+PORTAL_TOO_MANY = "Too many downloads in a short time; try again in a minute."
+PORTAL_MAIL_FAILED = "Kanzleibote: the mail about hand-over {0} could not be sent"
+PORTAL_TEXTS = {
+	"nothing": "No company has given you access to its hand-overs yet.",
+	"no_handover": "No submitted hand-over yet.",
+	"period": "Period",
+	"download": "Download",
+	"batch_lock": "Lock the batch on import",
+	"notify": "E-mail me when a new hand-over is submitted",
+	"save": "Save",
+}
 ID_DELETE_REFUSED = "A document id is never deleted: the document store keeps it for good."
 ID_RENAME_REFUSED = "A document id is never renamed: the document store knows it by its name."
 
@@ -135,6 +156,17 @@ TEXTS = (
 	ACCOUNTING_PERIOD_EXISTS,
 	ACCOUNTING_PERIOD_CREATED,
 	UNINSTALL_REFUSED,
+	ACCESS_NOT_WEBSITE_USER,
+	ACCESS_TWICE,
+	PORTAL_REFUSED,
+	PORTAL_SAVED,
+	PORTAL_TITLE,
+	PORTAL_MAIL_SUBJECT,
+	PORTAL_MAIL_TEXT,
+	PORTAL_MAIL_FAILED,
+	PORTAL_TOO_MANY,
+	PORTAL_SET_BY,
+	*PORTAL_TEXTS.values(),
 	DELIVERY_FAILED,
 	DELIVERY_QUEUED,
 	ID_CHANGE_REFUSED,

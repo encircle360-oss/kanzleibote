@@ -30,6 +30,11 @@ after_uninstall = ["kanzleibote.install.after_uninstall"]
 # The sweep hands in the files the connector has not got yet and fetches the states that may still change.
 scheduler_events = {"cron": {"*/5 * * * *": ["kanzleibote.delivery.sweep"]}}
 
+# The page of the tax office in the portal menu of its website users.
+portal_menu_items = [
+	{"title": "Hand-overs to the Tax Office", "route": "/tax-office", "role": "Kanzleibote Portal User"}
+]
+
 # A voucher that a submitted hand-over names is never deleted (guards.py).
 doc_events = {
 	doctype: {"on_trash": "kanzleibote.guards.voucher_on_trash"}
