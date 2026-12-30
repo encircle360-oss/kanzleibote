@@ -22,7 +22,9 @@ def two_companies(write_input):
 	return first, second
 
 
-def test_the_same_voucher_numbers_in_two_companies_get_their_own_ids_batches_and_packages(two_companies, tmp_path):
+def test_the_same_voucher_numbers_in_two_companies_get_their_own_ids_batches_and_packages(
+	two_companies, tmp_path
+):
 	first, second = two_companies
 	one = build(first, tmp_path / "one", tmp_path / "one.json", created_at=CREATED_AT)
 	two = build(second, tmp_path / "two", tmp_path / "two.json", created_at=CREATED_AT)
