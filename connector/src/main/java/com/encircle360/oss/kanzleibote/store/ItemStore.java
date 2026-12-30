@@ -85,7 +85,10 @@ public class ItemStore {
   private static final String FOLLOWS = "follows_earlier";
 
   /** How long a moved package waits for the program's protocol line before it counts as gone. */
-  static final Duration PROTOCOL_WAIT = Duration.ofMinutes(1);
+  static final Duration PROTOCOL_WAIT = Duration.ofMinutes(10);
+
+  /** The suffix of a staging folder while it is being removed. */
+  static final String REMOVING = ".removing";
 
   private static final String PROBLEM = "last_problem";
   private static final String KEY_DIGEST = "key_digest";
@@ -184,6 +187,10 @@ public class ItemStore {
       }
     }
     for (Path stage : stages) {
+      if (stage.getFileName().toString().endsWith(REMOVING)) {
+        // Removal starts only once a write is done, so its item had every file linked.
+        continue;
+      }
       Set<String> names = new HashSet<>();
       try (Stream<Path> children = Files.list(stage)) {
         for (Path child : children.toList()) {
@@ -216,9 +223,32 @@ public class ItemStore {
     for (Path stage : stages) {
       removeStage(stage);
     }
+    // Copies a mail will never be sent from: their item has nothing left to send, or there is no
+    // item, because the connector stopped before its record was written.
+    try (Stream<Path> folders = Files.list(outbox)) {
+      for (Path copies : folders.toList()) {
+        if (!Files.exists(pending.resolve(copies.getFileName().toString()))) {
+          try (Stream<Path> children = Files.list(copies)) {
+            for (Path child : children.toList()) {
+              Files.delete(child);
+            }
+          }
+          Files.delete(copies);
+        }
+      }
+    }
   }
 
+  /**
+   * Removes a staging folder. It is renamed first, so that a stop while its files are deleted never
+   * leaves a folder that seems to hold files that were not linked.
+   */
   private static void removeStage(Path stage) throws IOException {
+    if (!stage.getFileName().toString().endsWith(REMOVING)) {
+      Path renamed = stage.resolveSibling(stage.getFileName() + REMOVING);
+      Files.move(stage, renamed, StandardCopyOption.ATOMIC_MOVE);
+      stage = renamed;
+    }
     try (Stream<Path> children = Files.list(stage)) {
       for (Path child : children.toList()) {
         Files.delete(child);
@@ -442,6 +472,7 @@ public class ItemStore {
   private void write(Path stage, Path folder, List<Document> documents, ObjectNode item)
       throws IOException {
     String id = item.path("id").asString();
+    boolean done = false;
     List<Path> placed = new ArrayList<>();
     try {
       for (Document document : documents) {
@@ -463,40 +494,38 @@ public class ItemStore {
         // when the program has deleted it since.
         Files.move(stage.resolve(document.name()), stage.resolve(document.name() + LINKED));
       }
+      done = true;
     } catch (FileAlreadyExistsException e) {
-      remove(placed);
+      // The record is saved before linked files go: if saving fails, the next start finds the
+      // item placing with its staging folder and the links, and settles it from them.
       setAll(item, FileState.NOT_PLACED);
       item.put("error", "name_in_use");
       save(item);
+      remove(placed);
+      done = true;
       throw new Refusal(
           409, "name_in_use", "a file with the same name appeared in the target folder", e);
     } catch (IOException e) {
-      remove(placed);
       setAll(item, FileState.NOT_PLACED);
       // A key that leads to an item not placed is free, so the caller can retry with it.
+      item.put("error", crossDevice(e) ? "folder_not_usable" : e.getClass().getSimpleName());
+      save(item);
+      remove(placed);
+      done = true;
       if (crossDevice(e)) {
-        item.put("error", "folder_not_usable");
-        save(item);
         throw new Refusal(
             503,
             "folder_not_usable",
             "the folder is on another mount than the staging folder; no file can be linked there",
             e);
       }
-      item.put("error", e.getClass().getSimpleName());
-      save(item);
       throw new Refusal(500, "write_failed", "item " + id + " could not be written", e);
     } finally {
-      if (!stopped(placed, documents, item)) {
+      // Left for the next start when the write neither linked every file nor saved its failure.
+      if (done) {
         removeStage(stage);
       }
     }
-  }
-
-  /** Whether the write ended neither with every file linked nor with the item marked not placed. */
-  private static boolean stopped(List<Path> placed, List<Document> documents, ObjectNode item) {
-    return placed.size() < documents.size()
-        && !FileState.NOT_PLACED.json().equals(item.path(STATE).asString());
   }
 
   /** The item of the company with the id; empty for an item of another company. */

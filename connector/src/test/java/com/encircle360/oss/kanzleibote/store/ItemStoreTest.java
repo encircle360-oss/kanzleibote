@@ -395,10 +395,37 @@ class ItemStoreTest {
 
     assertThat(state(accepted)).isEqualTo("uploaded");
     assertThat(state(waiting)).isEqualTo("waiting");
-    clock.advance(java.time.Duration.ofSeconds(68));
+    clock.advance(java.time.Duration.ofSeconds(608));
     assertThat(state(waiting)).isEqualTo("waiting");
     clock.advance(java.time.Duration.ofSeconds(1));
     assertThat(state(waiting)).isEqualTo("gone");
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:08.900",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-z.zip",
+            "JobDeletedOrMoved",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:11:00.000",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-z.zip",
+            "JobProtocolEntriesSuccess",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:00:11.004",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-x.zip",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
+    assertThat(state(waiting)).isEqualTo("uploaded");
     ObjectNode item = read(refused);
     assertThat(item.path("state").asString()).isEqualTo("failed");
     assertThat(item.path("files").get(0).path("reason").asString())
@@ -619,6 +646,63 @@ class ItemStoreTest {
             "FileDeletedOrMoved",
             null));
     assertThat(read(second).path("state").asString()).isEqualTo("uploaded");
+  }
+
+  @Test
+  void aStagingFolderStoppedWhileBeingRemovedCountsAsFullyLinked() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    String id = placed.item().path("id").asString();
+    Path record = records.resolve("items").resolve(id + ".json");
+    Files.writeString(record, Files.readString(record).replace("\"waiting\"", "\"placing\""));
+    Path removing = root.resolve(".kanzleibote/staging").resolve(id + ItemStore.REMOVING);
+    Files.createDirectories(removing);
+    Files.write(removing.resolve("a.pdf"), Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+
+    ItemStore reopened =
+        new ItemStore(records, List.of(Sites.site("default", root, log, BERLIN)), clock);
+
+    assertThat(reopened.get(CLIENT_A, id).orElseThrow().path("state").asString()).isEqualTo("gone");
+    assertThat(root.resolve(".kanzleibote/staging")).isEmptyDirectory();
+  }
+
+  @Test
+  void aFailedWriteWhoseRecordCannotBeSavedLeavesEverythingForTheNextStart() throws IOException {
+    Path items = records.resolve("items");
+    store.linker =
+        (target, source) -> {
+          if (target.getFileName().toString().equals("c.pdf")) {
+            items.toFile().setWritable(false);
+            throw new IOException("invented failure");
+          }
+          Files.createLink(target, source);
+        };
+    try {
+      assertThatThrownBy(() ->
+              store.place(
+                  "k1",
+                  route(a),
+                  List.of(new Document("b.pdf", Samples.PDF), new Document("c.pdf", Samples.PDF)),
+                  "k1"))
+          .isInstanceOf(java.io.UncheckedIOException.class);
+    } finally {
+      items.toFile().setWritable(true);
+    }
+    assertThat(root.resolve(FOLDER_A).resolve("b.pdf")).exists();
+
+    ItemStore reopened =
+        new ItemStore(records, List.of(Sites.site("default", root, log, BERLIN)), clock);
+
+    Placed retried =
+        reopened.place(
+            "k1",
+            route(a),
+            List.of(new Document("b.pdf", Samples.PDF), new Document("c.pdf", Samples.PDF)),
+            "k1");
+    assertThat(retried.created()).isFalse();
+    assertThat(retried.item().path("state").asString()).isEqualTo("waiting");
+    assertThat(retried.item().path("files").get(1).path("state").asString())
+        .isEqualTo("not_placed");
   }
 
   @Test

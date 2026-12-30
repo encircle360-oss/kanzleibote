@@ -292,6 +292,25 @@ class OutboxTest {
   }
 
   @Test
+  void aStartRemovesCopiesNoMailWillSend() throws java.io.IOException {
+    Placed sent = queue(A, "k1", "a.pdf");
+    outbox().process();
+    Placed open = queue(A, "k2", "b.pdf");
+    Path copies = temp.resolve("records/outbox");
+    Path orphan = java.nio.file.Files.createDirectories(copies.resolve("0".repeat(32)));
+    java.nio.file.Files.write(orphan.resolve("x.pdf"), Samples.PDF);
+    Path leftover =
+        java.nio.file.Files.createDirectories(copies.resolve(sent.item().path("id").asString()));
+    java.nio.file.Files.write(leftover.resolve("a.pdf"), Samples.PDF);
+
+    new ItemStore(temp.resolve("records"), List.of(), clock);
+
+    assertThat(orphan).doesNotExist();
+    assertThat(leftover).doesNotExist();
+    assertThat(copies.resolve(open.item().path("id").asString()).resolve("b.pdf")).exists();
+  }
+
+  @Test
   void aQueuedMailSurvivesARestart() {
     Placed placed = queue(A, "k1", "a.pdf");
 
