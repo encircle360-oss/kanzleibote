@@ -43,7 +43,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 
 **Status: in development, not yet fit for use.** This repository holds the scaffolding: licence, documentation, contribution rules, linters and the security checks. The connector, the desktop, the core of the app and the Frappe side follow in their own pull requests.
 
-- **Kanzleibote Connector:** places files handed over by HTTP in the folder the upload program watches, and reports per file and client whether it is waiting, uploaded or refused, with the program's reason and code ([docs](docs/en/connector.md)).
+- **Kanzleibote Connector:** places files handed over by HTTP in the folder the upload program watches, for each allowed company, and reports per file whether it is waiting, uploaded or refused, with the program's reason and code ([docs](docs/en/connector.md)).
 
 ## Requirements
 

@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 ef9460da4f175b4b26e77e60bbc8e29994db07eb2b290b9ecf8efeee07db0e51 -->
+<!-- translated from README.md sha256 85f893bf2f46424ce2288593b88b9eb0f1bfd2f872bcef902cd3333005a6a549 -->
 <div align="center">
 
 # Kanzleibote
@@ -44,7 +44,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 **Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält das Gerüst: Lizenz, Dokumentation, Regeln zum Mitmachen, Linter und die Sicherheitsprüfungen. Connector, Desktop, der Kern der App und die Frappe-Seite folgen in eigenen Pull Requests.
 
-- **Kanzleibote Connector:** legt per HTTP übergebene Dateien in den Ordner, den das Upload-Programm überwacht, und meldet je Datei und Mandant, ob sie wartet, hochgeladen oder abgelehnt ist, mit Grund und Code des Programms ([Doku](docs/de/connector.md)).
+- **Kanzleibote Connector:** legt per HTTP übergebene Dateien in den Ordner, den das Upload-Programm überwacht, für jedes erlaubte Unternehmen und meldet je Datei, ob sie wartet, hochgeladen oder abgelehnt ist, mit Grund und Code des Programms ([Doku](docs/de/connector.md)).
 
 ## Voraussetzungen
 
