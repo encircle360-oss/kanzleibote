@@ -21,7 +21,8 @@ pip install "kanzleibote-format[schema] @ git+https://github.com/encircle360-oss
 ```sh
 kanzleibote-format check input.json --out out/   # check everything, name what would be written, write nothing
 kanzleibote-format build input.json --out out/   # write package(s), batch and the state of the document ids
-kanzleibote-format plain input.json --out out/   # write the document files alone, without XML
+                                                 # (new store version: the batch without links and the plain files)
+kanzleibote-format plain input.json --out out/   # write the document files alone, named by invoice number
 ```
 
 `python -m kanzleibote_format` works the same. A refusal exits with code 2, lists every problem and writes nothing. Keep the state of the document ids (`out/document-ids.json`, or `--state FILE`) safe, one per data set: it is the memory of which document ids were issued.

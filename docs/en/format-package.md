@@ -52,9 +52,11 @@ kanzleibote-format build period-2026-11/input.json --out out --state document-id
 
 ![build: the package, the batch and the state](../bilder/format-build.svg)
 
-Hand the package over first and import the batch afterwards ([Hand-over](handover.md#order-of-upload-and-import)).
+Hand the package over first and import the batch afterwards ([Hand-over](handover.md#order-of-upload-and-import)); the upload program takes a package placed in the company's folder "ohne Belegtyp" without further configuration. For a data set on the new store version, `build` writes the batch without links next to the document files instead ([below](#the-new-version-of-the-document-store)):
 
-**plain** writes the document images alone, under their own names, without XML and without document ids, after the same checks of the files; here for the example with `"store_version": "new"`:
+![build for the new store version: plain files and the batch without links](../bilder/format-build-new-store.svg)
+
+**plain** writes the document images alone, each named by the invoice number in Belegfeld 1 of its voucher's rows, without XML, batch and document ids, after the same checks of the files; here for the example with `"store_version": "new"`:
 
 ```sh
 kanzleibote-format plain period-2026-11/input-new-store.json --out plain
@@ -81,7 +83,6 @@ The most frequent ones:
 | `Belegfeld 1` | the voucher number has spaces, umlauts, dots or more than 36 characters; it is the key of open items and is never altered, so give a `document_number` that fits |
 | `outside the period`, `fiscal year` | a booking date outside the period, or a period outside the fiscal year that `fiscal_year_start` begins |
 | `files changed since document id` | the files of a voucher differ from those its document id was issued for ([below](#the-state-of-the-document-ids)) |
-| `store_version is 'new'` | the data set runs the new version of the document store ([below](#the-new-version-of-the-document-store)) |
 | `unknown input format` | the input names a version of the input format this release does not read; update the package or write the version it names |
 | `not allowed`, `20 MB`, `not a PDF`, `file not found` | a document image of a type, size or content the upload does not take, or a wrong path |
 
@@ -98,7 +99,7 @@ The document store accepts a document id only once and skips a document whose id
 
 ## The new version of the document store
 
-A data set on the new version of the vendor's document store refuses the document package through the upload program at present; the vendor expects to lift this restriction from Q4/2027 ([Hand-over](handover.md#observed-with-the-vendors-document-store-december-2026)). Set `"store_version": "new"` in the company section: `check` and `build` then refuse with that reason, and `plain` writes the document images, which both versions accept. A batch with document links has nothing to link to on the new version yet.
+A data set on the new version of the vendor's document store refuses the document package through the upload program at present; the vendor expects to lift this restriction from Q4/2027 ([Hand-over](handover.md#observed-with-the-vendors-document-store-december-2026)). Set `"store_version": "new"` in the company section: `build` then writes the batch **without** document links and the document images as plain files, which both versions accept, each named by its invoice number (`<number>.pdf`, a second file `<number>_2.pdf`); no document ids are issued and no state is written. The tax office finds each document in the store by the invoice number of its booking. The conversion to the new version is made by the tax office and cannot be undone.
 
 ## Test periods
 

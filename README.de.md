@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 0f0ba713cbdf5c5d4aa7071801ce560e1ed86160997c26c4a6642eefe48b5d5a -->
+<!-- translated from README.md sha256 3c3a106e9d9a3409967d698de9037077fdbbb280db81be5ffa2c722618bd37af -->
 <div align="center">
 
 # Kanzleibote
@@ -51,7 +51,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 **Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält das Gerüst: Lizenz, Dokumentation, Regeln zum Mitmachen, Linter und die Sicherheitsprüfungen. Connector, Desktop, der Kern der App und die Frappe-Seite folgen in eigenen Pull Requests.
 
-- **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die einfachen Belegdateien und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Noch von keiner Kanzlei importiert ([Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist)).
+- **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die nach der Rechnungsnummer benannten einfachen Belegdateien (mit einem Stapel ohne Verknüpfungen für die neue Version des Belegspeichers) und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Ein Stapel mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege; was noch offen ist, steht auf der Seite [Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist).
 
 ## Voraussetzungen
 

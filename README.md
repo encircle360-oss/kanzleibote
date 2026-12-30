@@ -50,7 +50,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 
 **Status: in development, not yet fit for use.** This repository holds the scaffolding: licence, documentation, contribution rules, linters and the security checks. The connector, the desktop, the core of the app and the Frappe side follow in their own pull requests.
 
-- **Format package** (`format/`): the booking batch, the document package with document ids, the plain document files and the state of the document ids, from the input format `kanzleibote-handover/1`, with the command line `check`, `build` and `plain`; tested without a bench, against the vendor's schema where it can be fetched. Not yet imported by a tax office ([Hand-over](docs/en/handover.md#what-is-not-verified)).
+- **Format package** (`format/`): the booking batch, the document package with document ids, the plain document files named by invoice number (with a batch without links for the new store version) and the state of the document ids, from the input format `kanzleibote-handover/1`, with the command line `check`, `build` and `plain`; tested without a bench, against the vendor's schema where it can be fetched. A batch with links was imported at a tax office and opened its documents; what is still open is on the page [Hand-over](docs/en/handover.md#what-is-not-verified).
 
 ## Requirements
 

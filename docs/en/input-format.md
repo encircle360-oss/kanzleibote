@@ -11,6 +11,7 @@ The input names its version in `format`. The current version is **`kanzleibote-h
 - An **additive, optional** field keeps the version: a release of the format package that knows the field reads inputs with and without it, and an older release ignores it.
 - **A change of meaning** of an existing field, **a new required field**, a removed field or a stricter rule for an existing value makes a new version, `kanzleibote-handover/2`.
 - A release of the format package reads every version it lists and refuses any other version with a message that names the versions it reads. Release 0.1 reads `kanzleibote-handover/1`.
+- What the package builds from an input is not part of the contract: `store_version: new` once refused the batch and now gives a batch without links next to the plain files. The field means the same, the version of the store the data set runs, so the input stays `kanzleibote-handover/1`; the change of output is a matter of the package's own version.
 - Dropping the support of a version is a major version of the format package (its [README](../../format/README.md#versions)).
 
 The state of the document ids has its own version, `kanzleibote-document-ids/1`, under the same rule.
@@ -81,7 +82,7 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `chart` | yes | `SKR03` or `SKR04` (header field 27) |
 | `automatic_accounts` | no | the accounts with an automatic tax function in the adviser's chart; without them and without `tax_accounts` a warning is given |
 | `tax_accounts` | no | the input and output tax accounts |
-| `store_version` | no | `previous` (default) or `new`: the version of the vendor's document store the data set runs. `new` refuses the package and the batch; only plain files are built |
+| `store_version` | no | `previous` (default) or `new`: the version of the vendor's document store the data set runs. with `new` no package is built: the batch carries no document links, no document ids are issued, and the document files are named by invoice number |
 
 ## Batch
 

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/handover.md sha256 92e8850b7c6e271e49bdbc4b47c83b720d67dc1e51a445c955972c2d6f03a527 -->
+<!-- translated from docs/en/handover.md sha256 45a6ecfc4b1a5f3dbb38db965b22b2e31eb66f03db60d5895f19053af9f7ecdd -->
 # Übergabe
 
 [English](../en/handover.md)
@@ -13,9 +13,9 @@ Eine Übergabe mit Paket besteht aus:
 2. **`EXTF_Buchungsstapel_<Zeitraum>.csv`**: dem Buchungsstapel im *DATEV-Format* (EXTF, Header-Version 700, Formatkategorie 21 „Buchungsstapel", Formatversion 13). Jede Zeile trägt die Beleg-ID ihres Belegs in Feld 20 „Beleglink" als `BEDI "<GUID>"`, so dass nach dem Import durch die Kanzlei jede Buchung ihr Belegbild öffnet.
 3. **Dem Stand der Beleg-IDs**, den der Aufrufer aufbewahrt: welche ID für welchen Beleg vergeben wurde, mit dem SHA-256 seiner Dateien.
 
-Eine Übergabe einfacher Dateien besteht nur aus den Belegbildern unter ihren eigenen Namen, ohne `document.xml`, ohne Stapel und ohne Beleg-IDs. Sie ist für einen Bestand auf der neuen Version des Belegspeichers des Herstellers gedacht ([Beobachtet mit dem Belegspeicher des Herstellers](#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)). Buchungen sind nur mit einem Belegpaket, das einen Bestand auf der bisherigen Version des Belegspeichers erreicht, mit ihren Belegen verknüpft; einfache Dateien, gleich wie sie in den Belegspeicher kommen (über den überwachten Ordner des Connectors oder seinen Mail-Modus oder durch eine Person, die sie herunterlädt und hochlädt), findet man dort über die Rechnungsnummer in Belegfeld 1.
+Für einen Bestand auf der neuen Version des Belegspeichers des Herstellers, die das Paket noch nicht annimmt ([Beobachtet mit dem Belegspeicher des Herstellers](#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)), besteht eine Übergabe aus dem Stapel **ohne** Belegverknüpfungen und den Belegbildern als einfache Dateien, jede nach der Rechnungsnummer in Belegfeld 1 der Zeilen ihres Belegs benannt (`<Nummer>.pdf`, eine zweite Datei `<Nummer>_2.pdf`); Beleg-IDs werden nicht vergeben. Die einfachen Dateien allein lassen sich auch für beide Versionen bauen. Buchungen sind nur mit einem Belegpaket, das einen Bestand auf der bisherigen Version des Belegspeichers erreicht, mit ihren Belegen verknüpft; einfache Dateien, gleich wie sie in den Belegspeicher kommen (über den überwachten Ordner des Connectors oder seinen Mail-Modus oder durch eine Person, die sie herunterlädt und hochlädt), findet man dort über die Rechnungsnummer in Belegfeld 1.
 
-Empfohlene Reihenfolge in der Kanzlei: zuerst die Belege, dann der Import des Stapels ([Reihenfolge von Hochladen und Import](#reihenfolge-von-hochladen-und-import)).
+Empfohlene Reihenfolge in der Kanzlei: zuerst die Belege, dann der Import des Stapels ([Reihenfolge von Hochladen und Import](#reihenfolge-von-hochladen-und-import)). Das Upload-Programm übernimmt ein Paket, das im Ordner „ohne Belegtyp" des Unternehmens liegt, ohne weitere Einstellung.
 
 ## Quellen
 
@@ -118,13 +118,14 @@ Die Nutzungsbedingungen des Portals behalten die Verbreitung der Portalinhalte v
 
 ## Beobachtet mit dem Belegspeicher des Herstellers (Dezember 2026)
 
-Erste Uploads eines erfundenen Testzeitraums, wie die Person berichtet, die sie gemacht hat:
+Uploads und ein Import mit erfundenen Daten, wie die Personen berichten, die sie gemacht haben:
 
-- **Bestand auf der bisherigen Version des Belegspeichers:** Das Paket wurde angenommen; die drei Dokumente kamen im Posteingang an, jedes mit dem Belegtyp aus der XML. Die `keywords` kamen wörtlich als „Notiz" des Dokuments an, die `description` als „Geschäftspartner-Name". Rechnungsnummer, Datum und Betrag las der Belegspeicher selbst aus dem PDF.
-- **Bestand auf der neuen Version des Belegspeichers:** Das Paket wurde mit der Meldung #DCO01301 abgewiesen, das Unternehmen nutze die neue Version. Hilfedokument 1027787 führt die XML-Schnittstelle über das Upload-Programm unter den Einschränkungen, die voraussichtlich ab Q4/2027 aufgehoben werden [S23].
-- **Einfache PDF-Dateien** nahmen beide Versionen an.
+- **Bestand auf der bisherigen Version des Belegspeichers:** Das Paket wurde angenommen; die Dokumente kamen mit dem Belegtyp aus der XML an. Die `keywords` kamen wörtlich als „Notiz" des Dokuments an, die `description` als „Geschäftspartner-Name". Rechnungsnummer, Datum und Betrag las der Belegspeicher selbst aus dem PDF.
+- **Import in einer Kanzlei:** Ein Stapel mit drei Zeilen mit Beleglinks wurde in das Rechnungswesen der Kanzlei importiert; jede Buchung öffnete ihren hochgeladenen Beleg, und der Import kennzeichnete die verknüpften Belege im Belegspeicher als gebucht.
+- **Die Prüfprogramme des Herstellers:** Das Prüfprogramm des Herstellers für das DATEV-Format nahm einen erzeugten Stapel an (0 Meldungen zum Header und 0 zu den Datensätzen; Feld 9 besteht leer, ohne und mit Auffüllen), und das Prüftool des Herstellers für die XML-Schnittstelle nahm eine erzeugte `document.xml` in allen zehn Schritten an. Beides sind Windows-Programme des Herstellers und nicht Teil von Kanzleibote.
+- **Bestand auf der neuen Version des Belegspeichers:** Das Paket wurde mit der Meldung #DCO01301 abgewiesen, das Unternehmen nutze die neue Version; einfache Dateien wurden angenommen. Hilfedokument 1027787 erwartet die XML-Schnittstelle über das Upload-Programm „voraussichtlich ab Q4/2027" zurück [S23]. Die Umstellung eines Bestands auf die neue Version nimmt die Kanzlei vor, und sie lässt sich nicht rückgängig machen.
 
-Folgen: `description` trägt den Namen des Partners (40 Zeichen, an einer Wortgrenze gekürzt), der Rest geht in `keywords`. Mit `company.store_version: new` werden Paket und Stapel mit dem Grund abgewiesen, und es entsteht nur eine Übergabe einfacher Dateien: Ein Stapel mit `BEDI`-Verknüpfungen hat auf der neuen Version nichts, worauf er verweisen kann, bis die Einschränkung aufgehoben ist.
+Folgen: `description` trägt den Namen des Partners (40 Zeichen, an einer Wortgrenze gekürzt), der Rest geht in `keywords`. Mit `company.store_version: new` entsteht kein Paket: Der Stapel trägt keine Belegverknüpfungen, Beleg-IDs werden nicht vergeben, und die Belegdateien sind nach der Rechnungsnummer benannt, über die der Speicher sie findet.
 
 ## Der Testzeitraum
 
@@ -141,6 +142,7 @@ Paket
 - Dateitypen: als Vorgabe die für jede Version gültige Menge; `--extended-file-types` nimmt die Typen der bisherigen Version hinzu. PDF-Dateien müssen mit `%PDF-` beginnen. Leere Dateien und Dateien über 20.000.000 Bytes werden abgewiesen.
 - Teilen: ein neues ZIP, wenn das nächste Dokument 4999 Dokumente, 5000 ZIP-Einträge oder die Größengrenze (Vorgabe 100 MB, höchstens 465 MB) überschritte. Das Schreiben einer Übergabe mit Paket entfernt Paketteile eines früheren Baus desselben Zeitraums, die sie nicht mehr hat.
 - Ein Beleg ohne Belegbild bekommt keine ID und kein Dokument; seine Zeilen tragen einen leeren Beleglink, mit Warnung.
+- Einfache Dateien sind nach der Rechnungsnummer in Belegfeld 1 der Zeilen ihres Belegs benannt (nach der Belegnummer, wo er keine hat), Buchstaben, Ziffern, `-` und `_` bleiben, jedes andere Zeichen wird `_`; eine zweite Datei eines Belegs bekommt `_2`, und ein Beleg, dessen Rechnungsnummer schon ein anderer Beleg nutzt, trägt zusätzlich seine Belegnummer.
 
 Beleg-IDs
 - `uuid4`, Großbuchstaben, in XML und Stapel gleich.
@@ -148,12 +150,11 @@ Beleg-IDs
 
 ## Was nicht geprüft ist
 
-Kein Programm des Herstellers wurde genutzt, und weder das Formatpaket noch seine Tests haben sich bei einem Konto des Herstellers angemeldet. Geprüft: `document.xml` gegen das Schema und den Zeichensatz des Herstellers, Aufbau und Grenzen des ZIP, der Stapel gegen die veröffentlichten Feldausdrücke, Windows-1252-Bytes, CR/LF und Feldanzahlen. Nicht geprüft:
+Von den Tests geprüft: `document.xml` gegen das Schema und den Zeichensatz des Herstellers, Aufbau und Grenzen des ZIP, der Stapel gegen die veröffentlichten Feldausdrücke, Windows-1252-Bytes, CR/LF und Feldanzahlen. Darüber hinaus beobachtet: der Import mit Verknüpfungen und die beiden Prüfprogramme des Herstellers ([Beobachtet mit dem Belegspeicher des Herstellers](#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)). Nicht geprüft:
 
-- dass das Rechnungswesen `BEDI "<GUID>"` zu so hochgeladenen Dokumenten auflöst, auch für festgeschriebene (`processID=2`) Dokumente und für Dokumente, die nach dem Import des Stapels hochgeladen werden; ein Stapel mit Belegverknüpfungen wurde noch nicht importiert;
-- dass mehrere Zeilen dieselbe ID verknüpfen dürfen;
-- Feld 9 BU-Schlüssel: der Ausdruck des Portals verlangt vier Ziffern, das Beispiel des Herstellers lässt das Feld leer, und Hilfedokument 1003221 nennt Text bis 4 Zeichen; Schlüssel werden ohne Auffüllen geschrieben (`"9"`, `"401"`);
+- dass mehrere Zeilen dieselbe ID verknüpfen dürfen (der Import oben hatte eine Zeile je Beleg);
 - die Länge von Belegfeld 2 (12 oder 36), behandelt mit dem strengeren Wert;
-- der Stapel mit dem Prüfprogramm des Herstellers für das DATEV-Format und die XML mit dem Prüftool des Herstellers (beides Windows-Programme, nicht genutzt) [S7, S14];
+- Steuerschlüssel in einem echten Import (die Zeilen, die Kanzleibote aus ERPNext schreibt, tragen keine; Schlüssel 40 nur, wo die Einstellungen ihn erlauben);
+- Belege, die nach dem Import des Stapels hochgeladen werden, und festgeschriebene (`processID=2`) Belege;
 - ob eine Beleg-ID nach dem Löschen ihres Dokuments wieder frei wird;
 - wo einfache Dateien in der neuen Version des Belegspeichers erscheinen.

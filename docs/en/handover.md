@@ -12,9 +12,9 @@ A package hand-over consists of:
 2. **`EXTF_Buchungsstapel_<period>.csv`**: the booking batch in the *DATEV-Format* (EXTF, header version 700, format category 21 "Buchungsstapel", format version 13). Each row carries its voucher's document id in field 20 "Beleglink" as `BEDI "<GUID>"`, so that after the tax office imports the batch each booking opens its document image.
 3. **The state of the document ids**, which the caller keeps: which id was issued for which voucher, with the SHA-256 of its files.
 
-A plain hand-over consists of the document images alone, under their own names, without `document.xml`, without batch and without document ids. It is meant for a data set on the new version of the vendor's document store ([Observed with the vendor's document store](#observed-with-the-vendors-document-store-december-2026)). Bookings link to their documents only with a document package carried to a data set on the previous store version; plain files, however they reach the document store (the connector's watched folder or its mail mode, or a download by a person who uploads them), are found there by the invoice number in Belegfeld 1.
+For a data set on the new version of the vendor's document store, which does not take the package yet ([Observed with the vendor's document store](#observed-with-the-vendors-document-store-december-2026)), a hand-over consists of the batch **without** document links and the document images as plain files, each named by the invoice number in Belegfeld 1 of its voucher's rows (`<number>.pdf`, a second file `<number>_2.pdf`); no document ids are issued. The plain files alone can also be built for either version. Bookings link to their documents only with a document package carried to a data set on the previous store version; plain files, however they reach the document store (the connector's watched folder or its mail mode, or a download by a person who uploads them), are found there by the invoice number in Belegfeld 1.
 
-Recommended order at the tax office: the documents first, then the batch import ([Order of upload and import](#order-of-upload-and-import)).
+Recommended order at the tax office: the documents first, then the batch import ([Order of upload and import](#order-of-upload-and-import)). The upload program takes a package placed in the company's folder "ohne Belegtyp" without further configuration.
 
 ## Sources
 
@@ -117,13 +117,14 @@ The portal terms reserve the distribution of the portal contents [S22, E.2.3], s
 
 ## Observed with the vendor's document store (December 2026)
 
-First uploads of an invented test period, as reported by the person who made them:
+Uploads and an import with invented data, as reported by the people who made them:
 
-- **Data set on the previous version of the document store:** the package was accepted; the three documents arrived in the inbox, each with the document type from the XML. The `keywords` arrived verbatim as the document's note ("Notiz"), the `description` as the business partner's name ("Geschäftspartner-Name"). Invoice number, date and amount were read by the document store itself from the PDF.
-- **Data set on the new version of the document store:** the package was refused with the message #DCO01301 that the company uses the new version. Help document 1027787 lists the XML interface through the upload program among the restrictions expected to be lifted from Q4/2027 [S23].
-- **Plain PDF files** were accepted by both versions.
+- **Data set on the previous version of the document store:** the package was accepted; the documents arrived with the document type from the XML. The `keywords` arrived verbatim as the document's note ("Notiz"), the `description` as the business partner's name ("Geschäftspartner-Name"). Invoice number, date and amount were read by the document store itself from the PDF.
+- **Import at a tax office:** a batch of three rows with Beleglinks was imported into the tax office's accounting program; every booking opened its uploaded document, and the import marked the linked documents as booked in the document store.
+- **The vendor's check programs:** the vendor's checking program for the DATEV format accepted a generated batch (0 messages on the header and 0 on the records; field 9 passes empty, unpadded and padded), and the vendor's check tool for the XML interface accepted a generated `document.xml` in all ten steps. Both are Windows programs of the vendor and are not part of Kanzleibote.
+- **Data set on the new version of the document store:** the package was refused with the message #DCO01301 that the company uses the new version; plain files were accepted. Help document 1027787 expects the XML interface through the upload program back "voraussichtlich ab Q4/2027" [S23]. The conversion of a data set to the new version is made by the tax office and cannot be undone.
 
-Consequences: `description` carries the partner's name (40 characters, cut at a word boundary), the rest goes into `keywords`. With `company.store_version: new` the package and the batch are refused with the reason, and only a plain hand-over is built: a batch with `BEDI` links has nothing to link to on the new version until the restriction is lifted.
+Consequences: `description` carries the partner's name (40 characters, cut at a word boundary), the rest goes into `keywords`. With `company.store_version: new` no package is built: the batch carries no document links, no document ids are issued, and the document files are named by invoice number, by which the store finds them.
 
 ## The test period
 
@@ -140,6 +141,7 @@ Package
 - File types: the set valid for every version by default; `--extended-file-types` adds the types of the previous version. PDF files must start with `%PDF-`. Empty files and files over 20,000,000 bytes are refused.
 - Splitting: a new ZIP when the next document would exceed 4999 documents, 5000 ZIP entries or the size limit (default 100 MB, at most 465 MB). Writing a package hand-over removes package parts of an earlier build of the same period that it no longer has.
 - A voucher without document image gets no id and no document; its rows carry an empty Beleglink, with a warning.
+- Plain files are named by the invoice number in Belegfeld 1 of their voucher's rows (the voucher number where it has none), letters, digits, `-` and `_` kept and every other character `_`; a second file of a voucher gets `_2`, and a voucher whose invoice number another voucher already uses also carries its voucher number.
 
 Document ids
 - `uuid4`, upper case, the same in XML and batch.
@@ -147,12 +149,11 @@ Document ids
 
 ## What is not verified
 
-No program of the vendor was used and no account of the vendor was signed in to by the format package or its tests. Checked: `document.xml` against the vendor's schema and character set, ZIP layout and limits, the batch against the published field expressions, Windows-1252 bytes, CR/LF and field counts. Not verified:
+Checked by the tests: `document.xml` against the vendor's schema and character set, ZIP layout and limits, the batch against the published field expressions, Windows-1252 bytes, CR/LF and field counts. Observed beyond them: the import with links and the vendor's two check programs ([Observed with the vendor's document store](#observed-with-the-vendors-document-store-december-2026)). Not verified:
 
-- that the accounting program resolves `BEDI "<GUID>"` to documents uploaded this way, also for locked (`processID=2`) documents and for documents uploaded after the batch import; no batch with document links has been imported yet;
-- that several rows may link the same id;
-- field 9 BU-Schlüssel: the portal's expression asks for four digits, the vendor's example leaves the field empty and help document 1003221 gives text of up to 4 characters; keys are written unpadded (`"9"`, `"401"`);
+- that several rows may link the same id (the import above had one row per document);
 - the length of Belegfeld 2 (12 or 36), handled by the stricter value;
-- the batch with the vendor's checking program for the DATEV format, and the XML with the vendor's check tool (both Windows programs, not used) [S7, S14];
+- tax keys in a real import (the rows Kanzleibote writes from ERPNext carry none; key 40 only where the settings allow it);
+- documents uploaded after the batch import, and locked (`processID=2`) documents;
 - whether a document id becomes free again after its document was deleted;
 - where plain files appear in the new version of the document store.
