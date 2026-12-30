@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 f855e05842e1b54b68fd4982126bb2098150f3f740788b274b0d0c4154a37d98 -->
+<!-- translated from docs/en/user-guide.md sha256 d46c895673f174d1a9b9e0281f210c9cceba0145cdb9336a370090df4e8ed043 -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -49,7 +49,7 @@ Eine **abgewiesene Erstellung** zeigt jede Ablehnung und Warnung als Zeile einer
 
 Eine Ein- oder Ausgangsrechnung ohne Bild wird abgewiesen. Lässt sich das Bild nicht anhängen (etwa bei einer Papierrechnung), hat die abgewiesene Erstellung unter **Belege** eine Zeile für sie angelegt: Geben Sie dort den Grund ein, speichern Sie und erstellen Sie erneut. Person und Zeit der Freigabe werden mit dem Grund aufbewahrt. Andere Belege ohne Bild gehen mit einer Warnung hinaus; ihre Zeilen tragen keinen Beleglink.
 
-Dieselbe Zeile erscheint für einen stornierten Beleg, dessen Original und Stornierung in verschiedene Zeiträume fallen, oder der übergeben und seitdem storniert wurde: Sobald seine Stornierung in der Kanzlei von Hand erledigt ist, gibt der Grund ihn frei, und seine Buchungen werden in dieser Übergabe ausgelassen (die Zeile sagt *Ausgelassen*).
+Ein Beleg, der übergeben und später storniert wurde, braucht nichts davon: Die reguläre Übergabe des Zeitraums, in den seine Stornierung fällt, trägt die Zeilen, die die Kanzlei hat, umgekehrt, mit dem Buchungstext *Storno …*, dem ursprünglichen Belegfeld 1 und dem Link zum ursprünglichen Beleg, so dass die Kanzlei die Umkehrung neben dem Beleg sieht, den sie schon hat (die Zeile sagt *Umkehrung*). Die Zeile zur Freigabe erscheint nur für einen stornierten Beleg, dessen Original und Stornierung in verschiedene Zeiträume fallen, während er nie übergeben wurde, oder dessen Stornierung sich nicht umkehren lässt: Sobald seine Stornierung in der Kanzlei von Hand erledigt ist, gibt der Grund ihn frei, und seine Buchungen werden in dieser Übergabe ausgelassen (die Zeile sagt *Ausgelassen*).
 
 Eine Freigabe, eine Änderung des Zeitraums oder des Unternehmens macht die letzte Erstellung veraltet: Erstellen Sie erneut.
 

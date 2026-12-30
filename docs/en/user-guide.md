@@ -48,7 +48,7 @@ A **refused build** shows every refusal and warning as a row of a table: the vou
 
 An incoming or outgoing invoice without an image is refused. If the image cannot be attached (a paper invoice, say), the refused build has added a row for it under **Vouchers**: enter the reason in that row, save, and build again. The person and the time of the release are stored with the reason. Other vouchers without image go out with a warning; their rows carry no document link.
 
-The same row appears for a cancelled voucher whose original and reversal fall into different periods, or that was handed over and cancelled since: once its cancellation is settled at the tax office by hand, the reason releases it, and its entries are left out of this hand-over (the row says *Left Out*).
+A voucher that was handed over and is cancelled later needs nothing of this: the regular hand-over of the period its cancellation falls into carries the rows the tax office has, turned around, with the booking text *Storno …*, the original Belegfeld 1 and the link to the original document, so that the tax office sees the reversal next to the document it already has (the row says *Reversal*). The release row appears only for a cancelled voucher whose original and reversal fall into different periods while it was never handed over, or whose cancellation cannot be turned around: once its cancellation is settled at the tax office by hand, the reason releases it, and its entries are left out of this hand-over (the row says *Left Out*).
 
 A release, a change of the period or of the company makes the last build stale: build again.
 

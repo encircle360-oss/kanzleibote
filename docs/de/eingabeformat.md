@@ -1,4 +1,4 @@
-<!-- translated from docs/en/input-format.md sha256 717a9b5b34d93926f135c495ceb281f4b7832db68bfaf07f54188014b2f88ae5 -->
+<!-- translated from docs/en/input-format.md sha256 fedc223a6a24ff6d0913bc44b64bb98b25cbfae8836f20ac6af9dd768cce15e6 -->
 # Eingabeformat
 
 [English](../en/input-format.md)
