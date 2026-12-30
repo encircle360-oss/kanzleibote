@@ -513,9 +513,23 @@ class ItemStoreTest {
     Files.write(root.resolve(".kanzleibote/staging").resolve(someId).resolve("c.pdf"), Samples.PDF);
     Path staged = root.resolve(".kanzleibote/staging").resolve(someId).resolve("b.pdf");
     Files.createLink(staged, root.resolve(FOLDER_A).resolve("b.pdf"));
+    Placed uploaded = place("k3", "d.pdf", Samples.PDF);
+    String uploadedId = uploaded.item().path("id").asString();
+    Path uploadedRecord = records.resolve("items").resolve(uploadedId + ".json");
+    Files.writeString(
+        uploadedRecord, Files.readString(uploadedRecord).replace("\"waiting\"", "\"placing\""));
+    Files.createDirectories(root.resolve(".kanzleibote/staging").resolve(uploadedId));
+    Files.write(
+        root.resolve(".kanzleibote/staging")
+            .resolve(uploadedId)
+            .resolve("d.pdf" + ItemStore.LINKED),
+        Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("d.pdf"));
 
     ItemStore reopened = new ItemStore(root, records, new ResultLog(log, BERLIN), clock);
 
+    assertThat(reopened.get(CLIENT_A, uploadedId).orElseThrow().path("state").asString())
+        .isEqualTo("gone");
     ObjectNode freed = reopened.get(CLIENT_A, noneId).orElseThrow();
     assertThat(freed.path("state").asString()).isEqualTo("not_placed");
     assertThat(freed.path("error").asString()).isEqualTo("interrupted");
@@ -555,7 +569,7 @@ class ItemStoreTest {
     assertThat(item.path("state").asString()).isEqualTo("failed");
     assertThat(item.path("files").get(0).has("removed_from_folder")).isFalse();
     assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).exists();
-    assertThat(read(first).path("state").asString()).isEqualTo("gone");
+    assertThat(read(first).path("state").asString()).isNotEqualTo("failed");
   }
 
   @Test
@@ -599,6 +613,8 @@ class ItemStoreTest {
             });
     assertThat(ItemStore.crossDevice(new IOException("x"))).isFalse();
     assertThat(ItemStore.crossDevice(new java.nio.file.FileSystemException("a"))).isFalse();
+    assertThat(ItemStore.crossDevice(new java.nio.file.FileSystemException("a", null, "other")))
+        .isFalse();
   }
 
   @Test

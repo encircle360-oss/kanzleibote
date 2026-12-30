@@ -386,6 +386,8 @@ class ItemApiTest {
     JsonNode item = JSON.readTree(get(items(A) + "/" + id, TOKEN).body());
 
     assertThat(item.path("state").asString()).isEqualTo("failed");
+    assertThat(OpenApiSchema.problems("Item", item)).isEmpty();
+    assertThat(item.path("files").get(0).path("removed_from_folder").asBoolean()).isTrue();
     assertThat(item.path("files").get(0).path("reason").asString()).isEqualTo(ResultLines.REASON);
     assertThat(item.path("files").get(0).path("code").asString()).isEqualTo(ResultLines.CODE);
   }

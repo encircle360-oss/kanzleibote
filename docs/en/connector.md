@@ -26,7 +26,7 @@ any system ──HTTP, bearer token──▶ connector :8090 (127.0.0.1)
                     documents volume /data/docs
                       belege/<adviser>-<client>/            ◀── one folder per company
                       belege/<adviser>-<client>/<type>/     ◀── one folder per document type, watched
-                      .kanzleibote/                         ◀── the connector's records and staging
+                      .kanzleibote/staging/                 ◀── the connector's staging; its records live in KANZLEIBOTE_RECORDS
                                       ▲
 desktop container: the upload program under Wine ──▶ the vendor's document store
 status volume /data/status (read-only for the connector): setup.json, session.json, log/
@@ -68,7 +68,7 @@ connector:
   ports: ["127.0.0.1:8090:8090"]
 ```
 
-Build the image with `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote publishes no image yet. The image contains `/data/records` (owner 1001:1000, mode 0700) and `/data/docs` (1001:1000, 2770), so that a fresh named volume mounted there takes this owner and mode and the connector can write it.
+Build the image with `docker build -f connector/Containerfile -t kanzleibote-connector:local connector`. Kanzleibote publishes no image yet. In Kubernetes a new volume belongs to root unless the pod sets `securityContext.fsGroup: 1000` (and `runAsUser: 1001`); the connector sets the mode of its records folder to 0700 at start, and stops with a message naming `KANZLEIBOTE_RECORDS` when it cannot write there. The image contains `/data/records` (owner 1001:1000, mode 0700) and `/data/docs` (1001:1000, 2770), so that a fresh named volume mounted there takes this owner and mode and the connector can write it.
 
 ## Configuration
 
@@ -202,8 +202,8 @@ An item has the most pressing state of its files, in the order `not_placed`, `fa
 What the program logs, as observed:
 
 - **A plain file uploaded:** the final log has exactly one line for it, `state=FileDeletedOrMoved`, once the program has uploaded it and moved it to the archive. For a plain file that line is the success: `uploaded`.
-- **A package accepted:** after `FileDeletedOrMoved` the final log adds `state=JobProtocolEntriesSuccess` two to three seconds later. A package is `uploaded` only with that line; leaving the folder alone leaves it `gone`.
-- **A file refused:** the final log has `state=JobCreationFailed` with the program's reason and code, and the file stays in the watched folder; the program shows an error dialog on the desktop and would try the file again. The item is `failed` although the file is still there. The connector then takes the refused file it placed back out of the folder, and the item's file shows `removed_from_folder`, so that the program stops trying it and its name is free for a corrected document. Every logged state that ends in `Failed` counts as a refusal.
+- **A package accepted:** the final log has `state=JobDeletedOrMoved` and about two seconds later `state=JobProtocolEntriesSuccess`, both with `category=` empty and `documentName=ohne Belegtyp`. A package is `uploaded` only with the second line; the first alone leaves it `gone`.
+- **A file refused:** the final log has `state=JobCreationFailed` with the program's reason and code, and the file stays in the watched folder; the program shows an error dialog on the desktop. The item is `failed` although the file is still there. The connector then takes the refused file it placed back out of the folder, and the item's file shows `removed_from_folder`, so that the program stops trying it and its name is free; the same file name was accepted minutes later for another company. Only `JobCreationFailed` is a refusal. Any other state ending in `Failed`, none of which has been observed, is shown on the file as `last_problem` with its time, details and code, and changes neither the state nor the folder. A refusal stamped within two seconds after the placement of a file that follows an earlier item of the same name and folder may belong to the earlier one; such a file is not taken back.
 - **Timing:** a plain file reached the archive five to eleven seconds after the call; a package had its final result after about ten seconds, once after 33 seconds.
 
 A refused file looks like this:
@@ -212,7 +212,7 @@ A refused file looks like this:
 
 The state comes from the result log, per company: an entry counts for a file when it names the item's company and the file's name, when it names the item's folder in `documentName=` (or names none), and when it falls in the item's window: from the second of the placement, less two seconds, up to the placement of the next item of the same name in the same folder of the same company. Of the entries that count, the newest refusal or success decides; an entry that the file was deleted or moved counts only when there is neither, and never for a package, so it never turns a refusal into an upload. A result once read is kept with the item, so that it survives the rotation of the log; only a newer refusal or success replaces it. A file with the same content in the archive decides nothing, because the same document may have been uploaded for another company. A refusal for one company never touches the items of another.
 
-`placing` is the short state between writing the record and linking the files: the record and the key are written and synced before anything appears in the watched folder, so a stop in between leaves an item that the next start settles, as `waiting` when every file reached the folder and otherwise as `not_placed` with its files taken back. A key that leads to an item not placed, or a damaged key, is free again.
+`placing` is the short state between writing the record and linking the files: the record, the key and the end of the earlier item's window are written and synced before anything appears in the watched folder, and each staged file is marked once it is linked. A start after a stop settles such an item from what was staged: a file still in its folder is `waiting`, a file that was linked but is gone may have been uploaded and is `gone`, a file never linked is `not_placed`. The item and its key stay as long as one file was linked; only when none was is the item `not_placed` (`error` `interrupted`) and its key free again, and nothing is ever removed from a watched folder by it.
 
 ### The result log
 
@@ -236,7 +236,7 @@ The connector reads them tolerantly:
 
 ## Health
 
-`/actuator/health/liveness` and `/actuator/health/readiness` need no token and answer `{"status":"UP"}`; they do not depend on the upload program. Readiness also includes the component `links`: at start and then at most once a minute, the connector checks, without creating anything in the watched folders, that every folder of every allowed company is on the same device as its staging folder, so that a file can be hard-linked there, and that it is writable for the connector. When a folder fails, readiness is down; `/actuator/health` names each folder and the reason under `links`, and the start writes them to the log.
+`/actuator/health/liveness` and `/actuator/health/readiness` need no token and answer `{"status":"UP"}`; they do not depend on the upload program or on any company. The component `links` checks, at start and then at most once a minute and without creating anything in the watched folders, that every folder of every allowed company is on the same device as the staging folder and writable for the connector. A company with a folder that fails is refused with 503 `folder_not_usable`, shows the folders and reasons under `unusable_folders` in `GET /v1/companies/{company}` and `folders_usable: false` in `GET /v1`; every other company goes on. The same device does not prove that a link works, as two mounts of one file system refuse it too; placement then refuses with the same code and the item is `not_placed`.
 
 `/actuator/health` needs the token. Its component `watcher` is up while the upload program runs and shows the program's process, the sign-in as the desktop reports it in `session.json` (never a credential), the desktop's setup state, the allowed companies that have a folder with their kinds and folder names, and under `missingCompanies` the allowed companies without a folder:
 
@@ -244,7 +244,7 @@ The connector reads them tolerantly:
 
 ## Restart and upgrades
 
-- **Restart.** The connector keeps no state in memory that matters: its records are files in `.kanzleibote/` of the documents volume, written atomically. After a restart every item is there, a repeated call with the same key still answers 200 without a second copy, and states are derived again from the folder and the result log. A result read before the restart is kept even if its log has rotated meanwhile.
+- **Restart.** The connector keeps no state in memory that matters: its records are files in `KANZLEIBOTE_RECORDS`, written atomically. After a restart every item is there, a repeated call with the same key still answers 200 without a second copy, and states are derived again from the folder and the result log. A result read before the restart is kept even if its log has rotated meanwhile.
 - **Configuration changes** take effect at the next start. Changes in the folder tree, such as a new company or a new document type folder, take effect at the next call.
 - **Upgrades.** Replace the image or the program and start it again; the records stay. Read the entry of the version in the [changelog](../../CHANGELOG.md) first. The interface keeps its number `1` as long as it changes only compatibly.
 
@@ -254,7 +254,7 @@ The connector reads them tolerantly:
 - **Nothing is used without being allowed.** A company found in the tree is used only when it is listed in `KANZLEIBOTE_COMPANIES_ALLOWED`.
 - **The connector never mounts the Wine prefix**, where the upload program keeps the sign-in. It reads only the status volume, which the desktop writes: the setup state, the number and write time of the credential entries (never their values) and the copies of the result log.
 - **Its records are its own.** Item records, keys and indexes live in `KANZLEIBOTE_RECORDS`, on a volume of their own, readable only by the connector's user; only the files it places and their staging folder are shared with the desktop.
-- **A call without a valid token is logged** with the caller's address and the path, never with the header it sent. `Bearer` is matched without regard to case.
+- **Calls without a valid token are logged**, at most one line a minute with their number, the last caller's address and path, never the header sent. `Bearer` is matched without regard to case.
 - **Every error answers in one shape**, `{"error": code, "message": text}`: the connector's own codes, which `openapi.yaml` lists, and for errors of the HTTP layer the name of the status, such as `not_found` or `method_not_allowed`; an unexpected failure is `internal_error` without details.
 - **It runs as a user of its own** (uid 1001) in the group of the desktop user (gid 1000). As another user it cannot read the files of the desktop's processes through the shared PID namespace. Every file it creates in the documents volume is set to 0660 and every folder to 2770, whatever the umask, so that the upload program can read, move and delete them; it expects the status files and logs to be readable for the group (0640).
 - **The image** runs on a distroless base with a read-only root file system, a tmpfs on `/tmp`, no capabilities and no new privileges, which the smoke test checks.
@@ -299,4 +299,4 @@ The native image builder is capped at 6 GB of heap. The CI workflow `connector.y
 ## Not verified
 
 - **The folder names of all document types.** Seen so far are the seven in the table; others are listed under `unknownFolders`.
-- **Log lines of other outcomes.** The observed final log shows the three results above; other states are skipped.
+- **Other final states.** The final log of a real day held only `FileDeletedOrMoved`, `JobDeletedOrMoved`, `JobCreationFailed` and `JobProtocolEntriesSuccess`; the state log, which the connector does not read, showed `Undefined`, `WaitForUpload`, `Uploading`, `UploadSucceeded`, `FileDeletedOrMoved`, `JobCreating`, `JobCreated`, `JobFinalizing`, `JobFinalized` and `JobGetStatusSucceeded`. No other failure than `JobCreationFailed` has been seen.

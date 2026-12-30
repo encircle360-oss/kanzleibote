@@ -213,6 +213,17 @@ class ResultLogTest {
     assertThat(results.latestProblem("1001-1", "a.pdf", null, BEFORE.plusSeconds(3600), null))
         .isEmpty();
     assertThat(results.latestProblem("1001-1", "a.pdf", null, BEFORE, BEFORE)).isEmpty();
+    assertThat(results.latestProblem("1001-1", "a.pdf", "Kasse", BEFORE, BEFORE.plusSeconds(3600)))
+        .isPresent();
+    write(
+        "final20261230.log",
+        "30.12.26 14:05:12.100 ERR mandant=1001-1 file=a.pdf state=UploadFailed\n",
+        1);
+    assertThat(
+            new ResultLog(log, BERLIN)
+                .read()
+                .latestProblem("1001-1", "a.pdf", "Kasse", BEFORE, null))
+        .isPresent();
   }
 
   @Test
