@@ -102,7 +102,7 @@ done
 description=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1")
 grep -q '"name":"Kanzleibote Connector"' <<< "$description" || fail "GET /v1 answered $description"
 grep -q '"interface":1' <<< "$description" || fail "GET /v1 names no interface 1: $description"
-grep -q '"company":"1001-1","kinds":\["invoice-in","package"\]' <<< "$description" ||
+grep -q '"company":"1001-1","kinds":\["invoice-in"\]' <<< "$description" ||
   fail "GET /v1 does not offer the allowed company: $description"
 if grep -q '1001-2' <<< "$description"; then fail "GET /v1 shows a company that is not allowed"; fi
 status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $token" \
@@ -131,9 +131,9 @@ status=$(hand_in)
 [[ $(find "$docs/belege" -type f | wc -l) == 1 ]] || fail "the repeated call made a second copy"
 
 # An invented refusal with a German reason in the code page of the Windows program.
-later=$(date -u -d '+1 minute' '+%Y-%m-%d %H:%M:%S')
-printf '%s ERROR [Upload] mandant=1001-1 file=invoice.pdf state=JobCreationFailed details=Beleg nicht \374bernommen @@#DCO01301\r\n' \
-  "$later" > "$work/status/log/upload.log"
+later=$(date -u -d '+1 minute' '+%d.%m.%y %H:%M:%S.000')
+printf '%s ERR mandant=1001-1 category=incoming_invoices documentName=Rechnungseingang file=invoice.pdf state=JobCreationFailed details=Beleg nicht \374bernommen @@#DCO01301\r\n' \
+  "$later" > "$work/status/log/final$(date -u '+%Y%m%d').log"
 item=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1/companies/1001-1/items/$id")
 grep -q '"state" *: *"failed"' <<< "$item" || fail "the refused item is not failed: $item"
 grep -q '"code" *: *"DCO01301"' <<< "$item" || fail "the refused item shows no code: $item"

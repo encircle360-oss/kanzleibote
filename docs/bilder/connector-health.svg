@@ -50,13 +50,13 @@
 <text x="16.0" y="780" fill="#dcdfe4">            &quot;invoice-in&quot;: &quot;Rechnungseingang&quot;,</text>
 <text x="16.0" y="798" fill="#dcdfe4">            &quot;bank-statement&quot;: &quot;Kontoauszug&quot;,</text>
 <text x="16.0" y="816" fill="#dcdfe4">            &quot;no-type&quot;: &quot;ohne Belegtyp&quot;,</text>
-<text x="16.0" y="834" fill="#dcdfe4">            &quot;package&quot;: &quot;1001-1&quot;</text>
+<text x="16.0" y="834" fill="#dcdfe4">            &quot;package&quot;: &quot;ohne Belegtyp&quot;</text>
 <text x="16.0" y="852" fill="#dcdfe4">          },</text>
 <text x="16.0" y="870" fill="#dcdfe4">          &quot;29098-55003&quot;: {</text>
 <text x="16.0" y="888" fill="#dcdfe4">            &quot;invoice-in&quot;: &quot;Rechnungseingang&quot;,</text>
 <text x="16.0" y="906" fill="#dcdfe4">            &quot;credit-note-in&quot;: &quot;Gutschriftseingang&quot;,</text>
 <text x="16.0" y="924" fill="#dcdfe4">            &quot;no-type&quot;: &quot;ohne Belegtyp&quot;,</text>
-<text x="16.0" y="942" fill="#dcdfe4">            &quot;package&quot;: &quot;29098-55003&quot;</text>
+<text x="16.0" y="942" fill="#dcdfe4">            &quot;package&quot;: &quot;ohne Belegtyp&quot;</text>
 <text x="16.0" y="960" fill="#dcdfe4">          }</text>
 <text x="16.0" y="978" fill="#dcdfe4">        },</text>
 <text x="16.0" y="996" fill="#dcdfe4">        &quot;missingCompanies&quot;: []</text>
