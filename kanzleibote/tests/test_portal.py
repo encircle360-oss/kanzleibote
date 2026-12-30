@@ -32,6 +32,25 @@ def website_user(email: str) -> str:
 	return email
 
 
+def outgoing_account() -> None:
+	"""The site's outgoing e-mail account; the tests never send the queue."""
+	if not frappe.db.exists("Email Account", "Kanzleibote Outgoing"):
+		account = frappe.get_doc(
+			{
+				"doctype": "Email Account",
+				"email_account_name": "Kanzleibote Outgoing",
+				"email_id": "kanzleibote@example.com",
+				"enable_outgoing": 1,
+				"default_outgoing": 1,
+				"smtp_server": "smtp.example.com",
+				"smtp_port": 587,
+				"awaiting_password": 1,
+			}
+		)
+		account.flags.ignore_validate = True
+		account.insert(ignore_permissions=True)
+
+
 def access(user: str, company: str, **values):
 	return frappe.get_doc(
 		{"doctype": "Tax Adviser Access", "user": user, "company": company, **values}
@@ -149,6 +168,7 @@ class PortalTest(HandoverTestCase):
 		self.assertEqual(frappe.db.get_value("Tax Adviser Settings", site_data.COMPANY, "batch_lock"), 1)
 
 	def test_a_new_regular_hand_over_is_mailed_to_who_asked(self):
+		outgoing_account()
 		frappe.db.set_value("Tax Adviser Access", self.row.name, "notify_on_new_handover", 1)
 		frappe.db.delete("Email Queue", {"reference_name": self.own.name})
 		portal.notify(self.own.name)
@@ -176,7 +196,8 @@ class PortalTest(HandoverTestCase):
 		self.enqueued.clear()
 		purchase = site_data.purchase_invoice("2026-12-04", [site_data._tax("1576", rate=19)])
 		site_data.attach(purchase, "rechnung.pdf")
-		doc = self.submit(self.build(self.handover("2026-12-01", "2026-12-03")))
+		doc = self.submit(self.build(self.handover("2026-12-01", "2026-12-05")))
+		self.assertEqual(doc.docstatus, 1, self.findings(doc))
 		(job,) = [job for job in self.enqueued if job.get("job_id") == f"kanzleibote-notify-{doc.name}"]
 		self.assertEqual((job["name"], job["enqueue_after_commit"]), (doc.name, True))
 		self.assertIs(building.schema_required(), False)
