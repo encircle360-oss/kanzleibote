@@ -1,7 +1,8 @@
 name: App
 
-# The Frappe app at the root of the repository: its tests without a bench and the Frappe semgrep rules. The tests in
-# a real Frappe 16 and ERPNext 16 site join when the Frappe side of the app arrives.
+# The Frappe app at the root of the repository: its tests without a bench and the Frappe semgrep rules; the format
+# package in format/ with its own tests, after fetching the vendor's schema. The tests in a real Frappe 16 and
+# ERPNext 16 site join when the Frappe side of the app arrives.
 on:
   push:
     branches: [main]
@@ -36,6 +37,36 @@ jobs:
 
       - name: Run the tests without bench
         run: python -m pytest
+
+  format:
+    name: Format package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: format
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install the format package with the test tools
+        run: |
+          python -m pip install -r ../requirements-dev.txt
+          python -m pip install -e ".[schema]"
+
+      # The tests against the vendor's schema are skipped without it; here its absence fails the job instead.
+      - name: Fetch the vendor's schema into the cache
+        run: python scripts/fetch_schemas.py
+
+      - name: Run the tests with coverage
+        run: python -m pytest --cov --cov-report=term-missing
 
   semgrep:
     name: Frappe semgrep rules
