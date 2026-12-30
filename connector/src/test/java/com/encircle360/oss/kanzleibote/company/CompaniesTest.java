@@ -37,7 +37,10 @@ class CompaniesTest {
     assertThat(a.kinds().keySet())
         .containsExactly(Kind.INVOICE_IN, Kind.BANK_STATEMENT, Kind.NO_TYPE, Kind.PACKAGE);
     assertThat(a.kinds().get(Kind.BANK_STATEMENT)).isEqualTo(base.resolve("1001-1/Kontoauszug"));
-    assertThat(a.kinds().get(Kind.PACKAGE)).isEqualTo(a.folder());
+    assertThat(a.kinds().get(Kind.PACKAGE)).isEqualTo(base.resolve("1001-1/ohne Belegtyp"));
+    assertThat(a.kinds().get(Kind.PACKAGE)).isEqualTo(a.kinds().get(Kind.NO_TYPE));
+    assertThat(discovery.companies().get(CompanyFolders.NOT_ALLOWED).kinds().keySet())
+        .containsExactly(Kind.INVOICE_IN);
     assertThat(a.unknownFolders()).containsExactly("Sonderordner");
     Company b = discovery.companies().get(CompanyFolders.B);
     assertThat(b.kinds().keySet())
@@ -94,8 +97,7 @@ class CompaniesTest {
     assertThat(discovery.companies().get(CompanyFolders.B).kinds()).doesNotContainKey(Kind.CASH);
     base.resolve(CompanyFolders.B).toFile().setReadable(false);
     try {
-      assertThat(companies.discover().companies().get(CompanyFolders.B).kinds().keySet())
-          .containsExactly(Kind.PACKAGE);
+      assertThat(companies.discover().companies().get(CompanyFolders.B).kinds()).isEmpty();
     } finally {
       base.resolve(CompanyFolders.B).toFile().setReadable(true);
     }

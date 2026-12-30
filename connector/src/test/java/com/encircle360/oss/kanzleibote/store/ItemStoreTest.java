@@ -183,7 +183,8 @@ class ItemStoreTest {
   void failedWithReasonAndCodeWhenTheProgramRefusedIt() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
     Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
-    logLines("upload.log", ResultLines.refused("2026-12-30 14:05:12,431", CLIENT_A, "a.pdf"));
+    logLines(
+        "final20261230.log", ResultLines.refused("2026-12-30 14:05:12,431", CLIENT_A, "a.pdf"));
 
     ObjectNode item = read(placed);
 
@@ -203,7 +204,7 @@ class ItemStoreTest {
     Files.move(root.resolve(FOLDER_B).resolve("a.pdf"), archived.resolve("a.pdf"));
     Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
     logLines(
-        "upload.log",
+        "final20261230.log",
         ResultLines.succeeded("2026-12-30 14:05:00", CLIENT_B, "a.pdf"),
         ResultLines.refused("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
 
@@ -227,7 +228,7 @@ class ItemStoreTest {
   @Test
   void uploadedWhenTheLogReportsSuccess() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    logLines("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    logLines("final20261230.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
 
     assertThat(state(placed)).isEqualTo("uploaded");
   }
@@ -236,15 +237,97 @@ class ItemStoreTest {
   void uploadedWhenTheLogReportsTheFileDeletedOrMoved() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
     Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
-    logLines("upload.log", ResultLines.moved("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    logLines("final20261230.log", ResultLines.moved("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
 
     assertThat(state(placed)).isEqualTo("uploaded");
   }
 
   @Test
+  void aPlainFileWhoseOnlyFinalLineSaysDeletedOrMovedIsUploaded() throws IOException {
+    Placed placed = place("k1", "ER-2026-0041.pdf", Samples.PDF);
+    for (String state : new String[] {"Undefined", "WaitForUpload", "Uploading"}) {
+      Files.writeString(
+          log.resolve("state20261230.log"),
+          ResultLines.observed(
+                  "30.12.26 14:00:03.101",
+                  CLIENT_A,
+                  "incoming_invoices",
+                  "Rechnungseingang",
+                  "ER-2026-0041.pdf",
+                  state,
+                  null)
+              + "\n",
+          java.nio.file.StandardOpenOption.CREATE,
+          java.nio.file.StandardOpenOption.APPEND);
+    }
+    Files.delete(root.resolve(FOLDER_A).resolve("ER-2026-0041.pdf"));
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:09.525",
+            CLIENT_A,
+            "incoming_invoices",
+            "Rechnungseingang",
+            "ER-2026-0041.pdf",
+            "FileDeletedOrMoved",
+            null));
+
+    assertThat(state(placed)).isEqualTo("uploaded");
+  }
+
+  @Test
+  void aRefusedFileThatStaysInItsFolderIsFailed() throws IOException {
+    Placed placed = place("k1", "package-x.pdf", Samples.PDF);
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:11.004",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-x.pdf",
+            "JobCreationFailed",
+            "Das Unternehmen nutzt die neue Version der Belegablage. @@#DCO01301"));
+
+    ObjectNode item = read(placed);
+
+    assertThat(root.resolve(FOLDER_A).resolve("package-x.pdf")).exists();
+    assertThat(item.path("state").asString()).isEqualTo("failed");
+    assertThat(item.path("files").get(0).path("code").asString()).isEqualTo("DCO01301");
+  }
+
+  @Test
+  void anAcceptedPackageEndsWithTheProtocolEntriesAfterItLeftTheFolder() throws IOException {
+    Placed placed = place("k1", "package-y.pdf", Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("package-y.pdf"));
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:08.200",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-y.pdf",
+            "FileDeletedOrMoved",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:00:10.740",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-y.pdf",
+            "JobProtocolEntriesSuccess",
+            null));
+
+    assertThat(state(placed)).isEqualTo("uploaded");
+    assertThat(read(placed).path("files").get(0).path("result_at").asString())
+        .isEqualTo("2026-12-30T13:00:10.740Z");
+  }
+
+  @Test
   void entriesOlderThanThePlacementAreIgnored() throws IOException {
     logLines(
-        "upload.log",
+        "final20261230.log",
         ResultLines.refused("2026-12-30 13:59:59", CLIENT_A, "a.pdf"),
         ResultLines.succeeded("2026-12-30 13:59:59,999", CLIENT_A, "b.pdf"));
     Placed a = place("k1", "a.pdf", Samples.PDF);
@@ -258,7 +341,7 @@ class ItemStoreTest {
   @Test
   void anEntryInTheSecondOfThePlacementCounts() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    logLines("upload.log", ResultLines.succeeded("2026-12-30 14:00:00", CLIENT_A, "a.pdf"));
+    logLines("final20261230.log", ResultLines.succeeded("2026-12-30 14:00:00", CLIENT_A, "a.pdf"));
 
     assertThat(state(placed)).isEqualTo("uploaded");
   }
@@ -267,7 +350,7 @@ class ItemStoreTest {
   void theSameFileNameInTwoClientsIsResolvedPerClient() throws IOException {
     Placed forA = place("ka", a, "a.pdf", Samples.PDF);
     Placed forB = place("kb", b, "a.pdf", Samples.PNG);
-    logLines("upload.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_B, "a.pdf"));
+    logLines("final20261230.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_B, "a.pdf"));
 
     assertThat(state(forA)).isEqualTo("waiting");
     assertThat(state(forB)).isEqualTo("failed");
@@ -277,11 +360,11 @@ class ItemStoreTest {
   void aResultSurvivesTheRotationOfItsLog() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
     Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
-    logLines("upload_1.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    logLines("final20261229.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
     assertThat(state(placed)).isEqualTo("failed");
 
-    Files.delete(log.resolve("upload_1.log"));
-    logLines("upload_2.log", ResultLines.moved("2026-12-30 14:06:00", CLIENT_A, "a.pdf"));
+    Files.delete(log.resolve("final20261229.log"));
+    logLines("final20261230.log", ResultLines.moved("2026-12-30 14:06:00", CLIENT_A, "a.pdf"));
 
     ObjectNode item = read(placed);
     assertThat(item.path("state").asString()).isEqualTo("failed");
@@ -291,10 +374,10 @@ class ItemStoreTest {
   @Test
   void aLaterSuccessInANewerLogReplacesARefusal() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    logLines("upload_1.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    logLines("final20261229.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
     assertThat(state(placed)).isEqualTo("failed");
 
-    logLines("upload_2.log", ResultLines.succeeded("2026-12-30 14:30:00", CLIENT_A, "a.pdf"));
+    logLines("final20261230.log", ResultLines.succeeded("2026-12-30 14:30:00", CLIENT_A, "a.pdf"));
 
     ObjectNode item = read(placed);
     assertThat(item.path("state").asString()).isEqualTo("uploaded");
@@ -305,7 +388,7 @@ class ItemStoreTest {
   @Test
   void aStoredResultStaysWhenTheSameEntryIsReadAgain() throws IOException {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
-    logLines("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    logLines("final20261230.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
     String first = read(placed).path("files").get(0).path("observed_at").asString();
 
     assertThat(read(placed).path("files").get(0).path("observed_at").asString()).isEqualTo(first);
@@ -320,14 +403,14 @@ class ItemStoreTest {
             Kind.INVOICE_IN,
             List.of(new Document("a.pdf", Samples.PDF), new Document("b.png", Samples.PNG)),
             "multi");
-    logLines("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
+    logLines("final20261230.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
     assertThat(state(placed)).isEqualTo("waiting");
 
     Files.delete(root.resolve(FOLDER_A).resolve("b.png"));
     assertThat(state(placed)).isEqualTo("gone");
 
     logLines(
-        "upload.log",
+        "final20261230.log",
         ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"),
         ResultLines.succeeded("2026-12-30 14:05:13", CLIENT_A, "b.png"));
     assertThat(state(placed)).isEqualTo("uploaded");
