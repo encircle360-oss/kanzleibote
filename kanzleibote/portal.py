@@ -7,6 +7,10 @@ Access Log, a refused one too. A person sets only what the row allows: the lock 
 changed through the settings document so that its history names the person, and the notification on a new
 hand-over."""
 
+import functools
+import inspect
+import re
+
 import frappe
 from frappe import _
 from frappe.core.doctype.access_log.access_log import make_access_log
@@ -24,6 +28,11 @@ ROW_FIELDS = ["name", "company", "may_set_batch_lock", "may_set_notification", "
 # The purposes of the hand-overs the tax office sees.
 SHOWN = ("Regular", "Correction")
 REFUSED_METHOD = "Download refused"
+NOT_A_NAME = "not a valid name"
+HANDOVER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,79}")
+ROW_NAME = re.compile(r"[a-z0-9]{1,40}")
+# Downloads a minute per person.
+LIMIT = 120
 # The role a website user of the tax office carries while an access row of theirs is enabled; it opens no desk, and
 # two-factor sign-in is enforced on it.
 ROLE = "Kanzleibote Portal User"
@@ -40,13 +49,19 @@ def is_website_user(user: str) -> bool:
 
 
 def sync_role(user: str) -> None:
-	"""The role of the tax office for a user with an enabled access row, taken away with the last one."""
+	"""The role of the tax office for a user with an enabled access row, taken away with the last one. A Kanzleibote
+	Manager keeps the rows without any right on User, so this one change of the user's roles goes past the
+	permissions, and nothing else of the user is changed."""
 	person = frappe.get_doc("User", user)
 	has_rows = frappe.db.exists(ACCESS, {"user": user, "enabled": 1})
-	if has_rows and ROLE not in frappe.get_roles(user):
-		person.add_roles(ROLE)
-	elif not has_rows:
-		person.remove_roles(ROLE)
+	roles = [row.role for row in person.roles]
+	if has_rows and ROLE not in roles:
+		person.append("roles", {"role": ROLE})
+	elif not has_rows and ROLE in roles:
+		person.set("roles", [row for row in person.roles if row.role != ROLE])
+	else:
+		return
+	person.save(ignore_permissions=True)
 
 
 def access_rows(user: str | None = None) -> list:
@@ -98,14 +113,52 @@ def companies() -> list[dict]:
 	return found
 
 
+def shown_name(value: str, pattern: re.Pattern) -> str:
+	"""A name as the caller gave it when it has the shape of one, else a placeholder: the log never keeps a text the
+	caller made up."""
+	value = str(value or "")
+	return value if pattern.fullmatch(value) else NOT_A_NAME
+
+
+def log_refusal(handover: str, row: str) -> None:
+	"""A refused download in the Access Log, the hand-over and row in its plain field reference_document."""
+	make_access_log(
+		doctype=HANDOVER,
+		document=f"{shown_name(handover, HANDOVER_NAME)} / {shown_name(row, ROW_NAME)}",
+		method=REFUSED_METHOD,
+	)
+
+
 def refused_attempt(handover: str, row: str) -> None:
-	"""A refused download is logged with the hand-over and row as given, and the caller learns nothing more."""
-	make_access_log(doctype=HANDOVER, document=handover, method=REFUSED_METHOD, page=row)
+	"""A refused download is logged, and the caller learns nothing more."""
+	log_refusal(handover, row)
 	refuse()
 
 
+def per_user_limit(fn):
+	"""At most LIMIT calls a minute per signed-in person, counted in the cache, where Frappe offers no limit per
+	user."""
+
+	@functools.wraps(fn)
+	def wrapper(*args, **kwargs):
+		key = f"kanzleibote:download:{frappe.session.user}"
+		count = cint(frappe.cache.get_value(key)) + 1
+		frappe.cache.set_value(key, count, expires_in_sec=60)
+		if count > LIMIT:
+			frappe.throw(_(messages.PORTAL_TOO_MANY), frappe.TooManyRequestsError)
+		return fn(*args, **kwargs)
+
+	return wrapper
+
+
+if "user_based" in inspect.signature(rate_limit).parameters:
+	limited = rate_limit(limit=LIMIT, seconds=60, ip_based=False, user_based=True)
+else:
+	limited = per_user_limit
+
+
 @frappe.whitelist(methods=["GET"])
-@rate_limit(limit=120, seconds=60)
+@limited
 def download(handover: str, row: str) -> None:
 	"""One file of a submitted hand-over of a company the person's enabled row names; anything else is refused
 	alike, so that a guess learns nothing."""
@@ -118,7 +171,11 @@ def download(handover: str, row: str) -> None:
 	file = next((entry for entry in doc.files if entry.name == row and entry.file), None)
 	if file is None:
 		return refused_attempt(handover, row)
-	content = content_of(doc, file)
+	try:
+		content = content_of(doc, file)
+	except frappe.ValidationError:
+		log_refusal(handover, row)
+		raise
 	make_access_log(
 		doctype=HANDOVER,
 		document=handover,
