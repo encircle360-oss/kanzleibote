@@ -1,0 +1,78 @@
+# The desktop of Kanzleibote: a Wine desktop for the vendor's Windows upload program, with a virtual display and a
+# remote view in the browser for the person who signs in. The image holds no file of the vendor and none of
+# Microsoft: the program and the .NET runtimes are downloaded into the Wine volume on the first start, and only
+# with DESKTOP_ACCEPT_VENDOR_TERMS=yes (docs/en/desktop.md).
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+
+# The Wine build the desktop was run with. To move it, see docs/en/desktop.md, "Build".
+ARG WINE_BRANCH=stable
+ARG WINE_VERSION=11.0.0.0~trixie-1
+ARG VERSION=dev
+ARG REVISION=unknown
+
+LABEL org.opencontainers.image.title="kanzleibote-desktop" \
+      org.opencontainers.image.description="Wine desktop with a remote view for the upload program of a Kanzleibote delivery channel; holds no vendor software" \
+      org.opencontainers.image.source="https://github.com/encircle360-oss/kanzleibote" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.vendor="encircle360 GmbH" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=de_DE.UTF-8 \
+    LC_ALL=de_DE.UTF-8 \
+    TZ=Europe/Berlin
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Wine comes from WineHQ, pinned to one build; the Debian packages follow the suite of the base image, which is
+# pinned by digest, so that a rebuild picks up Debian's security updates. Wine needs its recommended packages.
+# hadolint ignore=DL3008,DL3015
+RUN dpkg --add-architecture i386 \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg locales tzdata \
+ && sed -i 's/^# *de_DE.UTF-8/de_DE.UTF-8/' /etc/locale.gen && locale-gen \
+ && install -d -m 0755 /etc/apt/keyrings \
+ && curl -fsSL https://dl.winehq.org/wine-builds/winehq.key -o /etc/apt/keyrings/winehq-archive.key \
+ && curl -fsSL https://dl.winehq.org/wine-builds/debian/dists/trixie/winehq-trixie.sources -o /etc/apt/sources.list.d/winehq-trixie.sources \
+ && apt-get update \
+ && apt-get install -y --install-recommends \
+      winehq-${WINE_BRANCH}=${WINE_VERSION} wine-${WINE_BRANCH}=${WINE_VERSION} \
+      wine-${WINE_BRANCH}-amd64=${WINE_VERSION} wine-${WINE_BRANCH}-i386:i386=${WINE_VERSION} \
+ && apt-get install -y --no-install-recommends \
+      xvfb x11vnc novnc python3-websockify openbox xdg-utils \
+      firefox-esr fonts-dejavu-core fonts-liberation2 fonts-noto-core \
+      supervisor procps python3 osslsigncode \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -u 1000 -s /bin/bash desktop
+ENV HOME=/home/desktop \
+    WINEPREFIX=/data/wine/prefix \
+    WINEARCH=win64 \
+    WINEDEBUG=-all \
+    DISPLAY=:1
+
+# /data/wine holds the user's sign-in once the program runs: readable by the desktop's user only.
+RUN mkdir -p /data/wine /data/docs /data/status && chown -R desktop:desktop /data && chmod 700 /data/wine
+
+# Defaults for version 5.51 of the upload program as published in October 2026; every value can be overridden.
+# APP_INSTALLER_SHA256 empty = accept any installer signed by APP_INSTALLER_SIGNER. The paths are relative to C:\.
+ENV APP_INSTALLER_URL=https://download.datev.de/download/bedi/belegtransfer551.exe \
+    APP_INSTALLER_SHA256=e23a9c0f166c6b368dd68743c27a85786ec4175bd24152785d62f09e21a0ecc0 \
+    APP_INSTALLER_SIGNER="DATEV eG" \
+    APP_TERMS_URL=https://go.datev.de/agb \
+    MS_TERMS_URL=https://github.com/dotnet/core/blob/main/license-information.md \
+    APP_EXE=users/desktop/AppData/Roaming/DATEV/PROGRAMM/BTTNext/BTTMain/BTTMain.exe \
+    APP_DATA_DIRECTORY=users/desktop/AppData/Roaming/DATEV/DATEN/BTTnext/DATA \
+    APP_LOG_DIRECTORY=users/desktop/AppData/Roaming/DATEV/DATEN/BTTnext/LOG \
+    DOTNET_DESKTOP_URL=https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.16/windowsdesktop-runtime-10.0.16-win-x64.exe \
+    DOTNET_DESKTOP_SHA512=1e4789b5cae57483bf4f2f1e8fe7580e0fec466fb440eefd39230765b2eed77f32bcbe661ca3bc68450446ffb082798c3e628a0388f53096a738a464bf13d58d \
+    DOTNET_ASPNET_URL=https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/aspnetcore-runtime-10.0.16-win-x64.exe \
+    DOTNET_ASPNET_SHA512=168a5b85912e6c62ab53bffe8b8e286205afca5b9c03a82e53c2e0395fa47c45b8892fea3a9cee1f4677b47751acde2ccacecd85fd977715c7352b430ab7e764
+
+COPY rootfs/ /
+RUN chmod 0755 /usr/local/bin/desktop-* /opt/desktop/setup-fonts.sh
+
+USER 1000:1000
+EXPOSE 6080
+ENTRYPOINT ["/usr/local/bin/desktop-entrypoint"]

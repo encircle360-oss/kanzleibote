@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# First-start setup of the Wine prefix on the persistent volume:
+# 64-bit prefix, Microsoft .NET runtimes, fonts for WPF, the Windows program, browser hand-off.
+# Every installer is downloaded from the configured URL on this machine, its Authenticode
+# signature is verified (signer and chain) and, where configured, its SHA-256 / SHA-512.
+# Writes the outcome to $WINEPREFIX/desktop-setup.json. Exits non-zero on any failure.
+set -euo pipefail
+
+state_file="$WINEPREFIX/desktop-setup.json"
+work="$(mktemp -d)"
+xvfb_pid=""
+
+write_state() {
+  python3 -I - "$state_file" "$1" "$2" <<'EOF'
+import datetime, json, os, sys
+path, state, message = sys.argv[1:4]
+record = {"state": state, "message": message,
+          "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          "installer_url": os.environ.get("APP_INSTALLER_URL", ""),
+          "installer_sha256": os.environ.get("INSTALLED_SHA256", "")}
+for target in (path, "/data/status/setup.json"):
+    tmp = target + ".tmp"
+    with open(tmp, "w") as handle:
+        json.dump(record, handle, indent=2)
+    os.chmod(tmp, 0o600 if target == path else 0o644)
+    os.replace(tmp, target)
+EOF
+}
+
+fail() {
+  echo "desktop-setup: FAILED: $1" >&2
+  write_state failed "$1"
+  exit 1
+}
+
+cleanup() {
+  [ -n "$xvfb_pid" ] && kill "$xvfb_pid" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# Downloads $1 into the work folder and prints the path.
+download() {
+  local url="$1" file
+  file="$work/$(basename "${1%%\?*}")"
+  case "$url" in https://*) ;; *) fail "refusing a download that is not https: $url" ;; esac
+  curl -fsSL --proto '=https' --tlsv1.2 --retry 2 -o "$file" "$url" || fail "download failed: $url"
+  printf '%s' "$file"
+}
+
+# Verifies the Authenticode signature of $1 and that the leaf signer's subject contains the
+# component $2 (such as "CN=DATEV eG"). With $3 = chain, the certificate chain must verify against
+# the system's CA certificates; with $3 = digest, only the signed digest must match the file, for
+# vendors whose code-signing roots are not in public trust stores (Microsoft), where the pinned
+# hash from the vendor's release metadata is mandatory.
+verify_signer() {
+  local file="$1" component="$2" mode="$3" output subject current calculated
+  output="$(osslsigncode verify -in "$file" 2>&1)" || true
+  if [ "$mode" = chain ]; then
+    grep -q '^Signature verification: ok' <<< "$output" || fail "signature of $(basename "$file") does not verify"
+  else
+    current="$(awk -F': *' '/^Current message digest/ { print $2; exit }' <<< "$output" | tr -d ' ')"
+    calculated="$(awk -F': *' '/^Calculated message digest/ { print $2; exit }' <<< "$output" | tr -d ' ')"
+    [ -n "$current" ] && [ "$current" = "$calculated" ] || fail "signed digest of $(basename "$file") does not match the file"
+  fi
+  subject="$(awk '/^Signer.s certificate:/ { found = 1 } found && /Subject:/ { sub(/^[ \t]*Subject: /, ""); print; exit }' <<< "$output")"
+  # osslsigncode prints the subject as "CN=a,O=b" or as "/C=../O=../CN=a" depending on its version.
+  if grep -Eq "(^|[,/])${component}($|[,/])" <<< "$subject"; then
+    echo "desktop-setup: $(basename "$file") signed by: $subject"
+  else
+    fail "$(basename "$file") is signed by '$subject', expected $component"
+  fi
+}
+
+# Checks $1 against the hex digest $3 with algorithm $2 (sha256|sha512); empty digest = skip.
+verify_digest() {
+  local file="$1" algorithm="$2" expected="$3"
+  [ -z "$expected" ] && { echo "desktop-setup: no $algorithm pinned for $(basename "$file"); signer check only"; return; }
+  echo "$expected  $file" | "${algorithm}sum" -c --status - || fail "$algorithm of $(basename "$file") does not match the pinned value"
+}
+
+write_state installing "downloading and installing"
+
+app_installer="$(download "$APP_INSTALLER_URL")"
+verify_signer "$app_installer" "CN=$APP_INSTALLER_SIGNER" chain
+verify_digest "$app_installer" sha256 "${APP_INSTALLER_SHA256:-}"
+INSTALLED_SHA256="$(sha256sum "$app_installer" | cut -d' ' -f1)"
+export INSTALLED_SHA256
+
+desktop_runtime="$(download "$DOTNET_DESKTOP_URL")"
+[ -n "${DOTNET_DESKTOP_SHA512:-}" ] || fail "DOTNET_DESKTOP_SHA512 must be set"
+verify_signer "$desktop_runtime" "O=Microsoft Corporation" digest
+verify_digest "$desktop_runtime" sha512 "$DOTNET_DESKTOP_SHA512"
+aspnet_runtime="$(download "$DOTNET_ASPNET_URL")"
+[ -n "${DOTNET_ASPNET_SHA512:-}" ] || fail "DOTNET_ASPNET_SHA512 must be set"
+verify_signer "$aspnet_runtime" "O=Microsoft Corporation" digest
+verify_digest "$aspnet_runtime" sha512 "$DOTNET_ASPNET_SHA512"
+
+# The installers open windows even in quiet mode, so they need a display of their own.
+Xvfb :99 -screen 0 1280x800x24 -nolisten tcp &
+xvfb_pid=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S /tmp/.X11-unix/X99 ] && break; sleep 1; done
+export DISPLAY=:99
+
+# Wine Mono and Gecko are not needed (.NET runtime from Microsoft, system browser).
+WINEDLLOVERRIDES="mscoree,mshtml=" wineboot --init
+wineserver -w
+
+wine "$desktop_runtime" /install /quiet /norestart || fail ".NET Desktop Runtime installer failed"
+wine "$aspnet_runtime" /install /quiet /norestart || fail "ASP.NET Core Runtime installer failed"
+wineserver -w
+
+/opt/desktop/setup-fonts.sh
+
+# Without a display for a person, /quiet installs the bundle's per-user package.
+wine "$app_installer" /quiet /norestart /log 'C:\app-setup.log' || fail "installer exited with an error (see C:\\app-setup.log in the prefix)"
+wineserver -w
+grep -q 'Applied execute package: .*result: 0x0' "$WINEPREFIX/drive_c/app-setup.log" || fail "installer did not apply its package (see C:\\app-setup.log in the prefix)"
+[ -f "$WINEPREFIX/drive_c/$APP_EXE" ] || fail "program not found after install: C:/$APP_EXE"
+
+wine reg add 'HKCU\Software\Wine\WineBrowser' /v Browsers /t REG_SZ /d /usr/local/bin/desktop-browser /f
+wine reg add 'HKCU\Software\Wine\DllOverrides' /v winemenubuilder.exe /t REG_SZ /d '' /f
+wineserver -w
+
+rm -rf "$WINEPREFIX/drive_c/users/$(id -un)/AppData/Local/Temp/"*
+write_state installed "installed"
+echo "desktop-setup: done"

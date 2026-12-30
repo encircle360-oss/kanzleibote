@@ -1,0 +1,106 @@
+"""Writes what the connector may know about the desktop into the status volume.
+
+The connector never mounts the Wine prefix, where the user's sign-in to the upload program is stored (user.reg).
+This writer reads only the number and the write times of the credential entries there, never a value, and
+publishes them every 30 seconds as status/session.json. It also copies the program's newest log files to
+status/log, from which the connector tells whether a file was taken or refused.
+
+Usage: write-status.py <wine prefix> <status folder>; APP_LOG_DIRECTORY is the program's log folder relative to
+C:\\ in the prefix.
+"""
+
+import datetime
+import json
+import os
+import re
+import shutil
+import sys
+import time
+
+SECTION = re.compile(r"^\[Software\\\\Wine\\\\Credential Manager\\\\[^\]]+\]")
+TIME = re.compile(r"^#time=([0-9a-f]+)$")
+FILETIME_ORIGIN = datetime.datetime(1601, 1, 1, tzinfo=datetime.UTC)
+INTERVAL_SECONDS = 30
+LOGS_KEPT = 5
+
+
+def credential_times(user_reg):
+	"""One entry per credential section of user.reg: its write time, or None when the section names none."""
+	times, in_section = [], False
+	try:
+		with open(user_reg, encoding="latin-1") as handle:
+			for raw in handle:
+				line = raw.rstrip("\n")
+				if line.startswith("["):
+					in_section = bool(SECTION.match(line))
+					if in_section:
+						times.append(None)
+					continue
+				match = TIME.match(line) if in_section else None
+				if match and times:
+					times[-1] = FILETIME_ORIGIN + datetime.timedelta(
+						microseconds=int(match.group(1), 16) // 10
+					)
+	except OSError:
+		return []
+	return times
+
+
+def iso(value):
+	return value.strftime("%Y-%m-%dT%H:%M:%SZ") if value else None
+
+
+def session(user_reg):
+	times = credential_times(user_reg)
+	written = [moment for moment in times if moment]
+	return {
+		"credentialEntries": len(times),
+		"credentialWrittenAt": iso(max(written)) if written else None,
+		"updatedAt": iso(datetime.datetime.now(datetime.UTC)),
+	}
+
+
+def write(path, content):
+	temporary = f"{path}.tmp"
+	with open(temporary, "w", encoding="utf-8") as handle:
+		json.dump(content, handle, indent=2)
+	os.chmod(temporary, 0o644)
+	os.replace(temporary, path)
+
+
+def copy_logs(source, target):
+	"""Mirrors the newest log files of the program from source into target, readable for the connector."""
+	os.makedirs(target, exist_ok=True)
+	# Nothing in the status folder is secret, and the connector reads it.
+	os.chmod(target, 0o755)  # noqa: S103
+	try:
+		logs = sorted(
+			(entry for entry in os.scandir(source) if entry.name.endswith(".log") and entry.is_file()),
+			key=lambda entry: entry.stat().st_mtime,
+			reverse=True,
+		)[:LOGS_KEPT]
+	except OSError:
+		logs = []
+	keep = {entry.name for entry in logs}
+	for entry in logs:
+		copy = os.path.join(target, entry.name)
+		if not os.path.exists(copy) or os.stat(copy).st_mtime < entry.stat().st_mtime:
+			shutil.copy2(entry.path, f"{copy}.tmp")
+			os.chmod(f"{copy}.tmp", 0o644)
+			os.replace(f"{copy}.tmp", copy)
+	for name in os.listdir(target):
+		if name not in keep:
+			os.remove(os.path.join(target, name))
+
+
+def main():
+	prefix, status = sys.argv[1], sys.argv[2]
+	log_source = os.path.join(prefix, "drive_c", os.environ.get("APP_LOG_DIRECTORY", ""))
+	while True:
+		write(os.path.join(status, "session.json"), session(os.path.join(prefix, "user.reg")))
+		copy_logs(log_source, os.path.join(status, "log"))
+		time.sleep(INTERVAL_SECONDS)
+
+
+if __name__ == "__main__":
+	main()

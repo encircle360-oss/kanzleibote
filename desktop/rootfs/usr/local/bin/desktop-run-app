@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Starts the Windows program on the virtual display. Applies the scripted settings once per
+# prefix, before the program's first start, because the program rewrites its files while it runs.
+set -euo pipefail
+
+marker="$WINEPREFIX/desktop-configured"
+
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  [ -S /tmp/.X11-unix/X1 ] && break
+  sleep 1
+done
+
+if [ ! -f "$marker" ]; then
+  /usr/local/bin/desktop-configure-app
+  date -Iseconds > "$marker"
+fi
+
+cd "$(dirname "$WINEPREFIX/drive_c/$APP_EXE")"
+exec wine "$(basename "$APP_EXE")"

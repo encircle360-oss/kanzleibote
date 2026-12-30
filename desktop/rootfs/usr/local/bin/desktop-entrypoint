@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Starts the desktop: on the first start, and only when the user has accepted the vendor's terms, the Windows
+# program is fetched and installed into the Wine prefix on the persistent volume; then the virtual display, the
+# remote view, the program and the status writer run under supervisord.
+set -euo pipefail
+
+# The prefix holds the user's sign-in (user.reg): readable by this user only. The connector gets the status
+# volume instead, never the prefix.
+umask 077
+mkdir -p "$WINEPREFIX" /data/docs /data/status
+# A volume root that Kubernetes created belongs to root and is shared through fsGroup; only what this user owns
+# is narrowed here.
+volume_root="$(dirname "$WINEPREFIX")"
+if [ -O "$volume_root" ]; then chmod 700 "$volume_root"; fi
+chmod 700 "$WINEPREFIX"
+if [ -O /data/status ]; then chmod 755 /data/status; fi
+state_file="$WINEPREFIX/desktop-setup.json"
+
+installed() {
+  [ -f "$state_file" ] && grep -q '"state": "installed"' "$state_file"
+}
+
+if ! installed; then
+  if [ "${DESKTOP_ACCEPT_VENDOR_TERMS:-}" != "yes" ]; then
+    cat >&2 <<EOF
+desktop: The upload program is not installed, and nothing will be downloaded.
+desktop: This image contains no software of DATEV eG or Microsoft. With DESKTOP_ACCEPT_VENDOR_TERMS=yes
+desktop: the first start downloads and installs, silently:
+desktop:   DATEV Belegtransfer from ${APP_INSTALLER_URL}
+desktop:   Microsoft .NET Desktop Runtime and ASP.NET Core Runtime from builds.dotnet.microsoft.com
+desktop: The silent install skips the installer's consent step. By setting the variable to yes
+desktop: you accept DATEV's terms of use, https://go.datev.de/agb (general terms including the
+desktop: special terms for software), and Microsoft's licence for the .NET runtimes on Windows,
+desktop: ${MS_TERMS_URL}
+desktop: You need your own DATEV contract and your own personal DATEV sign-in.
+desktop: The connector keeps running; this container waits until it is started again with the switch.
+EOF
+    for target in "$state_file" /data/status/setup.json; do
+      printf '{"state": "not-accepted", "message": "DESKTOP_ACCEPT_VENDOR_TERMS is not yes"}\n' > "$target"
+    done
+    chmod 644 /data/status/setup.json
+    exec python3 -I /opt/desktop/write-status.py "$WINEPREFIX" /data/status
+  fi
+  /usr/local/bin/desktop-setup
+fi
+
+mkdir -p "$WINEPREFIX/desktop-logs"
+cp "$state_file" /data/status/setup.json && chmod 644 /data/status/setup.json
+chmod 600 "$WINEPREFIX"/*.reg
+# umask 077 stays for everything started below: Wine rewrites user.reg with it (mode 600), and the connector
+# shares the documents volume under the same user id.
+ln -sfn /data/docs "$WINEPREFIX/dosdevices/d:"
+exec supervisord -c /etc/desktop/supervisord.conf
