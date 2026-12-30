@@ -1,4 +1,4 @@
-<!-- translated from docs/en/sign-in.md sha256 55be718cd1ca96ea0df332564bedc357bb4fa6bdd7338f523af555ed12732466 -->
+<!-- translated from docs/en/sign-in.md sha256 83fdbcb6929ee30dc57fee0179531f23dd2a13ecbd4ff6f5c2427bd4c5bfa53a -->
 # Anmeldung am Upload-Programm, Schritt für Schritt
 
 [English](../en/sign-in.md)
@@ -27,13 +27,13 @@ Die Schritte verwenden die Compose-Datei aus [Bereitstellung](bereitstellung.md)
 
    ![Die Passwortabfrage der Fernansicht](../bilder/remote-view-password.de.svg)
 
-4. Auf **Verbinden** klicken (1). Ein zweites Passwort gibt es nicht.
+4. Auf **Verbinden** klicken (1). Ein zweites Passwort gibt es nicht. Die Zwischenablage zwischen Ihrem Rechner und der Fernansicht ist aus.
 
    ![Die Verbindungsseite der Fernansicht](../bilder/remote-view-connect.de.svg)
 
 ## Anmelden
 
-1. Im Fenster des Upload-Programms die Meldung „Betriebssystem nicht unterstützt" mit **Ignorieren** schließen (1).
+1. Im Fenster des Upload-Programms die Meldung „Betriebssystem nicht unterstützt" mit **Ignorieren** schließen (1). Zeigt das Programm seinen Neuigkeiten-Dialog, ihn lesen und schließen.
 2. Oben auf **Anmelden** klicken (2). Firefox öffnet sich mit der Anmeldeseite des Herstellers.
 
    ![Schritt 1 und 2 im Upload-Programm](../bilder/program-sign-in.de.svg)
@@ -74,7 +74,7 @@ Der Connector bedient nur die Unternehmen, die seine Konfiguration nennt; als Vo
 
 ## Das automatische Hochladen einschalten
 
-Erst wenn alles geprüft ist: oben rechts **Automatisch hochladen** einschalten (1). Von da an lädt das Programm jede Datei hoch, die der Connector in einen überwachten Ordner legt. Der Schalter wird einmal gesetzt und bleibt über Neustarts an. Die Meldung „Betriebssystem nicht unterstützt" bei jedem Start hält Uploads nicht auf.
+Erst wenn alles geprüft ist: es von Hand einschalten, oben rechts **Automatisch hochladen** (1); nichts in Kanzleibote schaltet es ein. Von da an lädt das Programm jede Datei hoch, die der Connector in einen überwachten Ordner legt. Der Schalter wird einmal gesetzt und bleibt über Neustarts an. Die Meldung „Betriebssystem nicht unterstützt" bei jedem Start hält Uploads nicht auf.
 
 ![Das automatische Hochladen einschalten](../bilder/program-auto-upload.de.svg)
 

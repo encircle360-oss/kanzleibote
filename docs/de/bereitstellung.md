@@ -1,4 +1,4 @@
-<!-- translated from docs/en/deployment.md sha256 6e1df137d9380179a13b319a6e382658a62197a6ca447ff69163c05dbd4df019 -->
+<!-- translated from docs/en/deployment.md sha256 3648974cc0a032c827e4700cfacaa6d6f972b27fe3f29c66c247387c53d81657 -->
 # Bereitstellung
 
 [English](../en/deployment.md)
@@ -97,7 +97,7 @@ Systeme im Cluster erreichen den Connector unter `http://kanzleibote-connector.<
 
 Der Pod läuft als uid und gid 1000 mit `fsGroup: 1000`, der Connector als uid 1001 in der Gruppe 1000, und `fsGroupChangePolicy: OnRootMismatch`, damit die Volumes beschreibbar werden, ohne bei jedem Start die Gruppenrechte jeder Datei zu öffnen. Das Wine-Präfix liegt im Unterordner `prefix` des Volumes, den der Desktop mit dem Modus `700` anlegt. Beide Container laufen ohne Capabilities und ohne Rechteausweitung; der Connector zusätzlich mit nur lesbarem Wurzeldateisystem. Der Connector hat Liveness- und Readiness-Proben; der Desktop hat keine, weil seine Fernansicht nicht läuft, solange er auf den Annahmeschalter wartet.
 
-`networkpolicy.yaml` ist ein Beispiel für Cluster, deren Netzwerk-Plugin NetworkPolicies durchsetzt: Es lässt nur den Port des Connectors herein, von Pods mit dem Label `kanzleibote-client: "true"`, und lässt DNS und HTTPS zu öffentlichen Adressen hinaus. Versehen Sie die Pods des Systems, das Dateien einliefert, mit dem Label.
+`networkpolicy.yaml` ist ein Beispiel für Cluster, deren Netzwerk-Plugin NetworkPolicies durchsetzt: Es lässt nur den Port des Connectors herein, von Pods mit dem Label `kanzleibote-client: "true"`, und lässt DNS und HTTPS zu öffentlichen Adressen hinaus, IPv4 und IPv6. Versehen Sie die Pods des Systems, das Dateien einliefert, mit dem Label. Die Fernansicht lauscht auf dem Loopback des Pods (`DESKTOP_VIEW_ADDRESS=127.0.0.1`), daher erreichen andere Pods sie auch ohne die Policy nicht, und ihr Passwort kommt als Datei aus dem Secret (`DESKTOP_VIEW_PASSWORD_FILE`). Der Pod hat 60 Sekunden zum Anhalten (`terminationGracePeriodSeconds`), damit Wine die gespeicherte Anmeldung schreibt.
 
 Die Manifeste werden in der CI gegen die Kubernetes-Schemata geprüft (`kubectl kustomize` und `kubeconform`). Das Beispiel ist in keinem Cluster gelaufen.
 
@@ -128,7 +128,7 @@ docker compose up -d
 
 Das Volume `kanzleibote-mail-documents` hält die Aufzeichnungen des Connectors; Port 8090 wird nur auf dem Loopback des Hosts veröffentlicht.
 
-**Kubernetes:** das Secret `kanzleibote-mail` mit den Schlüsseln `api-token` und `smtp-password` anlegen (`kubectl create secret generic … --from-literal`, wie in `kustomization.yaml`); das Passwort erreicht den Connector als Datei (`KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE`). Die Upload-Adressen in `configmap.yaml` und die erlaubten Unternehmen, SMTP-Host, Benutzer und Absender in `deployment.yaml` eintragen, dann `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. Eine Replik mit `strategy: Recreate`, wie in der Desktop-Form: Zwei Instanzen würden jeden Beleg zweimal schicken. Die Beispiel-NetworkPolicy lässt DNS und SMTP-Einlieferung (587, 465) zu öffentlichen Adressen hinaus.
+**Kubernetes:** das Secret `kanzleibote-mail` mit den Schlüsseln `api-token` und `smtp-password` anlegen (`kubectl create secret generic … --from-literal`, wie in `kustomization.yaml`); das Passwort erreicht den Connector als Datei (`KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE`). Die Upload-Adressen in `configmap.yaml` und die erlaubten Unternehmen, SMTP-Host, Benutzer und Absender in `deployment.yaml` eintragen, dann `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. Eine Replik mit `strategy: Recreate`, wie in der Desktop-Form: Zwei Instanzen würden jeden Beleg zweimal schicken. Die Beispiel-NetworkPolicy lässt DNS und SMTP-Einlieferung (587, 465) zu öffentlichen Adressen hinaus, IPv4 und IPv6.
 
 ## Mehrere Unternehmen
 
@@ -137,7 +137,7 @@ Ein Desktop hält die Anmeldung einer Person. Nach der Anmeldung listet das Uplo
 Unternehmen, die die Anmeldung einer anderen Person brauchen, brauchen einen zweiten Desktop mit eigenen Wine-, Dokumenten- und Status-Volumes, den derselbe Connector als zweiten Ordner-Standort anspricht, eingetragen unter `kanzleibote.modes.folder.sites` in `/config/application.yaml` ([Connector](connector.md)). Der erste Desktop bleibt der Standard-Standort mit den Einstellungen `KANZLEIBOTE_WATCHER_*`. Zwei Desktops teilen nie ein Volume. **Geprüft ist die Form mit einem Desktop; der zweite Desktop ist eine Skizze, nicht durchgängig geprüft:**
 
 - Compose: `compose.second-desktop.yaml` und `second-site.yaml` neben der Compose-Datei des Desktops, gestartet mit `docker compose -f compose.yaml -f compose.second-desktop.yaml up -d`; seine Fernansicht liegt auf `127.0.0.1:6081`, sein Passwort ist `DESKTOP_SECOND_VIEW_PASSWORD`.
-- Kubernetes: `deploy/kubernetes/two-desktops`, die Desktop-Form mit einem zweiten Desktop in einem eigenen Pod, dem Standort in der ConfigMap `kanzleibote-sites` und dem Schlüssel `desktop-2-view-password` im Secret `kanzleibote`. Weil der Connector Dokumente und Status des zweiten Desktops einbindet, müssen bei ReadWriteOnce-Speicher beide Pods auf einem Node laufen (dafür sorgt eine Pod-Affinität).
+- Kubernetes: `deploy/kubernetes/two-desktops`, die Desktop-Form mit einem zweiten Desktop in einem eigenen Pod, dem Standort in der ConfigMap `kanzleibote-sites`, einer NetworkPolicy, die nichts herein- und nur DNS und HTTPS hinauslässt, und dem Schlüssel `desktop-2-view-password` im Secret `kanzleibote`. Weil der Connector Dokumente und Status des zweiten Desktops einbindet, müssen bei ReadWriteOnce-Speicher beide Pods auf einem Node laufen (dafür sorgt eine Pod-Affinität).
 
 Der zweite Desktop teilt den Prozess-Namespace des ersten nicht: Beide laufen unter derselben Benutzer-ID, und in einem Namespace könnte jeder die Anmeldung des anderen lesen. Der zweite Standort hat daher keine Einstellung `proc`: Der Connector sieht nicht, ob das zweite Programm läuft, und hat nur den Status des zweiten Desktops.
 

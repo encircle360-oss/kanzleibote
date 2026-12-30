@@ -29,6 +29,7 @@ The desktop in `desktop/` is the container in which a company runs the vendor's 
 - The connector never mounts the Wine volume. The desktop writes what the connector may know into a separate volume, `kanzleibote-status`: the setup state, the number and write time of the credential entries (never their values), and copies of the program's final and state logs of the last three days.
 - The connector shares the desktop's process namespace, so that it can see whether the program runs, but it runs under its own user id (uid 1001) in the desktop's group (gid 1000). It can therefore not open the files or the environment of the desktop's processes through `/proc/<pid>/`. What the shared namespace still shows it is what any process list shows: the process ids, user ids, names and command lines of the desktop's processes. The command lines hold no secret; the remote view's password is passed in the environment only.
 - The connector reaches the documents and the status through the group: the desktop keeps the folders of the documents volume group-writable with the setgid bit (mode `2770`, no sticky bit, so that the program may move and delete the files the connector placed), and writes the status files and the copied logs readable for the group only (`0640`, folders `2750`).
+- **The display and VNC are closed to the rest of the pod.** In Kubernetes the connector shares the desktop's network namespace. The X server therefore listens on no TCP port and no abstract socket, only on its file socket inside the desktop container, and wants a cookie that only the desktop's user can read; x11vnc listens on a unix socket in a folder only that user can open. A process with another user id in the network or PID namespace reaches neither; the CI checks this.
 - To end the sign-in for good: sign out in the program, or revoke the session in the vendor's account settings, then delete the volume.
 
 ## What is in the image
@@ -86,14 +87,14 @@ The program keeps its configuration as JSON in its settings folder in the prefix
 | File | Written by the script | Left to the program |
 |---|---|---|
 | `settings.json` | base folder `D:\belege`, archive folder `D:\archiv`, what happens after an upload | everything else |
-| `DirListWinProps.json` | automatic upload on sign-in off (`turnOnAutomaticUploadOnLogin`; the user switches it on once in the program's window, and it stays on), window maximised, the program's news dialog of version 5.51 marked as read | everything else |
+| `DirListWinProps.json` | automatic upload on sign-in off (`turnOnAutomaticUploadOnLogin`; the user switches it on once in the program's window, and it stays on), window maximised | everything else, the program's news dialog among it: the person reads and closes it |
 | `repo.json` | nothing | the client folders and their document-type subfolders, created in the program after the sign-in |
 
-`D:` is the documents volume (`/data/docs`). Environment: `APP_AFTER_UPLOAD` = `archive` (default) | `delete` | `delete-after-days`, `APP_DELETE_DAYS` (14), `APP_AUTO_UPLOAD` (`off`). The program rewrites these files while it runs; to change them later, stop it first (`supervisorctl -c /etc/desktop/supervisord.conf stop app` in the container), run `desktop-configure-app`, then start `app` again.
+`D:` is the documents volume (`/data/docs`). Environment: `APP_AFTER_UPLOAD` = `archive` (default) | `delete` | `delete-after-days`, `APP_DELETE_DAYS` (14). The automatic upload has no setting: the script always writes it off, and the person switches it on by hand in the program's window after checking. The program rewrites these files while it runs; to change them later, stop it first (`supervisorctl -c /etc/desktop/supervisord.conf stop app` in the container), run `desktop-configure-app`, then start `app` again; the automatic upload is then off again and is switched on again by hand.
 
 ## The remote view
 
-noVNC on port 6080, behind HTTP basic authentication: user `desktop` (or `DESKTOP_VIEW_USER`) and `DESKTOP_VIEW_PASSWORD`, at least 12 characters, compared in constant time and never on a command line. x11vnc itself listens inside the container only. The compose file publishes port 6080 on the host's loopback only; the Kubernetes example publishes it not at all ([Deployment](deployment.md)). Reach it through an SSH tunnel or `kubectl port-forward`, never through a public address.
+noVNC on port 6080, behind HTTP basic authentication: user `desktop` (or `DESKTOP_VIEW_USER`) and a password of at least 12 characters, compared in constant time and never on a command line. The password comes from the file `DESKTOP_VIEW_PASSWORD_FILE` or from `DESKTOP_VIEW_PASSWORD`; the desktop hands it to the remote view as a file and removes the variable, so that neither the browser nor the program inherits it. noVNC reaches x11vnc through its unix socket; neither x11vnc nor the X server listens on a network port, see [Security](#security-whoever-can-read-the-wine-volume-can-use-the-sign-in). The clipboard between your computer and the remote view is off. noVNC listens on `DESKTOP_VIEW_ADDRESS`: `0.0.0.0` in compose, which publishes port 6080 on the host's loopback only, and `127.0.0.1` in the Kubernetes example, which `kubectl port-forward` reaches and other pods do not ([Deployment](deployment.md)). Reach it through an SSH tunnel or `kubectl port-forward`, never through a public address.
 
 The browser first asks for the user and the password (1, 2, 3), then noVNC shows its own page with **Connect** (1); there is no second password.
 
@@ -106,7 +107,9 @@ The browser first asks for the user and the password (1, 2, 3), then noVNC shows
 - **Wine volume** (`/data/wine`): the prefix with the runtimes, the program, its settings and logs, and its stored sign-in. A restart installs nothing again.
 - **Documents volume** (`/data/docs`): the watched folders, the archive, and the connector's records in `.kanzleibote/`.
 - **Status volume** (`/data/status`): rewritten by the desktop at every start and every 30 seconds; nothing in it needs to be kept.
-- Not kept: Firefox's profile, which is not needed after the sign-in, and the container's `/tmp`.
+- Not kept across the re-creation of the container: Firefox's profile, which is not needed after the sign-in, and the container's `/tmp`.
+
+When the container stops, the program has 30 seconds: Wine is ended through wineserver, which writes the registry with the stored sign-in. The examples give the container 60 seconds before it is killed (`stop_grace_period`, `terminationGracePeriodSeconds`).
 
 The program uploads only while it runs; supervisord starts it again when it exits. It looks for new versions at every start.
 
@@ -126,7 +129,7 @@ The program writes the times in its log without an offset, in the desktop's time
 
 ## Upgrades
 
-- **Wine.** It is pinned to `WINE_VERSION=11.0.0.0~trixie-1` (packages `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). To move it, list the versions and build with another one:
+- **Wine.** The build checks the fingerprint of WineHQ's signing key (`WINEHQ_FINGERPRINT`) before it uses the key; when WineHQ changes its key, check the new fingerprint against WineHQ's publication and set it. Wine is pinned to `WINE_VERSION=11.0.0.0~trixie-1` (packages `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). To move it, list the versions and build with another one:
 
   ```sh
   docker run --rm --user 0 --entrypoint bash kanzleibote-desktop:local -c 'apt-get update -qq; apt-cache madison winehq-stable'
@@ -145,8 +148,9 @@ The program writes the times in its log without an offset, in the desktop's time
 |---|---|---|
 | The log says "nothing will be downloaded", the container waits | the acceptance switch is not set | read the terms and set `DESKTOP_ACCEPT_VENDOR_TERMS=yes` ([First start](#first-start-and-the-acceptance-switch)) |
 | `desktop-setup: FAILED: … does not match the pinned value` | the publisher serves another file than the pinned one, usually a newer version | check the new version and set URL and hash ([Upgrades](#upgrades)) |
-| `desktop-setup: FAILED: download failed` | no HTTPS access to the publisher | allow HTTPS out of the desktop |
-| The browser asks for the password again and again | wrong user or password | user `desktop` (or `DESKTOP_VIEW_USER`) and `DESKTOP_VIEW_PASSWORD` |
+| `desktop-setup: FAILED: download failed` | no HTTPS access to the publisher, or the vendor withdrew that version of the program | allow HTTPS out of the desktop; check the vendor's current version and set URL and hash ([Upgrades](#upgrades)) |
+| The set-up failed, and after a fix it fails again in another place | a half-built Wine prefix from the failed attempt is reused | start again with a fresh Wine volume |
+| The browser asks for the password again and again | wrong user or password | user `desktop` (or `DESKTOP_VIEW_USER`) and the password of `DESKTOP_VIEW_PASSWORD` or `DESKTOP_VIEW_PASSWORD_FILE` |
 | The remote view stays black or noVNC cannot connect | the program or the display is still starting | wait a minute; `supervisorctl -c /etc/desktop/supervisord.conf status` in the container shows each part |
 | The program's window does not appear | a fault under Wine | see [Known faults under Wine](#known-faults-under-wine) and `desktop-logs/app-stdout.log` in the prefix |
 | The connector reports no stored sign-in | the session ended or was revoked | sign in again ([Sign-in](sign-in.md)) |
@@ -156,6 +160,7 @@ The program writes the times in its log without an offset, in the desktop's time
 ## Known faults under Wine
 
 - **WPF needs fonts in `C:\windows\Fonts`.** In a fresh prefix that folder is empty, and the program dies at its first window (`FontFamily.get_FirstFontFamily`). `setup-fonts.sh` copies Wine's Tahoma and Debian's Liberation and DejaVu fonts there and registers them.
+- After the first start and after an update, the program shows its news dialog; read and close it.
 - The program shows the message "Betriebssystem nicht unterstützt" at every start, with Wine set to Windows 10 and to Windows 11. It can be dismissed and does not block uploads.
 - The program logs an `ActiveDirectoryOperationException` (`0x8007232b`, no domain) and carries on.
 - The installer's own window needs a person; `/quiet` installs its per-user package without it and logs harmless `0x80070006` pipe errors for its elevated part.

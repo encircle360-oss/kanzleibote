@@ -96,7 +96,7 @@ Systems in the cluster reach the connector at `http://kanzleibote-connector.<nam
 
 The pod runs as uid and gid 1000 with `fsGroup: 1000`, the connector as uid 1001 in group 1000, and `fsGroupChangePolicy: OnRootMismatch`, so that the volumes become writable without opening the group bits of every file at each start. The Wine prefix lives in the subfolder `prefix` of the volume, which the desktop creates with mode `700`. Both containers run without capabilities and without privilege escalation; the connector also with a read-only root file system. The connector has liveness and readiness probes; the desktop has none, because its remote view does not run while it waits for the acceptance switch.
 
-`networkpolicy.yaml` is an example for clusters whose network plugin enforces NetworkPolicies: it lets in only the connector's port, from pods labelled `kanzleibote-client: "true"`, and lets out DNS and HTTPS to public addresses. Label the pods of the system that hands files in.
+`networkpolicy.yaml` is an example for clusters whose network plugin enforces NetworkPolicies: it lets in only the connector's port, from pods labelled `kanzleibote-client: "true"`, and lets out DNS and HTTPS to public addresses, IPv4 and IPv6. Label the pods of the system that hands files in. The remote view listens on the pod's loopback (`DESKTOP_VIEW_ADDRESS=127.0.0.1`), so other pods do not reach it even without the policy, and its password comes from the Secret as a file (`DESKTOP_VIEW_PASSWORD_FILE`). The pod has 60 seconds to stop (`terminationGracePeriodSeconds`), so that Wine writes the stored sign-in.
 
 The manifests are checked in the CI against the Kubernetes schemas (`kubectl kustomize` and `kubeconform`). The example has not been run in a cluster.
 
@@ -127,7 +127,7 @@ docker compose up -d
 
 The volume `kanzleibote-mail-documents` keeps the connector's records; port 8090 is published on the host's loopback only.
 
-**Kubernetes:** create the Secret `kanzleibote-mail` with the keys `api-token` and `smtp-password` (`kubectl create secret generic … --from-literal`, as in `kustomization.yaml`); the password reaches the connector as a file (`KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE`). Put the upload addresses into `configmap.yaml`, and the allowed companies, the SMTP host, user and sender into `deployment.yaml`, then `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. One replica with `strategy: Recreate`, as in the desktop shape: two instances would mail every document twice. The example NetworkPolicy lets out DNS and SMTP submission (587, 465) to public addresses.
+**Kubernetes:** create the Secret `kanzleibote-mail` with the keys `api-token` and `smtp-password` (`kubectl create secret generic … --from-literal`, as in `kustomization.yaml`); the password reaches the connector as a file (`KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE`). Put the upload addresses into `configmap.yaml`, and the allowed companies, the SMTP host, user and sender into `deployment.yaml`, then `kubectl -n <namespace> apply -k deploy/kubernetes/mail`. One replica with `strategy: Recreate`, as in the desktop shape: two instances would mail every document twice. The example NetworkPolicy lets out DNS and SMTP submission (587, 465) to public addresses, IPv4 and IPv6.
 
 ## Several companies
 
@@ -136,7 +136,7 @@ One desktop holds the sign-in of one person. After the sign-in, the upload progr
 Companies that need another person's sign-in need a second desktop with its own Wine, documents and status volumes, which the same connector addresses as a second folder site, configured under `kanzleibote.modes.folder.sites` in `/config/application.yaml` ([Connector](connector.md)). The first desktop stays the default site with the `KANZLEIBOTE_WATCHER_*` settings. Two desktops never share a volume. **The tested shape is one desktop; the second desktop is a sketch, not tested end to end:**
 
 - Compose: `compose.second-desktop.yaml` and `second-site.yaml` next to the desktop's compose file, started with `docker compose -f compose.yaml -f compose.second-desktop.yaml up -d`; its remote view is on `127.0.0.1:6081`, its password `DESKTOP_SECOND_VIEW_PASSWORD`.
-- Kubernetes: `deploy/kubernetes/two-desktops`, the desktop shape with a second desktop in a pod of its own, the site in the ConfigMap `kanzleibote-sites`, and the key `desktop-2-view-password` in the Secret `kanzleibote`. Because the connector mounts the second desktop's documents and status, with ReadWriteOnce storage both pods must run on one node (a pod affinity sees to that).
+- Kubernetes: `deploy/kubernetes/two-desktops`, the desktop shape with a second desktop in a pod of its own, the site in the ConfigMap `kanzleibote-sites`, a NetworkPolicy that lets nothing in and only DNS and HTTPS out, and the key `desktop-2-view-password` in the Secret `kanzleibote`. Because the connector mounts the second desktop's documents and status, with ReadWriteOnce storage both pods must run on one node (a pod affinity sees to that).
 
 The second desktop does not share the first desktop's process namespace: both run under the same user id, and in one namespace each could read the other's sign-in. The second site therefore has no `proc` setting: the connector cannot see whether the second program runs and has the second desktop's status only.
 

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/desktop.md sha256 def43357f9bb623caa64878478299553ecadb57fe8ba7f33749ea37270954cf6 -->
+<!-- translated from docs/en/desktop.md sha256 a20f05b1a181a9587608a873fac3fb6fcab3d3c5e4d089af048b5cad3570399e -->
 # Desktop
 
 [English](../en/desktop.md)
@@ -30,6 +30,7 @@ Der Desktop in `desktop/` ist der Container, in dem ein Unternehmen das kostenlo
 - Der Connector bindet das Wine-Volume nie ein. Der Desktop schreibt, was der Connector wissen darf, in ein eigenes Volume, `kanzleibote-status`: den Stand der Einrichtung, Anzahl und Schreibzeit der Anmeldeeinträge (nie ihre Werte) und Kopien der final- und state-Protokolle des Programms der letzten drei Tage.
 - Der Connector teilt den Prozess-Namespace des Desktops, damit er sieht, ob das Programm läuft, aber er läuft unter seiner eigenen Benutzer-ID (uid 1001) in der Gruppe des Desktops (gid 1000). Er kann daher die Dateien und die Umgebung der Prozesse des Desktops über `/proc/<pid>/` nicht öffnen. Was der geteilte Namespace ihm noch zeigt, ist, was jede Prozessliste zeigt: Prozess-IDs, Benutzer-IDs, Namen und Befehlszeilen der Prozesse des Desktops. Die Befehlszeilen enthalten kein Geheimnis; das Passwort der Fernansicht wird nur in der Umgebung übergeben.
 - Der Connector erreicht die Dokumente und den Status über die Gruppe: Der Desktop hält die Ordner des Dokumenten-Volumes mit dem setgid-Bit für die Gruppe beschreibbar (Modus `2770`, kein Sticky-Bit, damit das Programm die Dateien, die der Connector abgelegt hat, verschieben und löschen darf), und schreibt die Statusdateien und die kopierten Protokolle nur für die Gruppe lesbar (`0640`, Ordner `2750`).
+- **Bildschirm und VNC sind für den Rest des Pods geschlossen.** In Kubernetes teilt der Connector den Netzwerk-Namespace des Desktops. Der X-Server lauscht daher auf keinem TCP-Port und keinem abstrakten Socket, nur auf seinem Datei-Socket im Desktop-Container, und verlangt ein Cookie, das nur der Benutzer des Desktops lesen kann; x11vnc lauscht auf einem Unix-Socket in einem Ordner, den nur dieser Benutzer öffnen kann. Ein Prozess mit einer anderen Benutzer-ID im Netzwerk- oder PID-Namespace erreicht keinen von beiden; die CI prüft das.
 - Um die Anmeldung endgültig zu beenden: im Programm abmelden oder die Sitzung in den Kontoeinstellungen des Herstellers widerrufen, dann das Volume löschen.
 
 ## Was im Image ist
@@ -87,14 +88,14 @@ Das Programm hält seine Konfiguration als JSON in seinem Einstellungsordner im 
 | Datei | Vom Skript geschrieben | Dem Programm überlassen |
 |---|---|---|
 | `settings.json` | Basisordner `D:\belege`, Ablageordner `D:\archiv`, was nach einem Upload geschieht | alles andere |
-| `DirListWinProps.json` | automatisches Hochladen bei der Anmeldung aus (`turnOnAutomaticUploadOnLogin`; der Nutzer schaltet es einmal im Fenster des Programms ein, und es bleibt an), Fenster maximiert, der Neuigkeiten-Dialog der Version 5.51 als gelesen markiert | alles andere |
+| `DirListWinProps.json` | automatisches Hochladen bei der Anmeldung aus (`turnOnAutomaticUploadOnLogin`; der Nutzer schaltet es einmal im Fenster des Programms ein, und es bleibt an), Fenster maximiert | alles andere, darunter der Neuigkeiten-Dialog des Programms: Die Person liest und schließt ihn |
 | `repo.json` | nichts | die Mandantenordner und ihre Unterordner je Belegtyp, im Programm nach der Anmeldung angelegt |
 
-`D:` ist das Dokumenten-Volume (`/data/docs`). Umgebung: `APP_AFTER_UPLOAD` = `archive` (Vorgabe) | `delete` | `delete-after-days`, `APP_DELETE_DAYS` (14), `APP_AUTO_UPLOAD` (`off`). Das Programm schreibt diese Dateien neu, während es läuft; um sie später zu ändern, es zuerst anhalten (`supervisorctl -c /etc/desktop/supervisord.conf stop app` im Container), `desktop-configure-app` ausführen und `app` wieder starten.
+`D:` ist das Dokumenten-Volume (`/data/docs`). Umgebung: `APP_AFTER_UPLOAD` = `archive` (Vorgabe) | `delete` | `delete-after-days`, `APP_DELETE_DAYS` (14). Das automatische Hochladen hat keine Einstellung: Das Skript schreibt es immer aus, und die Person schaltet es nach der Prüfung von Hand im Fenster des Programms ein. Das Programm schreibt diese Dateien neu, während es läuft; um sie später zu ändern, es zuerst anhalten (`supervisorctl -c /etc/desktop/supervisord.conf stop app` im Container), `desktop-configure-app` ausführen und `app` wieder starten; das automatische Hochladen ist dann wieder aus und wird von Hand wieder eingeschaltet.
 
 ## Die Fernansicht
 
-noVNC auf Port 6080, hinter HTTP-Basic-Authentifizierung: Benutzer `desktop` (oder `DESKTOP_VIEW_USER`) und `DESKTOP_VIEW_PASSWORD`, mindestens 12 Zeichen, in konstanter Zeit verglichen und nie auf einer Befehlszeile. x11vnc selbst lauscht nur im Container. Die Compose-Datei veröffentlicht Port 6080 nur auf dem Loopback des Hosts; das Kubernetes-Beispiel veröffentlicht ihn gar nicht ([Bereitstellung](bereitstellung.md)). Erreichen Sie sie über einen SSH-Tunnel oder `kubectl port-forward`, nie über eine öffentliche Adresse.
+noVNC auf Port 6080, hinter HTTP-Basic-Authentifizierung: Benutzer `desktop` (oder `DESKTOP_VIEW_USER`) und ein Passwort mit mindestens 12 Zeichen, in konstanter Zeit verglichen und nie auf einer Befehlszeile. Das Passwort kommt aus der Datei `DESKTOP_VIEW_PASSWORD_FILE` oder aus `DESKTOP_VIEW_PASSWORD`; der Desktop gibt es der Fernansicht als Datei und entfernt die Variable, damit weder der Browser noch das Programm es erben. noVNC erreicht x11vnc über dessen Unix-Socket; weder x11vnc noch der X-Server lauschen auf einem Netzwerk-Port, siehe [Sicherheit](#sicherheit-wer-das-wine-volume-lesen-kann-kann-die-anmeldung-nutzen). Die Zwischenablage zwischen Ihrem Rechner und der Fernansicht ist aus. noVNC lauscht auf `DESKTOP_VIEW_ADDRESS`: `0.0.0.0` bei Compose, das Port 6080 nur auf dem Loopback des Hosts veröffentlicht, und `127.0.0.1` im Kubernetes-Beispiel, das `kubectl port-forward` erreicht und andere Pods nicht ([Bereitstellung](bereitstellung.md)). Erreichen Sie sie über einen SSH-Tunnel oder `kubectl port-forward`, nie über eine öffentliche Adresse.
 
 Der Browser fragt zuerst nach Benutzer und Passwort (1, 2, 3), dann zeigt noVNC seine eigene Seite mit **Verbinden** (1); ein zweites Passwort gibt es nicht.
 
@@ -107,7 +108,9 @@ Der Browser fragt zuerst nach Benutzer und Passwort (1, 2, 3), dann zeigt noVNC 
 - **Wine-Volume** (`/data/wine`): das Präfix mit den Laufzeiten, dem Programm, seinen Einstellungen und Protokollen und seiner gespeicherten Anmeldung. Ein Neustart installiert nichts erneut.
 - **Dokumenten-Volume** (`/data/docs`): die überwachten Ordner, die Ablage und die Aufzeichnungen des Connectors in `.kanzleibote/`.
 - **Status-Volume** (`/data/status`): vom Desktop bei jedem Start und alle 30 Sekunden neu geschrieben; nichts darin muss aufbewahrt werden.
-- Nicht aufbewahrt: das Profil von Firefox, das nach der Anmeldung nicht gebraucht wird, und `/tmp` des Containers.
+- Nicht aufbewahrt, wenn der Container neu angelegt wird: das Profil von Firefox, das nach der Anmeldung nicht gebraucht wird, und `/tmp` des Containers.
+
+Wenn der Container anhält, hat das Programm 30 Sekunden: Wine wird über wineserver beendet, der die Registry mit der gespeicherten Anmeldung schreibt. Die Beispiele geben dem Container 60 Sekunden, bevor er beendet wird (`stop_grace_period`, `terminationGracePeriodSeconds`).
 
 Das Programm lädt nur hoch, solange es läuft; supervisord startet es wieder, wenn es sich beendet. Es sucht bei jedem Start nach neuen Versionen.
 
@@ -127,7 +130,7 @@ Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone
 
 ## Aktualisierungen
 
-- **Wine.** Es ist auf `WINE_VERSION=11.0.0.0~trixie-1` festgelegt (Pakete `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). Um es zu wechseln, die Versionen auflisten und mit einer anderen bauen:
+- **Wine.** Der Bau prüft den Fingerabdruck des Signaturschlüssels von WineHQ (`WINEHQ_FINGERPRINT`), bevor er den Schlüssel nutzt; wechselt WineHQ seinen Schlüssel, den neuen Fingerabdruck mit der Veröffentlichung von WineHQ vergleichen und setzen. Wine ist auf `WINE_VERSION=11.0.0.0~trixie-1` festgelegt (Pakete `winehq-stable`, `wine-stable`, `wine-stable-amd64`, `wine-stable-i386`). Um es zu wechseln, die Versionen auflisten und mit einer anderen bauen:
 
   ```sh
   docker run --rm --user 0 --entrypoint bash kanzleibote-desktop:local -c 'apt-get update -qq; apt-cache madison winehq-stable'
@@ -146,8 +149,9 @@ Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone
 |---|---|---|
 | Das Protokoll sagt „nothing will be downloaded", der Container wartet | der Annahmeschalter ist nicht gesetzt | die Bedingungen lesen und `DESKTOP_ACCEPT_VENDOR_TERMS=yes` setzen ([Erster Start](#erster-start-und-der-annahmeschalter)) |
 | `desktop-setup: FAILED: … does not match the pinned value` | der Herausgeber liefert eine andere Datei als die festgelegte, meist eine neuere Version | die neue Version prüfen und URL und Hash setzen ([Aktualisierungen](#aktualisierungen)) |
-| `desktop-setup: FAILED: download failed` | kein HTTPS-Zugang zum Herausgeber | HTTPS aus dem Desktop heraus erlauben |
-| Der Browser fragt immer wieder nach dem Passwort | falscher Benutzer oder falsches Passwort | Benutzer `desktop` (oder `DESKTOP_VIEW_USER`) und `DESKTOP_VIEW_PASSWORD` |
+| `desktop-setup: FAILED: download failed` | kein HTTPS-Zugang zum Herausgeber, oder der Hersteller hat diese Version des Programms zurückgezogen | HTTPS aus dem Desktop heraus erlauben; die aktuelle Version des Herstellers prüfen und URL und Hash setzen ([Aktualisierungen](#aktualisierungen)) |
+| Die Einrichtung ist gescheitert und scheitert nach einer Korrektur an anderer Stelle | ein halb gebautes Wine-Präfix aus dem gescheiterten Versuch wird weiterverwendet | mit einem frischen Wine-Volume neu beginnen |
+| Der Browser fragt immer wieder nach dem Passwort | falscher Benutzer oder falsches Passwort | Benutzer `desktop` (oder `DESKTOP_VIEW_USER`) und das Passwort aus `DESKTOP_VIEW_PASSWORD` oder `DESKTOP_VIEW_PASSWORD_FILE` |
 | Die Fernansicht bleibt schwarz oder noVNC verbindet nicht | Programm oder Bildschirm starten noch | eine Minute warten; `supervisorctl -c /etc/desktop/supervisord.conf status` im Container zeigt jeden Teil |
 | Das Fenster des Programms erscheint nicht | ein Fehler unter Wine | siehe [Bekannte Fehler unter Wine](#bekannte-fehler-unter-wine) und `desktop-logs/app-stdout.log` im Präfix |
 | Der Connector meldet keine gespeicherte Anmeldung | die Sitzung ist abgelaufen oder wurde widerrufen | neu anmelden ([Anmeldung](anmeldung.md)) |
@@ -157,6 +161,7 @@ Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone
 ## Bekannte Fehler unter Wine
 
 - **WPF braucht Schriften in `C:\windows\Fonts`.** In einem frischen Präfix ist dieser Ordner leer, und das Programm bricht an seinem ersten Fenster ab (`FontFamily.get_FirstFontFamily`). `setup-fonts.sh` kopiert Tahoma von Wine und die Schriften Liberation und DejaVu von Debian dorthin und trägt sie ein.
+- Nach dem ersten Start und nach einem Update zeigt das Programm seinen Neuigkeiten-Dialog; lesen und schließen.
 - Das Programm zeigt bei jedem Start die Meldung „Betriebssystem nicht unterstützt", mit Wine auf Windows 10 wie auf Windows 11. Sie lässt sich schließen und hält Uploads nicht auf.
 - Das Programm protokolliert eine `ActiveDirectoryOperationException` (`0x8007232b`, keine Domäne) und arbeitet weiter.
 - Das eigene Fenster des Installationsprogramms braucht eine Person; `/quiet` installiert sein Paket für den Benutzer ohne es und protokolliert harmlose `0x80070006`-Pipe-Fehler für seinen erhöhten Teil.

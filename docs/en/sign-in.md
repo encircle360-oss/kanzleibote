@@ -26,13 +26,13 @@ The steps use the compose file of [Deployment](deployment.md); for the Kubernete
 
    ![The remote view's password prompt](../bilder/remote-view-password.en.svg)
 
-4. Click **Connect** (1). There is no second password.
+4. Click **Connect** (1). There is no second password. The clipboard between your computer and the remote view is off.
 
    ![The remote view's connect page](../bilder/remote-view-connect.en.svg)
 
 ## Signing in
 
-1. In the window of the upload program, dismiss the message "Betriebssystem nicht unterstützt" with **Ignorieren** (1).
+1. In the window of the upload program, dismiss the message "Betriebssystem nicht unterstützt" with **Ignorieren** (1). If the program shows its news dialog, read and close it.
 2. Click **Anmelden** at the top (2). Firefox opens with the vendor's login page.
 
    ![Step 1 and 2 in the upload program](../bilder/program-sign-in.en.svg)
@@ -73,7 +73,7 @@ The connector serves only the companies its configuration names; by default none
 
 ## Switching on the automatic upload
 
-Only when everything has been checked: switch on **Automatisch hochladen** at the top right (1). From then on, the program uploads every file the connector places in a watched folder. The switch is set once and stays on across restarts. The notice "Betriebssystem nicht unterstützt" at every start does not block uploads.
+Only when everything has been checked: switch it on by hand, **Automatisch hochladen** at the top right (1); nothing in Kanzleibote switches it on. From then on, the program uploads every file the connector places in a watched folder. The switch is set once and stays on across restarts. The notice "Betriebssystem nicht unterstützt" at every start does not block uploads.
 
 ![Switching on the automatic upload](../bilder/program-auto-upload.en.svg)
 
