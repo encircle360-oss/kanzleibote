@@ -21,7 +21,7 @@ class TaxAdviserAccess(Document):
 		if other:
 			frappe.throw(_(messages.ACCESS_TWICE).format(self.user, self.company))
 
-	def after_insert(self):
+	def on_update(self):
 		sync_role(self.user)
 
 	def after_delete(self):
