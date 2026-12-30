@@ -104,7 +104,7 @@ def remember(row) -> None:
 	if not row.connector_item_id:
 		return
 	line = f"{now_datetime():%Y-%m-%d %H:%M} {row.connector_item_id} {row.state} {row.code or ''} {row.reason or ''}"
-	row.history = "\n".join(filter(None, [row.history, " ".join(line.split())]))
+	row.history = "\n".join(part for part in (row.history, " ".join(line.split())) if part)
 
 
 def note(rows, reason: str, code: str, state: str | None = None) -> None:
