@@ -74,10 +74,15 @@ jobs:
           pip-audit -r requirements-dev.txt
 
   codeql:
-    name: CodeQL
+    name: CodeQL (${{ matrix.language }})
     # CodeQL is free for public repositories only.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The connector in Java, the Frappe app in Python.
+        language: [java-kotlin, python]
     timeout-minutes: 30
     permissions:
       actions: read
@@ -90,9 +95,9 @@ jobs:
 
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          languages: python
+          languages: ${{ matrix.language }}
           build-mode: none
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          category: '/language:python'
+          category: '/language:${{ matrix.language }}'

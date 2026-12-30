@@ -36,6 +36,8 @@ Kanzleibote is independent of DATEV eG and contains no file of DATEV: no program
 - [Hand-over](handover.md): what the files contain, what the formats demand, the decisions taken and what is not verified
 - [Input format](input-format.md): the neutral input of the format package, field by field, and its compatibility rule
 - [ERPNext](erpnext.md): what the app reads, the rule from ledger entries to rows, what it refuses and where the company numbers are proposed to live
+- [Kanzleibote Connector](connector.md): sending files for a company to the watched folder over HTTP, companies and kinds, states, troubleshooting
+- [Running the connector without containers](without-containers.md): the jar and the native program, glibc, a systemd unit
 - [Development](development.md): tests, linters, translations and how a change reaches `main`
 - [Desktop](desktop.md): the container for the upload program, its acceptance switch and the security of its Wine volume
 - [Sign-in](sign-in.md): the sign-in to the upload program, step by step

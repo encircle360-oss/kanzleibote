@@ -21,6 +21,8 @@ GERMAN_NAMES = {
 	"input-format.md": "eingabeformat.md",
 	"erpnext.md": "erpnext.md",
 	"format-package.md": "formatpaket.md",
+	"connector.md": "connector.md",
+	"without-containers.md": "ohne-container.md",
 	"desktop.md": "desktop.md",
 	"sign-in.md": "anmeldung.md",
 	"deployment.md": "bereitstellung.md",

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="788" height="440" viewBox="0 0 788 440">
+<rect width="788" height="440" rx="8" fill="#1e2127"/>
+<rect width="788" height="30" rx="8" fill="#2c313a"/>
+<rect y="22" width="788" height="8" fill="#2c313a"/>
+<circle cx="18" cy="15.0" r="6" fill="#e06c75"/>
+<circle cx="38" cy="15.0" r="6" fill="#e5c07b"/>
+<circle cx="58" cy="15.0" r="6" fill="#98c379"/>
+<text x="394.0" y="20.0" fill="#9da5b4" font-family="sans-serif" font-size="13" text-anchor="middle">POST /v1/companies/{company}/items/{kind}</text>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="16.0" y="60" fill="#dcdfe4">$ curl -H &quot;Authorization: Bearer $TOKEN&quot; -H &#x27;Idempotency-Key: ER-2026-0041&#x27; \</text>
+<text x="16.0" y="78" fill="#dcdfe4">    --data-binary @ER-2026-0041.pdf \</text>
+<text x="16.0" y="96" fill="#dcdfe4">    &#x27;http://127.0.0.1:8090/v1/companies/1001-1/items/invoice-in?filename=ER-2026-0041.pdf&#x27;</text>
+<text x="16.0" y="114" fill="#dcdfe4">{</text>
+<text x="16.0" y="132" fill="#dcdfe4">  &quot;id&quot;: &quot;15a5b33c4e844c50938097cbc34577ee&quot;,</text>
+<text x="16.0" y="150" fill="#dcdfe4">  &quot;company&quot;: &quot;1001-1&quot;,</text>
+<text x="16.0" y="168" fill="#dcdfe4">  &quot;kind&quot;: &quot;invoice-in&quot;,</text>
+<text x="16.0" y="186" fill="#dcdfe4">  &quot;mode&quot;: &quot;folder&quot;,</text>
+<text x="16.0" y="204" fill="#dcdfe4">  &quot;created_at&quot;: &quot;2026-12-30T15:23:21.522Z&quot;,</text>
+<text x="16.0" y="222" fill="#dcdfe4">  &quot;files&quot;: [</text>
+<text x="16.0" y="240" fill="#dcdfe4">    {</text>
+<text x="16.0" y="258" fill="#dcdfe4">      &quot;name&quot;: &quot;ER-2026-0041.pdf&quot;,</text>
+<text x="16.0" y="276" fill="#dcdfe4">      &quot;size&quot;: 48,</text>
+<text x="16.0" y="294" fill="#dcdfe4">      &quot;sha256&quot;: &quot;49c28c332031c5be46a9f1cc28754ba850448ac9d4ffcc1cbb169f779b66b273&quot;,</text>
+<text x="16.0" y="312" fill="#dcdfe4">      &quot;state&quot;: &quot;waiting&quot;</text>
+<text x="16.0" y="330" fill="#dcdfe4">    }</text>
+<text x="16.0" y="348" fill="#dcdfe4">  ],</text>
+<text x="16.0" y="366" fill="#dcdfe4">  &quot;site&quot;: &quot;default&quot;,</text>
+<text x="16.0" y="384" fill="#dcdfe4">  &quot;folder&quot;: &quot;belege/1001-1/Rechnungseingang&quot;,</text>
+<text x="16.0" y="402" fill="#dcdfe4">  &quot;state&quot;: &quot;waiting&quot;</text>
+<text x="16.0" y="420" fill="#dcdfe4">}</text>
+</g></svg>
