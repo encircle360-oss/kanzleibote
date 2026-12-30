@@ -20,7 +20,9 @@ DOCTYPES = (
 	"Handover Voucher",
 	"Handover File",
 	"Document Store ID",
+	"Kanzleibote Settings",
 )
+SWEEP = "kanzleibote.delivery.sweep"
 ROLES = ("Kanzleibote Manager", "Kanzleibote User")
 # The column of the registry that the database keeps unique.
 UNIQUE_COLUMN = "live_key"
@@ -47,6 +49,7 @@ def check_the_site_with_the_app():
 	assert unique == [0], indexes
 	assert not frappe.db.exists("Custom Field", {"module": MODULE})
 	assert not frappe.db.exists("Report", {"module": MODULE})
+	assert frappe.db.get_value("Scheduled Job Type", {"method": SWEEP}, "cron_format") == "*/5 * * * *"
 
 
 def leave_records_on_the_site():
@@ -89,7 +92,13 @@ def leave_records_on_the_site():
 		)
 		left.flags.ignore_links = True
 		left.insert(ignore_permissions=True, set_name=LEFT_ID)
+	settings = frappe.get_doc("Kanzleibote Settings")
+	settings.update(
+		{"connector_url": "http://127.0.0.1:8090", "connector_token": "kanzleibote-ci-token-0000000000000000"}
+	)
+	settings.save(ignore_permissions=True)
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a step of its own between two bench commands
+	assert frappe.db.sql("select count(*) from `__Auth` where doctype = 'Kanzleibote Settings'")[0][0] == 1
 	assert frappe.db.exists("Has Role", {"role": ROLES[0]})
 	assert frappe.db.exists("File", {"attached_to_doctype": "Handover"})
 
@@ -111,6 +120,9 @@ def check_the_site_without_the_app():
 	for role in ROLES:
 		assert not frappe.db.exists("Role", role), role
 		assert not frappe.db.exists("Has Role", {"role": role}), role
+	assert frappe.db.sql("select count(*) from `__Auth` where doctype = 'Kanzleibote Settings'")[0][0] == 0
+	assert not frappe.db.exists("Singles", {"doctype": "Kanzleibote Settings"})
+	assert not frappe.db.exists("Scheduled Job Type", {"method": ["like", "kanzleibote.%"]})
 
 	from frappe.desk.doctype.dock.dock import resolve_app_dock
 

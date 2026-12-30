@@ -135,6 +135,7 @@ class DataModelTest(TestCase):
 				"Handover",
 				"Handover File",
 				"Handover Voucher",
+				"Kanzleibote Settings",
 				"Tax Adviser Account",
 				"Tax Adviser Account Pair",
 				"Tax Adviser Cost Centre",
@@ -155,7 +156,7 @@ class DataModelTest(TestCase):
 
 	def test_every_doctype_with_records_of_its_own_links_one_company(self):
 		for name, definition in definitions().items():
-			if definition.get("istable"):
+			if definition.get("istable") or definition.get("issingle"):
 				continue
 			with self.subTest(doctype=name):
 				company = fields(definition)["company"]
@@ -204,9 +205,9 @@ class DataModelTest(TestCase):
 			for fieldname, field in fields(definitions()[name]).items()
 			if field.get("allow_on_submit")
 		}
+		delivery = {"state", "checked_at", "connector_item_id", "mode", "idempotency_key", "reason", "code"}
 		self.assertEqual(
-			changeable,
-			{("Handover", "accounting_period"), ("Handover File", "state"), ("Handover File", "checked_at")},
+			changeable, {("Handover", "accounting_period")} | {("Handover File", field) for field in delivery}
 		)
 
 	def test_the_settings_link_what_erpnext_keeps(self):
@@ -255,6 +256,13 @@ class DataModelTest(TestCase):
 			and state_file.search(path.read_text(encoding="utf-8"))
 		]
 		self.assertEqual(found, [])
+
+	def test_the_connector_of_the_site_keeps_its_token_encrypted(self):
+		settings = definitions()["Kanzleibote Settings"]
+		self.assertEqual(settings["issingle"], 1)
+		self.assertEqual(fields(settings)["connector_token"]["fieldtype"], "Password")
+		self.assertEqual(set(rights(settings)), {MANAGER, SYSTEM})
+		self.assertEqual(hooks.scheduler_events, {"cron": {"*/5 * * * *": ["kanzleibote.delivery.sweep"]}})
 
 	def test_install_migrate_and_removal(self):
 		self.assertEqual(hooks.after_install, ["kanzleibote.install.after_install"])

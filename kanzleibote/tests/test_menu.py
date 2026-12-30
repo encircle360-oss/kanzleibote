@@ -110,7 +110,10 @@ class SidebarMenuTest(TestCase):
 
 	def test_the_lists_of_the_app_come_before_what_a_hand_over_reads(self):
 		self.assertEqual(
-			{("DocType", name) for name in ("Handover", "Tax Adviser Settings", "Document Store ID")},
+			{
+				("DocType", name)
+				for name in ("Handover", "Tax Adviser Settings", "Document Store ID", "Kanzleibote Settings")
+			},
 			offered(),
 		)
 		order = [(item["link_type"], item["link_to"]) for item in self.items[1:]]
