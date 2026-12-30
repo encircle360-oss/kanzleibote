@@ -6,7 +6,8 @@
     kanzleibote-format plain INPUT.json --out DIR    write the document files alone, without XML
 
 The state of the document ids is kept outside the output folder, by default in $KANZLEIBOTE_STATE_DIR or the user's
-data folder (~/.local/share/kanzleibote), one file per data set; --state names another file.
+data folder (~/.local/share/kanzleibote), one file per data set; --state names another file. A missing state is
+refused unless --new-state starts it for the first hand-over of a data set.
 
 Exit codes: 0 written (or, for check, everything holds); 2 refused, every problem is listed and nothing is written;
 3 wrong use of the command line; 4 another build of the same data set holds the state; 5 a file could not be read or
@@ -79,6 +80,12 @@ def parser() -> argparse.ArgumentParser:
 			help="refuse when document.xml cannot be checked against the vendor's schema instead of warning",
 		)
 		command.add_argument(
+			"--new-state",
+			action="store_true",
+			help="start the state of document ids of a data set that has none yet (its first hand-over); without it "
+			"a missing state is refused",
+		)
+		command.add_argument(
 			"--wait",
 			type=float,
 			default=document_ids.DEFAULT_LOCK_SECONDS,
@@ -138,11 +145,36 @@ def _plain(arguments) -> int:
 	return 0
 
 
+def _created_at(text: str | None) -> datetime | None:
+	if not text:
+		return None
+	try:
+		return datetime.fromisoformat(text)
+	except ValueError:
+		parser().error(f"--created-at {text!r} is no ISO date and time, such as 2026-12-01T09:00:00")
+
+
+def _state_problem(state: Path, new_state: bool, client: str) -> str | None:
+	"""A missing state is never taken for a data set without ids: that would issue every id again."""
+	if state.exists() and new_state:
+		return f"--new-state is given, but the state {state} of data set {client} exists; build without --new-state"
+	if not state.exists() and not new_state:
+		return (
+			f"there is no state of document ids for data set {client} at {state}. For the first hand-over of this "
+			"data set build with --new-state; if it had hand-overs before, name its state with --state (or set "
+			f"{document_ids.STATE_DIR_ENV}), since a new state issues new document ids and every document would "
+			"arrive twice"
+		)
+	return None
+
+
 def _build(arguments) -> int:
+	created_at = _created_at(arguments.created_at)
 	period = model.load_file(arguments.input)
 	state = arguments.state or document_ids.default_state_path(period.company.client, period.purpose)
+	problem = _state_problem(state, arguments.new_state, period.company.client)
 	options = {
-		"created_at": datetime.fromisoformat(arguments.created_at) if arguments.created_at else None,
+		"created_at": created_at,
 		"max_package_bytes": arguments.max_package_mb * 1_000_000,
 		"extended_types": arguments.extended_file_types,
 		"reissue_changed": arguments.reissue_changed,
@@ -151,13 +183,24 @@ def _build(arguments) -> int:
 	if arguments.command == "check":
 		ids = document_ids.load_file(state, period.company.client, period.purpose)
 		result = handover.build_package(period, ids, **options)
+		if problem:
+			result.warnings.append(f"build would be refused: {problem}")
 		_print(result, [arguments.out / name for name in result.names()], state, False)
 		return 0
+	if problem:
+		raise HandoverRefused([problem])
 	with document_ids.locked(state, arguments.wait):
 		ids = document_ids.load_file(state, period.company.client, period.purpose)
 		result = handover.build_package(period, ids, **options)
-		document_ids.save_file(result.document_ids, state)
-		paths = handover.write(result, arguments.out)
+		handover.check_folder(result, arguments.out, state)
+		try:
+			document_ids.save_file(result.document_ids, state)
+			paths = handover.write(result, arguments.out, state)
+		except HandoverRefused, OSError:
+			# A state this run started is no state of a data set until its files are written.
+			if arguments.new_state:
+				state.unlink(missing_ok=True)
+			raise
 		document_ids.save_file(result.document_ids.confirmed(), state)
 	_print(result, paths, state, True)
 	return 0

@@ -200,3 +200,42 @@ def test_the_lock_works_where_the_system_has_no_flock(monkeypatch, tmp_path):
 
 def test_a_state_file_is_recognised():
 	assert not document_ids.is_state(Path("/nonexistent/state.json"))
+
+
+def test_an_earlier_entry_with_other_files_is_never_taken_over_whatever_the_kind(write_input, tmp_path):
+	state = tmp_path / "s.json"
+	build(write_input(lambda d: None), tmp_path / "o", state, created_at=CREATED_AT)
+
+	def changed_invoice(d):
+		d["vouchers"][0]["source"] = "Purchase Invoice ACC-PINV-2026-00041"
+		pdf = tmp_path / "variant" / "pdfs" / "er-2026-0041.pdf"
+		pdf.write_bytes(pdf.read_bytes() + b"%changed\n")
+
+	for reissue in (False, True):
+		with pytest.raises(HandoverRefused, match="not taken over"):
+			build(
+				write_input(changed_invoice),
+				tmp_path / "o",
+				state,
+				created_at=CREATED_AT,
+				reissue_changed=reissue,
+			)
+
+
+def test_only_the_ids_of_this_run_are_confirmed(example, tmp_path):
+	inp, state, out, _ = example
+	data = json.loads(state.read_text())
+	data["vouchers"]["incoming_invoice|ER-2026-0099"] = {
+		"guid": "0F2C33A4-56B7-4C8D-9E0F-1A2B3C4D5E6F",
+		"sha256": [],
+		"issued": "2026-10-01T09:00:00",
+		"period": "2026-10",
+		"pending": True,
+	}
+	state.write_text(json.dumps(data))
+	build(inp, out, state, created_at=CREATED_AT)
+	after = json.loads(state.read_text())["vouchers"]
+	assert after["incoming_invoice|ER-2026-0099"]["pending"] is True
+	assert not any(
+		entry.get("pending") for key, entry in after.items() if key != "incoming_invoice|ER-2026-0099"
+	)

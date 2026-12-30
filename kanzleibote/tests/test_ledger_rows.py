@@ -18,6 +18,7 @@ SETTINGS = Settings(
 	chart="SKR03",
 	automatic_accounts=frozenset({"8400"}),
 	tax_accounts=frozenset({"1571", "1576", "1577", "1771", "1776", "1787"}),
+	reverse_charge_pairs={"1577": "1787"},
 )
 
 
@@ -171,6 +172,38 @@ class StarAroundThePartyTest(TestCase):
 			[Row(D("100.00"), "S", "4930", "70001", against=bill), Row(D("19.00"), "S", "1577", "1787")],
 		)
 
+	def test_reverse_charge_tax_is_paired_only_on_the_accounts_the_settings_name(self):
+		"""Ordinary input tax of the same amount as the reverse charge tax stays against the creditor."""
+		bill = ("Purchase Invoice", "ACC-PINV-2026-00003")
+		entries = (
+			entry("GL1", "4930", debit="200.00"),
+			entry("GL2", "1576", debit="19.00"),
+			entry("GL3", "1577", debit="19.00"),
+			party("GL4", "70001", credit="219.00", against=bill),
+			entry("GL5", "1787", credit="19.00"),
+		)
+		result = rows(*entries)
+		self.assertEqual(
+			result.rows,
+			[
+				Row(D("200.00"), "S", "4930", "70001", against=bill),
+				Row(D("19.00"), "S", "1576", "70001", against=bill),
+				Row(D("19.00"), "S", "1577", "1787"),
+			],
+		)
+		self.assertEqual(result.warnings, [])
+		result = rows(*entries, settings=changed(reverse_charge_pairs={}))
+		self.assertEqual(
+			result.rows,
+			[
+				Row(D("200.00"), "S", "4930", "70001", against=bill),
+				Row(D("19.00"), "S", "1576", "70001", against=bill),
+				Row(D("19.00"), "S", "1577", "70001", against=bill),
+				Row(D("19.00"), "H", "1787", "70001", against=bill),
+			],
+		)
+		self.assertIn("reverse_charge_pairs", result.warnings[0])
+
 	def test_tax_entries_of_different_amounts_are_not_paired(self):
 		result = rows(
 			party("GL1", "10001", debit="100.00", against=SINV),
@@ -263,19 +296,50 @@ class NettingTest(TestCase):
 
 
 class WithoutPartyTest(TestCase):
-	def test_the_bank_account_is_the_centre(self):
+	def test_the_bank_account_alone_on_its_side_is_the_centre(self):
 		result = rows(
 			entry("GL1", "4930", debit="50.00"),
 			entry("GL2", "4970", debit="70.00"),
-			bank("GL3", credit="100.00"),
-			entry("GL4", "1590", credit="20.00"),
+			bank("GL3", credit="120.00"),
+		)
+		self.assertEqual(
+			result.rows, [Row(D("50.00"), "S", "4930", "1200"), Row(D("70.00"), "S", "4970", "1200")]
+		)
+
+	def test_a_payroll_entry_books_no_wage_tax_against_the_bank(self):
+		"""The bank is not alone on its side, so it is no centre: refused, or booked through the clearing account."""
+		entries = (
+			entry("GL1", "4120", debit="2000.00"),
+			entry("GL2", "4130", debit="400.00"),
+			bank("GL3", credit="1500.00"),
+			entry("GL4", "1741", credit="500.00"),
+			entry("GL5", "1742", credit="400.00"),
+		)
+		self.assertIn("have no centre", rows(*entries).problems[0])
+		self.assertEqual(
+			rows(*entries, settings=changed(clearing_account="1360")).rows,
+			[
+				Row(D("1500.00"), "H", "1200", "1360"),
+				Row(D("500.00"), "H", "1741", "1360"),
+				Row(D("400.00"), "H", "1742", "1360"),
+				Row(D("2000.00"), "S", "4120", "1360"),
+				Row(D("400.00"), "S", "4130", "1360"),
+			],
+		)
+
+	def test_a_journal_entry_paying_invoices_of_two_customers_keeps_each_reference(self):
+		result = rows(
+			bank("GL1", debit="357.00"),
+			party("GL2", "10001", credit="119.00", against=SINV),
+			party("GL3", "10002", credit="200.00", against=SINV2),
+			party("GL4", "10002", credit="38.00", against=CREDIT),
 		)
 		self.assertEqual(
 			result.rows,
 			[
-				Row(D("20.00"), "H", "1590", "1200"),
-				Row(D("50.00"), "S", "4930", "1200"),
-				Row(D("70.00"), "S", "4970", "1200"),
+				Row(D("119.00"), "H", "10001", "1200", against=SINV),
+				Row(D("200.00"), "H", "10002", "1200", against=SINV2),
+				Row(D("38.00"), "H", "10002", "1200", against=CREDIT),
 			],
 		)
 
@@ -349,16 +413,27 @@ class WithoutPartyTest(TestCase):
 		)
 		self.assertIn("pair them in order", result.warnings[0])
 
-	def test_two_parties_without_clearing_account_give_one_row_between_them(self):
-		"""The format package warns about a personal account against a personal account."""
+	def test_two_parties_without_clearing_account_are_refused(self):
+		"""Neither may be the centre: the other's own invoice reference would be lost."""
 		entries = (party("GL1", "10001", credit="100.00"), party("GL2", "70001", debit="100.00"))
-		self.assertEqual(rows(*entries).rows, [Row(D("100.00"), "S", "70001", "10001")])
+		for settings in (SETTINGS, changed(pairing_fallback="greedy")):
+			result = rows(*entries, settings=settings)
+			self.assertEqual(result.rows, [])
+			self.assertIn("two parties", result.problems[0])
+			self.assertIn("clearing_account", result.problems[0])
 
-	def test_two_parties_go_through_the_clearing_account(self):
-		entries = (party("GL1", "10001", credit="100.00"), party("GL2", "70001", debit="100.00"))
+	def test_two_parties_go_through_the_clearing_account_with_both_references(self):
+		bill = ("Purchase Invoice", "ACC-PINV-2026-00001")
+		entries = (
+			party("GL1", "10001", credit="100.00", against=SINV),
+			party("GL2", "70001", debit="100.00", against=bill),
+		)
 		self.assertEqual(
 			rows(*entries, settings=changed(clearing_account="1360")).rows,
-			[Row(D("100.00"), "H", "10001", "1360"), Row(D("100.00"), "S", "70001", "1360")],
+			[
+				Row(D("100.00"), "H", "10001", "1360", against=SINV),
+				Row(D("100.00"), "S", "70001", "1360", against=bill),
+			],
 		)
 
 

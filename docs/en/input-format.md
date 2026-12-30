@@ -106,7 +106,8 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 |---|---|---|
 | `id` | yes | the key the booking rows refer to, unique in the input |
 | `kind` | yes | `incoming_invoice`, `outgoing_invoice` or `other` |
-| `number` | yes | the voucher number, unique per kind; the default of Belegfeld 1 and the key of its document id |
+| `number` | yes | the voucher number, unique per kind; the key of its document id where it has no `source` |
+| `document_number` | no | the voucher's own Belegfeld 1, such as a supplier's bill number; the default of its rows' Belegfeld 1 and the name of its plain files; default `number` |
 | `date` | yes | the voucher date; outside the fiscal year it gives a warning |
 | `partner_name` | for invoices | the business partner's name; the document's description |
 | `partner_account` | for invoices | the partner's personal account (account length + 1 digits at most); for another voucher optional |
@@ -132,7 +133,7 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `account`, `contra_account` | yes | account numbers of digits, not zero, at most account length + 1 digits; two different accounts |
 | `tax_key` | no | 1 to 4 digits or empty ([accounting checks](handover.md#accounting-checks)) |
 | `date` | yes | inside the period |
-| `document_number` | no | Belegfeld 1; default the voucher's `number` |
+| `document_number` | no | Belegfeld 1; default the voucher's `document_number` |
 | `document_field_2` | no | Belegfeld 2, up to 12 characters |
 | `text` | no | the booking text; cut at 60 characters, characters outside Windows-1252 replaced, each with a warning |
 | `cost_center` | no | field 37 KOST1, 1 to 8 letters and digits |

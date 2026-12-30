@@ -81,10 +81,11 @@ The rule, in `kanzleibote/ledger_rows.py`, writes the rows as a tax office reads
 
 1. **Ledger number.** An entry with a Customer or Supplier on a receivable account among the assets or a payable account among the liabilities carries the party's name, which in this family of apps is its debtor or creditor number: digits, account length + 1 of them, debtors from 10000 to 69999 and creditors from 70000 to 99999 at account length 4 (in both charts). A Supplier with a debtor number or a Customer with a creditor number is refused. Any other entry carries its account's number, also an entry with a party on another account: an advance received in a separate party account (a receivable account among the liabilities) stays on that account, and the debtor is not touched.
 2. **Netting.** The amount of each entry is debit minus credit; entries are netted per ledger number (and cost centre), so that no row moves an account against itself. A party keeps its amounts per invoice it refers to (`against_voucher`).
-3. **The centre.** One ledger number is the centre, and every other one gets one row against it: the voucher's one party; without a party its one bank or cash account; without that a ledger number that alone forms one side; without that the `clearing_account` of the settings (also when a voucher has two parties). A voucher without a centre is refused, unless the settings say `pairing_fallback: greedy`: then both sides are paired in order, with a warning.
-4. **Reverse charge.** Tax entries that offset each other exactly, input tax against output tax of a reverse charge purchase or an intra-community acquisition, form one row of their own instead of two rows against the centre.
-5. **Several invoices.** When the party refers to several invoices (a payment of several invoices, or of an invoice and a credit note), its rows are split per invoice, so that each row carries the invoice it settles: the largest other entry (the bank) takes each invoice's amount, and further entries such as a discount go to the first invoice.
-6. **Automatic accounts.** An entry on an account the settings list as automatic is refused; with `automatic_accounts_mode: key_40` the rows that touch it carry tax key 40.
+3. **The centre.** One ledger number is the centre, and every other one gets one row against it: the voucher's one party; without a party a ledger number that alone forms one side, a bank or cash account first; without that the `clearing_account` of the settings. A voucher with two parties takes the clearing account, or a bank or cash account alone on its side; otherwise it is refused, also with `pairing_fallback: greedy`, since one party as the centre of the other would lose that party's own invoice reference. A bank account that shares its side with other entries is no centre: a payroll entry (wages and social costs in debit; bank, wage tax and social security in credit) would otherwise book wage tax against the bank. A voucher without a centre is refused, unless the settings say `pairing_fallback: greedy`: then both sides are paired in order, with a warning. **Set a clearing account before the first hand-over:** without it, compound journal entries with several entries on both sides (a salary accrual, say) and vouchers of two parties without a bank account alone on its side are refused.
+4. **Parties that are not the centre.** Where the centre is a bank account or the clearing account, each party gets one row per invoice it settles, each with that invoice's reference: a journal entry paying invoices of two customers, or offsetting a debtor against a creditor, keeps every reference.
+5. **Reverse charge.** Input and output tax of the same amount on two accounts the settings name in `reverse_charge_pairs` (input tax account to output tax account, such as `{"1577": "1787"}`) form one row of their own instead of two rows against the centre. Other tax entries that offset each other are not paired: they go against the centre, with a note that names the setting, so that ordinary input tax of the same amount is never paired with reverse charge tax.
+6. **Several invoices.** When the party refers to several invoices (a payment of several invoices, or of an invoice and a credit note), its rows are split per invoice, so that each row carries the invoice it settles: the largest other entry (the bank) takes each invoice's amount, and every further entry, such as an early payment discount, goes **wholly to the first invoice**, not in shares to each.
+7. **Automatic accounts.** An entry on an account the settings list as automatic is refused; with `automatic_accounts_mode: key_40` the rows that touch it carry tax key 40.
 
 Each row carries the voucher's document id; every voucher balances, and for an invoice the net movement on the partner account equals its gross amount (zero for an invoice paid in its own voucher), which the format package checks again.
 
@@ -96,16 +97,23 @@ Examples with the numbers of the tests (SKR03, account length 4):
 | Sales invoice with a discount account | 10001 +1130.50, 8730 +50.00, 8401 −1000.00, 1776 −180.50 | 1000.00 H 8401 10001; 50.00 S 8730 10001; 180.50 H 1776 10001 |
 | Sales credit note | 10001 −119.00, 8401 +100.00, 1776 +19.00 | 100.00 S 8401 10001; 19.00 S 1776 10001, Belegfeld 1 the invoice |
 | Purchase invoice | 4930 +100.00, 1576 +19.00, 70001 −119.00 | 100.00 S 4930 70001; 19.00 S 1576 70001 |
-| Reverse charge purchase | 4930 +100.00, 1577 +19.00, 70001 −100.00, 1787 −19.00 | 100.00 S 4930 70001; 19.00 S 1577 1787 |
+| Reverse charge purchase (with `reverse_charge_pairs` 1577 → 1787) | 4930 +100.00, 1577 +19.00, 70001 −100.00, 1787 −19.00 | 100.00 S 4930 70001; 19.00 S 1577 1787 |
 | Purchase invoice paid in cash at once | 4930 +100.00, 1576 +19.00, 70001 −119.00 and +119.00, 1000 −119.00 | 100.00 S 4930 1000; 19.00 S 1576 1000 |
 | Payment with early payment discount | 1200 +116.62, 8730 +2.00, 1776 +0.38, 10001 −119.00 | 116.62 S 1200 10001; 2.00 S 8730 10001; 0.38 S 1776 10001 |
 | Payment of two invoices | 1200 +357.00, 10001 −119.00 (invoice 1), −238.00 (invoice 2) | 119.00 S 1200 10001 (invoice 1); 238.00 S 1200 10001 (invoice 2) |
 | Payment of an invoice and a credit note | 1200 +119.00, 10001 −238.00 (invoice), +119.00 (credit note) | 238.00 S 1200 10001 (invoice); 119.00 H 1200 10001 (credit note) |
 | Advance received in a separate party account | 1200 +119.00, 1710 −119.00 (with the customer) | 119.00 H 1710 1200 |
 | Journal entry, one line each | 4970 +12.50, 1200 −12.50 | 12.50 S 4970 1200 |
+| Payroll entry | 4120 +2000, 4130 +400, 1200 −1500, 1741 −500, 1742 −400 | refused; with clearing account 1360: one row per entry against 1360 |
 | Journal entry, bank and cash | 4930 +50, 4970 +70, 1200 −100, 1000 −20 | refused; with clearing account 1360: 20 H 1000 1360; 100 H 1200 1360; 50 S 4930 1360; 70 S 4970 1360 |
 
 A reverse charge purchase in ERPNext 16 is a Purchase Invoice whose taxes add input tax and deduct output tax on the net total (`add_deduct_tax: Deduct`), so that the grand total is the net amount. The early payment discount is the Payment Entry's deductions: the discount on its account and, where the tax is corrected, the share of output tax on the tax account.
+
+An unallocated payment that ERPNext reconciles later with an invoice in the same receivable account gives a voucher whose entries on the debtor net to zero: it has no row, a warning says so, and the match is never made at the tax office, where the payment stays an open item against the invoice's.
+
+## Tax keys: design, not built
+
+**Not available.** A mode that writes the gross amount with a tax key (BU-Schlüssel) instead of explicit tax rows is designed, not built. A voucher would use it only when it maps cleanly: every tax entry maps to exactly one key through a key table per chart and per year of validity (for example output tax 19 % on 1776, input tax 19 % on 1576 in SKR03); each net amount belongs to one income or expense account by the rate of its tax row; and the tax the import computes from the gross amount equals ERPNext's tax to the cent. The mode would apply to a whole period or not at all: a fall-back to explicit tax rows per voucher would leave the tax office's program with a tax base for some bookings of the period only, which defeats it. A tax key on an automatic account stays refused. Open questions: the current numbering of the keys and the keys of reverse charge and intra-community supplies and acquisitions; the import's rounding per row; invoices with several rates, discounts and early payment discounts with a tax correction; whether field 40 and the recapitulative statement need the keys; whether the tax office wants such batches at all. It would have to be confirmed by an import at a tax office before it is built.
 
 ## What is refused
 
@@ -114,7 +122,7 @@ The read side collects every problem and refuses the whole hand-over, naming eac
 - the immutable ledger is off;
 - an entry on an account without account number, or with more digits than the account length;
 - a party whose name is no debtor or creditor number of account length + 1 digits, or whose number lies in the range of the other party type, or a party of another type than Customer or Supplier on a receivable or payable account;
-- a voucher whose debit and credit sides differ, or that has no centre while the settings neither give a clearing account nor allow the pairing in order;
+- a voucher whose debit and credit sides differ, or that has no centre while the settings neither give a clearing account nor allow the pairing in order, or that has two parties without a clearing account or a bank account alone on its side;
 - an automatic account, unless the settings allow tax key 40;
 - a cost centre without code, when the settings map cost centres;
 - an intra-community supply whose invoice has no VAT id of another EU member state;
@@ -163,6 +171,7 @@ The hand-over needs numbers ERPNext does not keep. They belong to one ERPNext Co
 | `pairing_fallback` | `refuse` (default) or `greedy`: pair a voucher without centre in order, with a warning |
 | `cost_centers` | ERPNext cost centre → KOST1 code (1 to 8 letters and digits); empty: no cost centres |
 | `intra_community_accounts` | the accounts of intra-community supplies, whose rows carry the customer's VAT id |
+| `reverse_charge_pairs` | input tax account → output tax account of reverse charge, whose entries of the same amount form one row |
 | `store_version` | `previous` (default) or `new`; with `new`, `build` gives the batch without document links and the plain files named by invoice number, and no document ids |
 | `batch_lock`, `document_state`, `purpose` | header field 21, how a document is filed, `real` or `test` |
 
@@ -173,3 +182,4 @@ The hand-over needs numbers ERPNext does not keep. They belong to one ERPNext Co
 - The rows were checked on a site in the CI against the vouchers above. A batch of the format package with links was imported at a tax office and opened its documents ([Hand-over](handover.md#observed-with-the-vendors-document-store-december-2026)); a batch built from ERPNext's ledger has not been imported yet, and neither have tax keys.
 - How the tax office's program treats the explicit tax rows in its VAT reconciliation and return ([Tax and the VAT return](#tax-and-the-vat-return)).
 - Whether field 40 has an effect without a tax key, and what it should hold for an intra-community acquisition.
+- The shape of ERPNext's entries when an unallocated payment is reconciled with an invoice later, under the immutable ledger.

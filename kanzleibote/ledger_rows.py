@@ -12,11 +12,12 @@ refused, or written with tax key 40 ("Aufhebung der Automatik") when the setting
 2. Its amount is debit minus credit in the company's currency. Entries are netted per ledger number (and cost centre),
    so that no row moves one account against itself; a party keeps its amounts per invoice it refers to.
 3. A star: one ledger number is the centre and every other one gets one row against it. The centre is the voucher's
-   one party; without a party its one bank or cash account; without that a ledger number that alone forms one side;
-   without that the clearing account of the settings. Where no centre exists, the old pairing in order is used only
-   when the settings allow it, with a warning; otherwise the voucher is refused.
-4. Tax entries that offset each other exactly (input tax against output tax of a reverse charge purchase or an
-   intra-community acquisition) form a row of their own instead of two rows against the centre.
+   one party; without a party a ledger number that alone forms one side, a bank or cash account first; without that
+   the clearing account of the settings. Where no centre exists, the old pairing in order is used only when the
+   settings allow it, with a warning; otherwise the voucher is refused. A party that is not the centre gets one row per
+   invoice it settles, each with its reference.
+4. Input and output tax of the same amount on accounts the settings name as a reverse charge pair form a row of their
+   own instead of two rows against the centre.
 5. When the party refers to several invoices (a payment of several invoices, or of an invoice and a credit note), its
    rows are split per invoice, so that each row carries the invoice it settles.
 """
@@ -184,18 +185,34 @@ def _row(amount: Decimal, group: _Group, centre: str, against=None) -> Row:
 	)
 
 
-def _tax_pairs(groups: list[_Group]) -> tuple[list[Row], list[_Group]]:
-	"""Debit and credit tax entries of the same amount as one row each, input tax against output tax."""
+def _tax_pairs(
+	groups: list[_Group], settings: Settings, warnings: list[str]
+) -> tuple[list[Row], list[_Group]]:
+	"""The tax entries the settings name as a reverse charge pair (input tax account to output tax account) with the
+	same amount as one row each, input tax against output tax. Without such a pair, offsetting tax entries go against
+	the centre like any other entry, with a note."""
 	rows: list[Row] = []
 	debit = [group for group in groups if group.is_tax and group.amount > 0]
 	credit = [group for group in groups if group.is_tax and group.amount < 0]
 	used: set[int] = set()
 	for paid in debit:
 		for owed in credit:
-			if id(owed) not in used and owed.amount == -paid.amount:
+			if (
+				id(owed) not in used
+				and owed.amount == -paid.amount
+				and settings.reverse_charge_pairs.get(paid.ledger_number) == owed.ledger_number
+			):
 				used |= {id(paid), id(owed)}
 				rows.append(_row(paid.amount, paid, owed.ledger_number))
 				break
+	for paid in (group for group in debit if id(group) not in used):
+		for owed in (group for group in credit if id(group) not in used):
+			if owed.amount == -paid.amount:
+				warnings.append(
+					f"tax entries on {paid.ledger_number} and {owed.ledger_number} offset each other; they are booked "
+					"against the centre, since reverse_charge_pairs in the settings does not name them as a reverse "
+					"charge pair"
+				)
 	return rows, [group for group in groups if id(group) not in used]
 
 
@@ -203,18 +220,17 @@ def _centre(groups: list[_Group], settings: Settings) -> _Group | str | None:
 	parties = [group for group in groups if group.is_party and group.items]
 	if len(parties) == 1:
 		return parties[0]
-	if len(parties) > 1 and settings.clearing_account:
-		return settings.clearing_account
-	if not parties:
-		money = [group for group in groups if group.is_money]
-		if len(money) == 1:
-			return money[0]
 	debit = [group for group in groups if group.amount > 0]
 	credit = [group for group in groups if group.amount < 0]
-	if len(credit) == 1:
-		return credit[0]
-	if len(debit) == 1:
-		return debit[0]
+	alone = [side[0] for side in (credit, debit) if len(side) == 1]
+	money = [group for group in alone if group.is_money]
+	if len(parties) > 1:
+		# A party may not be the centre of another party: one of the two invoice references would be lost.
+		return settings.clearing_account or (money[0] if money else None)
+	if money:
+		return money[0]
+	if alone:
+		return alone[0]
 	return settings.clearing_account or None
 
 
@@ -222,7 +238,7 @@ def _party_rows(centre: _Group, others: list[_Group]) -> list[Row]:
 	"""The rows of the other entries against the party, split per invoice the party refers to: the entries other
 	than the largest go to the first invoice in the direction of the party's movement, the largest takes the rest of
 	each invoice."""
-	items = sorted(centre.items.items(), key=lambda item: ("", "") if item[0] is None else item[0])
+	items = sorted(centre.items.items(), key=_item_order)
 	if len(items) <= 1:
 		against = items[0][0] if items else None
 		return [_row(group.amount, group, centre.ledger_number, against) for group in others]
@@ -309,6 +325,12 @@ def _star(groups: list[_Group], settings: Settings, problems: list[str], warning
 			)
 		return []
 	centre = _centre(groups, settings)
+	if centre is None and len([group for group in groups if group.is_party and group.items]) > 1:
+		problems.append(
+			"its entries are on two parties; neither may be the centre, since the other's invoice reference would be "
+			"lost. Give a clearing_account in the settings, through which each party keeps its own reference"
+		)
+		return []
 	if centre is None:
 		if settings.pairing_fallback != GREEDY:
 			problems.append(
@@ -324,10 +346,24 @@ def _star(groups: list[_Group], settings: Settings, problems: list[str], warning
 		return _greedy(groups)
 	centre_number = centre if isinstance(centre, str) else centre.ledger_number
 	others = [group for group in groups if group is not centre]
-	paired, others = _tax_pairs(others)
+	paired, others = _tax_pairs(others, settings, warnings)
 	if isinstance(centre, _Group) and centre.is_party:
 		return [*_party_rows(centre, others), *paired] if others else paired
-	return [*(_row(group.amount, group, centre_number) for group in others), *paired]
+	rows: list[Row] = []
+	for group in others:
+		if group.is_party:
+			# A party that is not the centre keeps the reference of each invoice it settles in a row of its own.
+			rows += [
+				_row(amount, group, centre_number, against)
+				for against, amount in sorted(group.items.items(), key=_item_order)
+			]
+		else:
+			rows.append(_row(group.amount, group, centre_number))
+	return [*rows, *paired]
+
+
+def _item_order(item) -> tuple[str, str]:
+	return ("", "") if item[0] is None else item[0]
 
 
 def _with_tax_keys(found: list[Row], settings: Settings) -> list[Row]:

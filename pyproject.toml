@@ -11,7 +11,7 @@ dynamic = ["version"]
 # the folder format/ of this repository, at a commit until it has a release (docs/en/development.md, "The format
 # package as a dependency"), with lxml for the check of every document.xml against the vendor's schema.
 dependencies = [
-    "kanzleibote-format[schema] @ git+https://github.com/encircle360-oss/kanzleibote@3c591491a604382747ec479bd518851f3a085d0d#subdirectory=format",
+    "kanzleibote-format[schema] @ git+https://github.com/encircle360-oss/kanzleibote@288102b906d2a883d6ce969bdcfb2a6524d0f4ab#subdirectory=format",
 ]
 
 [project.urls]

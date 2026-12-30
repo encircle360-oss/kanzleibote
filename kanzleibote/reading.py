@@ -284,7 +284,12 @@ def _unsupported(doctype: str) -> str:
 
 
 def _cancelled(
-	ref: str, handed_over: Mapping | None, entries: list, settled: set[str], notes: list[str]
+	ref: str,
+	handed_over: Mapping | None,
+	entries: list,
+	settled: set[str],
+	notes: list[str],
+	original_in_period: bool = False,
 ) -> str | None:
 	"""The problem with a cancelled voucher whose entries are in the period, or None when it is left out."""
 	if ref in settled:
@@ -296,9 +301,13 @@ def _cancelled(
 		notes.append(f"{ref}: cancelled within the period; it and its reversal are left out")
 		return None
 	if handed_over:
+		where = (
+			"this period holds its original entries, which the tax office already has"
+			if original_in_period
+			else "its reversal is in this period"
+		)
 		return (
-			f"{ref}: was handed over in period {handed_over.get('period')} and is cancelled since; its reversal is in "
-			"this period. A cancellation after a hand-over goes out as a correction, which is not built yet. Book the "
+			f"{ref}: was handed over in period {handed_over.get('period')} and is cancelled since; {where}. A cancellation after a hand-over goes out as a correction, which is not built yet. Book the "
 			"reversal at the tax office by hand and pass the voucher in settled_cancellations to leave its entries out"
 		)
 	return (
@@ -368,7 +377,8 @@ def read(
 		ref = f"{doctype} {name}"
 		record = records.get(ref)
 		if row.docstatus != 1:
-			problem = _cancelled(ref, record, rows, settled, notes)
+			original = date_from <= getdate(row.posting_date) <= date_to
+			problem = _cancelled(ref, record, rows, settled, notes, original)
 			if problem:
 				problems.append(problem)
 			continue
