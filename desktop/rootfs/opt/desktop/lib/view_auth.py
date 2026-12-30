@@ -1,7 +1,7 @@
 """Basic authentication for the remote view (websockify auth plugin).
 
-The password comes from DESKTOP_VIEW_PASSWORD, so it never appears in a process
-command line. Comparison is constant-time.
+The password comes from the file DESKTOP_VIEW_PASSWORD_FILE (or from DESKTOP_VIEW_PASSWORD), so it never
+appears in a process command line. Comparison is constant-time.
 """
 
 import base64
@@ -17,8 +17,11 @@ class EnvBasicAuth:
 	def __init__(self, src=None):
 		self.user = os.environ.get("DESKTOP_VIEW_USER", "desktop").encode()
 		password = os.environ.get("DESKTOP_VIEW_PASSWORD", "")
+		if path := os.environ.get("DESKTOP_VIEW_PASSWORD_FILE"):
+			with open(path, encoding="utf-8") as handle:
+				password = handle.read().removesuffix("\n")
 		if len(password) < 12:
-			raise SystemExit("DESKTOP_VIEW_PASSWORD must be set and at least 12 characters long")
+			raise SystemExit("the remote view's password must be set and at least 12 characters long")
 		self.password = password.encode()
 
 	def authenticate(self, headers, target_host, target_port):

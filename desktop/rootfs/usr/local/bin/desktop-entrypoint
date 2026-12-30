@@ -47,10 +47,24 @@ EOF
   /usr/local/bin/desktop-setup
 fi
 
-mkdir -p "$WINEPREFIX/desktop-logs"
+mkdir -p "$WINEPREFIX/desktop-logs" "$WINEPREFIX/dosdevices"
 cp "$state_file" /data/status/setup.json && chmod 640 /data/status/setup.json
-chmod 600 "$WINEPREFIX"/*.reg
+find "$WINEPREFIX" -maxdepth 1 -name '*.reg' -exec chmod 600 {} +
 ln -sfn /data/docs "$WINEPREFIX/dosdevices/d:"
+
+# The X server's cookie, the VNC socket and the remote view's password live in folders only this user can open.
+run_dir=/tmp/desktop
+mkdir -p "$run_dir/x" "$run_dir/vnc" "$run_dir/view"
+chmod 700 "$run_dir" "$run_dir/x" "$run_dir/vnc" "$run_dir/view"
+export XAUTHORITY="$run_dir/x/xauthority"
+rm -f "$XAUTHORITY"
+xauth -q -f "$XAUTHORITY" add :1 . "$(mcookie)"
+# The password reaches the remote view as a file, so that neither the browser nor the program inherits it.
+if [ -z "${DESKTOP_VIEW_PASSWORD_FILE:-}" ] && [ -n "${DESKTOP_VIEW_PASSWORD:-}" ]; then
+  printf '%s' "$DESKTOP_VIEW_PASSWORD" > "$run_dir/view/password"
+  export DESKTOP_VIEW_PASSWORD_FILE="$run_dir/view/password"
+fi
+unset DESKTOP_VIEW_PASSWORD
 # The folders the program creates in the documents volume must be writable for the group. The prefix stays closed
 # by its own mode 700, whatever the program writes inside it.
 umask 007
