@@ -50,7 +50,16 @@ class StateTest(TestCase):
 	def test_the_earliest_hand_over_of_a_voucher_counts(self):
 		found = registry.handed_over(
 			[
-				registry.HandedOver("Sales Invoice", "S-1", "KBM-2026-10", "2026-10", "aa", "ID-1"),
+				registry.HandedOver(
+					"Sales Invoice",
+					"S-1",
+					"KBM-2026-10",
+					"2026-10",
+					"aa",
+					"ID-1",
+					{"id": "Sales Invoice S-1"},
+					({"voucher": "Sales Invoice S-1", "amount": "1.00"},),
+				),
 				registry.HandedOver("Sales Invoice", "S-1", "KBM-2026-11", "2026-11", "bb", "ID-2"),
 				registry.HandedOver("Journal Entry", "J-1", "KBM-2026-10", "2026-10", ""),
 			]
@@ -63,12 +72,16 @@ class StateTest(TestCase):
 					"handover": "KBM-2026-10",
 					"sha256": ["aa"],
 					"document_id": "ID-1",
+					"voucher": {"id": "Sales Invoice S-1"},
+					"bookings": [{"voucher": "Sales Invoice S-1", "amount": "1.00"}],
 				},
 				"Journal Entry J-1": {
 					"period": "2026-10",
 					"handover": "KBM-2026-10",
 					"sha256": [],
 					"document_id": None,
+					"voucher": None,
+					"bookings": [],
 				},
 			},
 		)
