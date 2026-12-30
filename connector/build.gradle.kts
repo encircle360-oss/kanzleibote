@@ -21,6 +21,14 @@ repositories {
     mavenCentral()
 }
 
+// META-INF/build-info.properties gives GET /v1 the version; without the time, the file stays the
+// same between builds of the same version.
+springBoot {
+    buildInfo {
+        excludes = setOf("time")
+    }
+}
+
 dependencies {
     // The Spring Boot BOM pins every version below that carries none.
     implementation(platform(SpringBootPlugin.BOM_COORDINATES))

@@ -4,6 +4,8 @@ import com.encircle360.oss.kanzleibote.check.Document;
 import com.encircle360.oss.kanzleibote.check.DocumentCheck;
 import com.encircle360.oss.kanzleibote.check.Limits;
 import com.encircle360.oss.kanzleibote.check.Refusal;
+import com.encircle360.oss.kanzleibote.store.Digests;
+import com.encircle360.oss.kanzleibote.store.FileState;
 import com.encircle360.oss.kanzleibote.store.ItemStore;
 import com.encircle360.oss.kanzleibote.store.Placed;
 import com.encircle360.oss.kanzleibote.store.Target;
@@ -13,10 +15,12 @@ import java.io.InputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +34,7 @@ import tools.jackson.databind.node.ObjectNode;
  * One file or ZIP per request, raw in the body:
  *
  * <pre>
+ * GET  /v1                                what the connector is and which targets it offers
  * POST /v1/items/{target}?filename=NAME   Idempotency-Key: KEY   body: the file
  * GET  /v1/items/{id}                     state of one item
  * GET  /v1/items                          the 100 most recent items
@@ -40,10 +45,45 @@ public class ItemController {
 
   private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
 
-  private final ItemStore store;
+  /** The number of this interface; it changes only with an incompatible change. */
+  static final int INTERFACE = 1;
 
-  public ItemController(ItemStore store) {
+  private final ItemStore store;
+  private final BuildProperties build;
+
+  public ItemController(ItemStore store, BuildProperties build) {
     this.store = store;
+    this.build = build;
+  }
+
+  /**
+   * What the connector is, the number of its interface, the states of an item, its limits and every
+   * target with what it takes and whether it is mapped. It names no folder and no client.
+   */
+  @GetMapping("/v1")
+  public ObjectNode describe() {
+    ObjectNode result = JsonNodeFactory.instance.objectNode();
+    result.put("name", "Kanzleibote Connector");
+    result.put("version", build.getVersion());
+    result.put("interface", INTERFACE);
+    var states = result.putArray("states");
+    Arrays.stream(FileState.values()).forEach(state -> states.add(state.json()));
+    result
+        .putObject("limits")
+        .put("max_file_bytes", Limits.MAX_FILE_BYTES)
+        .put("max_zip_entries", Limits.MAX_ZIP_ENTRIES)
+        .put("max_filename_length", Limits.MAX_FILENAME_LENGTH);
+    Set<Target> ready = store.targets().usable().keySet();
+    var targets = result.putArray("targets");
+    for (Target target : Target.values()) {
+      ObjectNode entry = targets.addObject();
+      entry.put("name", target.key());
+      entry.put("ready", ready.contains(target));
+      var accepts = entry.putArray("accepts");
+      target.accepts().forEach(accepts::add);
+      entry.put("zip", target.zip());
+    }
+    return result;
   }
 
   @PostMapping("/v1/items/{target}")
@@ -137,13 +177,9 @@ public class ItemController {
   }
 
   static String digest(String target, String filename, byte[] body) {
-    try {
-      MessageDigest outer = MessageDigest.getInstance("SHA-256");
-      outer.update((target + "\0" + filename + "\0").getBytes(StandardCharsets.UTF_8));
-      outer.update(MessageDigest.getInstance("SHA-256").digest(body));
-      return HexFormat.of().formatHex(outer.digest());
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
+    MessageDigest outer = Digests.sha256();
+    outer.update((target + "\0" + filename + "\0").getBytes(StandardCharsets.UTF_8));
+    outer.update(Digests.sha256(body));
+    return HexFormat.of().formatHex(outer.digest());
   }
 }

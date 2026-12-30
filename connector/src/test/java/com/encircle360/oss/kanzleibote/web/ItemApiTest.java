@@ -258,7 +258,8 @@ class ItemApiTest {
     assertThat(cash.path("ready").asBoolean()).isFalse();
     JsonNode xml = targets.get(4);
     assertThat(xml.path("accepts").toString()).isEqualTo("[\"zip\"]");
-    assertThat(xml.path("zip").asString()).isEqualTo("placed unopened, with document.xml at its root");
+    assertThat(xml.path("zip").asString())
+        .isEqualTo("placed unopened, with document.xml at its root");
     assertThat(response.body()).doesNotContain("belege", "1001-1", ROOT.toString());
   }
 
