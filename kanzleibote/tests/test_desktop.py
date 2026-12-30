@@ -466,7 +466,8 @@ class MailConfigurationTest(TestCase):
 		compose = yaml.safe_load(MAIL_COMPOSE.read_text(encoding="utf-8"))
 		connector = compose["services"]["connector"]
 		targets = {volume.split(":")[1]: volume.split(":")[0] for volume in connector["volumes"]}
-		self.assertIn(targets["/data/docs"], compose["volumes"])
+		self.assertIn(targets["/data/records"], compose["volumes"])
+		self.assertNotIn("/data/docs", targets)
 		self.assertEqual(targets["/config/application.yaml"], "./kanzleibote.yaml")
 		self.assertEqual(connector["environment"]["SPRING_CONFIG_ADDITIONAL_LOCATION"], "file:/config/")
 		self.assertIn("KANZLEIBOTE_MODES_MAIL_SMTP_FROM", connector["environment"])
@@ -478,10 +479,12 @@ class MailConfigurationTest(TestCase):
 		pod = deployment["spec"]["template"]["spec"]
 		connector = pod["containers"][0]
 		mounts = {mount["mountPath"]: mount for mount in connector["volumeMounts"]}
-		self.assertFalse(mounts["/data/docs"].get("readOnly", False))
+		self.assertFalse(mounts["/data/records"].get("readOnly", False))
 		self.assertIn(
-			mounts["/data/docs"]["name"], {v["name"] for v in pod["volumes"] if "persistentVolumeClaim" in v}
+			mounts["/data/records"]["name"],
+			{v["name"] for v in pod["volumes"] if "persistentVolumeClaim" in v},
 		)
+		self.assertNotIn("/data/docs", mounts)
 		config = next(document for document in documents if document["kind"] == "ConfigMap")
 		companies = yaml.safe_load(config["data"]["application.yaml"])["kanzleibote"]["modes"]["mail"][
 			"companies"
@@ -695,3 +698,67 @@ class ExampleSettingsTest(TestCase):
 					"folgen in eigenen pull requests",
 				):
 					self.assertNotIn(phrase, text)
+
+
+class RecordsAndTimeZoneTest(TestCase):
+	"""The connector keeps its records on a volume of its own that no desktop mounts; every folder site names the
+	time zone of its program's log."""
+
+	def test_compose_gives_the_records_their_own_volume_that_no_desktop_mounts(self):
+		for files in ((COMPOSE,), (COMPOSE, SECOND_DESKTOP_COMPOSE)):
+			services = {}
+			for path in files:
+				for name, service in yaml.safe_load(path.read_text(encoding="utf-8"))["services"].items():
+					services.setdefault(name, {"volumes": []})["volumes"] += service.get("volumes", [])
+			records = {
+				v.split(":")[0]
+				for v in services["connector"]["volumes"]
+				if v.split(":")[1] == "/data/records"
+			}
+			self.assertEqual(len(records), 1)
+			for name, service in services.items():
+				if name.startswith("desktop"):
+					with self.subTest(files=len(files), service=name):
+						self.assertFalse(records & named_volumes(service))
+
+	def test_kubernetes_gives_the_records_their_own_claim_that_no_desktop_mounts(self):
+		for folder in (KUBERNETES, TWO_DESKTOPS):
+			# The sketch builds on the desktop shape, whose pod holds the connector.
+			documents = kubernetes_documents(KUBERNETES) + (
+				[] if folder is KUBERNETES else kubernetes_documents(folder)
+			)
+			deployments = [d for d in documents if d["kind"] == "Deployment"]
+			main = next(d for d in deployments if d["metadata"]["name"] == "kanzleibote")
+			pod = main["spec"]["template"]["spec"]
+			connector = next(c for c in pod["containers"] if c["name"] == "connector")
+			records = next(m["name"] for m in connector["volumeMounts"] if m["mountPath"] == "/data/records")
+			claim = next(
+				v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"] if v["name"] == records
+			)
+			for deployment in deployments:
+				for container in deployment["spec"]["template"]["spec"]["containers"]:
+					if container["name"] == "desktop":
+						with self.subTest(folder=folder.name, deployment=deployment["metadata"]["name"]):
+							self.assertNotIn(records, [m["name"] for m in container["volumeMounts"]])
+							if deployment is not main:
+								self.assertNotIn(claim, claims(deployment["spec"]["template"]["spec"]))
+
+	def test_every_folder_site_names_its_log_time_zone(self):
+		connector = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]["connector"]
+		self.assertTrue(connector["environment"]["KANZLEIBOTE_WATCHER_LOG_TIME_ZONE"])
+		deployment = next(d for d in kubernetes_documents() if d["kind"] == "Deployment")
+		container = next(
+			c for c in deployment["spec"]["template"]["spec"]["containers"] if c["name"] == "connector"
+		)
+		self.assertTrue(environment(container)["KANZLEIBOTE_WATCHER_LOG_TIME_ZONE"])
+		site_files = [
+			yaml.safe_load((SECOND_DESKTOP_COMPOSE.parent / "second-site.yaml").read_text(encoding="utf-8")),
+			yaml.safe_load(
+				next(d for d in kubernetes_documents(TWO_DESKTOPS) if d["kind"] == "ConfigMap")["data"][
+					"application.yaml"
+				]
+			),
+		]
+		for sites in site_files:
+			for site in sites["kanzleibote"]["modes"]["folder"]["sites"]:
+				self.assertTrue(site["log-time-zone"])
