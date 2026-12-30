@@ -5,7 +5,8 @@ The connector delivers each file in the mode its own configuration sets for the 
 folder or by e-mail; the call names only the company as `<adviser>-<client>`, the kind and the file. A hand-in
 carries an idempotency key derived from the hand-over file, so that a repeated call returns the same item and never
 hands the file in twice. The bearer token goes into the Authorization header and nowhere else: no message, refusal
-or exception of this module names it."""
+or exception of this module names it, and no redirect is followed, since the connector never redirects and a client
+that follows one would hand the header to another host."""
 
 import hashlib
 import json
@@ -21,6 +22,11 @@ INTERFACE = 1
 COMPANY = re.compile(r"^[0-9]{1,7}-[0-9]{1,5}$")
 KEY = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 TIMEOUT_SECONDS = 60
+# The largest answer read into memory; an answer of interface 1 is a few kilobytes.
+MAX_ANSWER_BYTES = 4 * 1024 * 1024
+# Refusals that a later attempt may overcome: a folder, a file name or the connector itself not ready, or a token
+# not taken yet; any 5xx counts too.
+TEMPORARY_ERRORS = ("folder_not_usable", "name_in_use", "write_failed", "internal_error", "unauthorized")
 # The connector's kind of each file of a hand-over: the package as one, a plain document by the kind of its voucher.
 PACKAGE = "package"
 KINDS = {"outgoing_invoice": "invoice-out", "incoming_invoice": "invoice-in", "other": "other"}
@@ -65,6 +71,22 @@ class FileState:
 	state: str
 	reason: str = ""
 	code: str = ""
+	removed_from_folder: bool = False
+	last_problem: str = ""
+
+
+def file_reason(file: FileState) -> str:
+	"""What the connector says about a file besides its state, in one line."""
+	parts = [file.reason] if file.reason else []
+	if file.removed_from_folder:
+		parts.append("taken out of the watched folder")
+	if file.last_problem:
+		parts.append(f"also logged: {file.last_problem}")
+	return "; ".join(parts)
+
+
+def is_temporary(refusal: Refusal) -> bool:
+	return refusal.error in TEMPORARY_ERRORS or refusal.status >= 500
 
 
 @dataclass(frozen=True)
@@ -102,15 +124,25 @@ def kind_of(file_kind: str, voucher_kind: str) -> str:
 	return ""
 
 
-def idempotency_key(handover: str, row: str, sha256: str) -> str:
-	"""One key per file of a hand-over: the same file of the same hand-over always has it."""
-	digest = hashlib.sha256(f"{handover}\x1f{row}\x1f{sha256}".encode()).hexdigest()
+def idempotency_key(handover: str, row: str, sha256: str, attempt: int = 0) -> str:
+	"""One key per file of a hand-over and attempt: the same file of the same hand-over always has it, and a further
+	attempt that a person asks for after a refusal has a key of its own."""
+	text = f"{handover}\x1f{row}\x1f{sha256}" + (f"\x1f{attempt}" if attempt else "")
+	digest = hashlib.sha256(text.encode()).hexdigest()
 	return f"kanzleibote:{digest[:48]}"
 
 
-def describe_problems(description: Mapping, company: str, kinds: Mapping[str, str]) -> list[str]:
+def unusable_kinds(company: Mapping) -> set[str]:
+	"""The kinds of a company (GET /v1/companies/{company}) whose folder no file can be linked into."""
+	unusable = set((company.get("unusable_folders") or {}).keys())
+	return {entry.get("kind") for entry in company.get("kinds") or [] if entry.get("folder") in unusable}
+
+
+def describe_problems(
+	description: Mapping, company: str, kinds: Mapping[str, str], unusable: set[str] = frozenset()
+) -> list[str]:
 	"""What stops the app from handing in files of the given kinds (kind -> file name) for the company, by the
-	connector's description; an empty list when nothing does."""
+	connector's description and the kinds whose folder is unusable; an empty list when nothing does."""
 	if description.get("name") != NAME or description.get("interface") != INTERFACE:
 		answer = f"the address answers as {description.get('name')!r} with interface {description.get('interface')!r}"
 		return [f"{answer}; the app speaks interface {INTERFACE} of the {NAME}"]
@@ -119,15 +151,22 @@ def describe_problems(description: Mapping, company: str, kinds: Mapping[str, st
 		return [f"the connector does not allow company {company}"]
 	entry = allowed[company]
 	problems = []
-	if entry.get("folders_usable") is False:
-		problems.append(f"a folder of company {company} at the connector cannot take a file")
 	modes = {kind.get("kind"): kind.get("mode") for kind in entry.get("kinds") or []}
 	for kind, name in sorted(kinds.items()):
 		if kind not in modes:
 			problems.append(f"{name}: company {company} offers no kind {kind!r} at the connector")
 		elif kind == PACKAGE and modes[kind] == "mail":
 			problems.append(f"{name}: the connector mails kind {kind!r}, and a package is never mailed")
+		elif kind in unusable:
+			problems.append(f"{name}: the folder of kind {kind!r} at the connector cannot take a file")
 	return problems
+
+
+def _problem(raw) -> str:
+	if not isinstance(raw, Mapping):
+		return ""
+	details, code = str(raw.get("details") or ""), str(raw.get("code") or "")
+	return f"{details} ({code})" if code else details
 
 
 def _file(raw: Mapping) -> FileState:
@@ -137,6 +176,8 @@ def _file(raw: Mapping) -> FileState:
 		state=str(raw.get("state", "")),
 		reason=str(raw.get("reason") or raw.get("reply") or ""),
 		code=str(raw.get("code") or raw.get("reply_code") or ""),
+		removed_from_folder=raw.get("removed_from_folder") is True,
+		last_problem=_problem(raw.get("last_problem")),
 	)
 
 
@@ -156,13 +197,30 @@ def item_of(raw: Mapping, again: bool = False) -> Item:
 Opener = Callable[[urllib.request.Request, float], tuple[int, bytes]]
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+	"""Every redirect comes back as the answer it is, never followed."""
+
+	def redirect_request(self, req, fp, code, msg, headers, newurl):
+		return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect())
+
+
+def _read(stream) -> bytes:
+	data = stream.read(MAX_ANSWER_BYTES + 1)
+	if len(data) > MAX_ANSWER_BYTES:
+		raise ConnectorError(f"the connector answered with more than {MAX_ANSWER_BYTES} bytes")
+	return data
+
+
 def urlopen(request: urllib.request.Request, timeout: float) -> tuple[int, bytes]:
-	"""The status and body of a request; an HTTP error is an answer too."""
+	"""The status and body of a request; an HTTP error and a redirect are answers too."""
 	try:
-		with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 -- checked in Connector
-			return response.status, response.read()
+		with OPENER.open(request, timeout=timeout) as response:
+			return response.status, _read(response)
 	except urllib.error.HTTPError as error:
-		return error.code, error.read()
+		return error.code, _read(error)
 
 
 class Connector:
@@ -201,6 +259,15 @@ class Connector:
 			raise ConnectorError(
 				f"the connector at {self.base_url} cannot be reached: {type(error).__name__}"
 			) from None
+		if len(raw) > MAX_ANSWER_BYTES:
+			raise ConnectorError(
+				f"the connector answered with more than {MAX_ANSWER_BYTES} bytes, larger than any answer"
+			)
+		if 300 <= status < 400:
+			raise ConnectorError(
+				f"the connector at {self.base_url} answered with a redirect ({status}); the connector never redirects, "
+				"so it was not followed and nothing went to another address"
+			)
 		try:
 			data = json.loads(raw.decode("utf-8")) if raw else {}
 		except ValueError:
@@ -214,6 +281,14 @@ class Connector:
 		_, data = self._call("GET", "/v1")
 		if not isinstance(data, dict):
 			raise ConnectorError("the connector described itself with no object")
+		return data
+
+	def company(self, company: str) -> dict:
+		if not COMPANY.fullmatch(company):
+			raise ConnectorError("the company does not fit the connector's interface")
+		_, data = self._call("GET", f"/v1/companies/{company}")
+		if not isinstance(data, dict):
+			raise ConnectorError("the connector described the company with no object")
 		return data
 
 	def place(self, company: str, kind: str, filename: str, content: bytes, key: str) -> Item:

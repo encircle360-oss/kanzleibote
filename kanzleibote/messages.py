@@ -39,6 +39,12 @@ UNINSTALL_REFUSED = (
 )
 CONNECTOR_NOT_SET = "the address or the token of the connector is not set in Kanzleibote Settings"
 CONNECTOR_REFUSES = "connector: {0}"
+CONNECTOR_UNREACHABLE = "connector: {0}; the files go to the connector once it answers"
+DELIVERY_GAVE_UP = "the sweep tried for two days and stopped; Deliver to the Connector tries again"
+DELIVERY_NO_RESULT = (
+	"the connector names no result for this file after seven days and is not asked any more; check at the tax office "
+	"whether the document arrived"
+)
 DELIVERY_FAILED = "Kanzleibote: the delivery of hand-over {0} stopped"
 DELIVERY_QUEUED = "The files of hand-over {0} go to the connector in the background."
 ID_CHANGE_REFUSED = (

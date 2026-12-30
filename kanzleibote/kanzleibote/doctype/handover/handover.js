@@ -71,16 +71,30 @@ function deliver(frm, check_only) {
 function connector_way_out(row) {
 	const ways = {
 		unknown_company: __("The connector does not serve this company: allow it in the connector's configuration, then deliver again."),
+		folder_not_usable: __("The connector cannot link a file into the folder of this kind (another device or no write access); the sweep tries again, or fix the folder at the connector."),
+		name_in_use: __("A file of the same name lies in the watched folder; the sweep tries again once the upload program has taken it."),
+		unauthorized: __("The connector does not take the token: set the token of the connector in Kanzleibote Settings again; the sweep tries again."),
+		gave_up: __("The sweep stopped after two days; remove the cause, then Deliver to the Connector tries again."),
+		no_result: __("Check at the tax office whether the document arrived; the connector names no result."),
 		company_not_allowed: __("The connector does not serve this company: allow it in the connector's configuration, then deliver again."),
 		describe: __("The connector does not serve this company or kind: set it up there, or choose another route in the Tax Adviser Settings."),
 		kind_not_offered: __("The connector offers no folder or address for this kind: set it up there, or choose another route in the Tax Adviser Settings."),
 		kind_not_supported_by_store: __("The company's document store takes no package: set its document store version to New and build a new hand-over."),
-		unreachable: __("The connector cannot be reached: check its address and token in Kanzleibote Settings; the next check tries again."),
+		unreachable: __("The connector cannot be reached: check its address and token in Kanzleibote Settings; the sweep tries again."),
 	};
-	if (!row.code && !["Refused", "Failed", "Not Placed", "Not Sent", "Interrupted"].includes(row.state)) {
-		return "";
+	if (row.code && ways[row.code]) {
+		return ways[row.code];
 	}
-	return ways[row.code] || __("Correct the cause the connector or the vendor's program names, then deliver again.");
+	if (["Failed", "Not Sent", "Interrupted"].includes(row.state)) {
+		return __("Correct the cause named here; Deliver to the Connector then hands the file in again with a new key, and the earlier item stays in its history.");
+	}
+	if (row.state === "Not Placed") {
+		return __("The connector could not place the file; the sweep hands it in again with the same key.");
+	}
+	if (row.state === "Refused") {
+		return __("Correct the cause the connector names, then Deliver to the Connector hands the file in again.");
+	}
+	return "";
 }
 
 function confirm_submit(frm) {
