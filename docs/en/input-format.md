@@ -11,10 +11,10 @@ The input names its version in `format`. The current version is **`kanzleibote-h
 - An **additive, optional** field keeps the version: a release of the format package that knows the field reads inputs with and without it, and an older release ignores it.
 - **A change of meaning** of an existing field, **a new required field**, a removed field or a stricter rule for an existing value makes a new version, `kanzleibote-handover/2`.
 - A release of the format package reads every version it lists and refuses any other version with a message that names the versions it reads. Release 0.1 reads `kanzleibote-handover/1`.
-- What the package builds from an input is not part of the contract: `store_version: new` once refused the batch and now gives a batch without links next to the plain files. The field means the same, the version of the store the data set runs, so the input stays `kanzleibote-handover/1`; the change of output is a matter of the package's own version.
+- What the package builds from an input is not part of the contract; a change of output is a matter of the package's own version.
 - Dropping the support of a version is a major version of the format package (its [README](../../format/README.md#versions)).
 
-The state of the document ids has its own version, `kanzleibote-document-ids/1`, under the same rule.
+The state of the document ids has its own version, `kanzleibote-document-ids/2`, under the same rule; release 0.1 reads `/1` as well and writes it back as `/2`.
 
 ## Example
 
@@ -82,7 +82,7 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `chart` | yes | `SKR03` or `SKR04` (header field 27) |
 | `automatic_accounts` | no | the accounts with an automatic tax function in the adviser's chart; without them and without `tax_accounts` a warning is given |
 | `tax_accounts` | no | the input and output tax accounts |
-| `store_version` | no | `previous` (default) or `new`: the version of the vendor's document store the data set runs. with `new` no package is built: the batch carries no document links, no document ids are issued, and the document files are named by invoice number |
+| `store_version` | no | `previous` (default) or `new`: the version of the vendor's document store the data set runs. With `new` no package is built: the batch carries no document links, no document ids are issued, the state records the vouchers without one, and the document files are named by invoice number |
 
 ## Batch
 
@@ -115,8 +115,12 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `net_amount`, `tax_amount` | no | when both are given, their sum equals `gross_amount` |
 | `currency` | no | `EUR` (default); any other currency is refused |
 | `due_date` | no | shown in the document's keywords |
-| `file` | no | the document image; without it the voucher has no document and its rows no link (a warning) |
+| `source` | no | a stable identity of the voucher in the producing system, unique across all its vouchers and periods, for example `Journal Entry ACC-JV-2026-00011`; the key of its entry in the state of the document ids |
+| `document_date` | no | the date on the document, such as a supplier's invoice date; shown in the document's note instead of `date` |
+| `file` | for invoices | the document image; an incoming or outgoing invoice without it is refused unless `document_missing_reason` is given; another voucher without it has no document and its rows no link (a warning) |
 | `attachments` | no | further files stapled to the same document; only with `file` |
+| `settled_in_voucher` | no | `true` for an invoice paid within its own voucher, such as a sale at the till: its rows leave the partner account where it began instead of moving the gross amount |
+| `document_missing_reason` | no | releases a voucher without `file` with the reason; the reason is in the warnings of the hand-over. Refused next to `file` |
 
 ## Bookings
 
@@ -125,12 +129,16 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `voucher` | yes | the `id` of the voucher |
 | `amount` | yes | the row amount, greater than 0 |
 | `side` | yes | `S` (debit on `account`) or `H` (credit on `account`) |
-| `account`, `contra_account` | yes | account numbers of digits, not zero, at most account length + 1 digits |
+| `account`, `contra_account` | yes | account numbers of digits, not zero, at most account length + 1 digits; two different accounts |
 | `tax_key` | no | 1 to 4 digits or empty ([accounting checks](handover.md#accounting-checks)) |
 | `date` | yes | inside the period |
 | `document_number` | no | Belegfeld 1; default the voucher's `number` |
 | `document_field_2` | no | Belegfeld 2, up to 12 characters |
-| `text` | no | the booking text; cut at 60 characters with a warning |
+| `text` | no | the booking text; cut at 60 characters, characters outside Windows-1252 replaced, each with a warning |
+| `cost_center` | no | field 37 KOST1, 1 to 8 letters and digits |
+| `eu_vat_id` | no | field 40, the EU country code and VAT id of the partner, for example `ATU12345678` |
+| `service_date` | no | field 115, the date of the supply or service |
+| `due_date` | no | field 117, the due date of the row |
 
 ## The state of the document ids
 
@@ -138,18 +146,25 @@ The state is a JSON document the caller keeps, one per data set (and one per dat
 
 ```json
 {
-  "format": "kanzleibote-document-ids/1",
+  "format": "kanzleibote-document-ids/2",
   "client": "1001/1",
   "purpose": "real",
-  "documents": {
+  "vouchers": {
     "incoming_invoice|ER-2026-0041": {
       "guid": "AF62CA47-C148-4C22-BEC1-7B6573A01B4C",
       "sha256": ["001260b7b4e4b18c1c1b9cae0a069f1c589c91831678558b64afc23cfd1921f3"],
       "issued": "2026-12-01T09:00:00",
+      "period": "2026-11",
       "superseded": []
+    },
+    "source:Journal Entry ACC-JV-2026-00011": {
+      "guid": null,
+      "sha256": [],
+      "issued": "2026-12-01T09:00:00",
+      "period": "2026-11"
     }
   }
 }
 ```
 
-`client` is adviser and client number, `purpose` `real` or `test`; a state of another data set or purpose is refused. Each entry is keyed by `<kind>|<number>` and holds the id, the SHA-256 of each file in order, when it was issued and the ids it replaced.
+`client` is adviser and client number, `purpose` `real` or `test`; a state of another data set or purpose is refused. Each voucher handed over has an entry, keyed by `source:<source>` where the input gives a source, else by `<kind>|<number>`. It holds the id (`null` for a voucher handed over without one), the SHA-256 of each file in order, when it was issued, the period of its first hand-over, the ids it replaced, and `"pending": true` while the files of the build that issued it are not confirmed as written. In `/1` the entries were under `documents` and only vouchers with an id had one; `/1` is read as `/2`.

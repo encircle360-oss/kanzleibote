@@ -10,7 +10,8 @@ docs/en/handover.md, "The booking batch".
 """
 
 import re
-from datetime import datetime
+import unicodedata
+from datetime import date, datetime
 from decimal import Decimal
 
 from kanzleibote_format.columns import COLUMNS
@@ -24,6 +25,32 @@ DOCUMENT_FIELD_1 = re.compile(r"[A-Za-z0-9_$&%*+\-/]{0,36}")
 # Belegfeld 2 has 36 characters on the developer portal but 12 in the vendor's help document 1003221; 12 fits both.
 DOCUMENT_FIELD_2 = re.compile(r"[A-Za-z0-9_$&%*+\-/]{0,12}")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# Field 37: a cost centre of up to 8 letters and digits, which fits every length the vendor's programs use.
+COST_CENTER = re.compile(r"[A-Za-z0-9]{1,8}")
+# Field 40: the country code of an EU member state (EL for Greece, XI for Northern Ireland) and the VAT id, at most 15.
+EU_COUNTRIES = (
+	*("AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES", "FI", "FR", "HR", "HU"),
+	*("IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "XI"),
+)
+EU_VAT_ID = re.compile(rf"(?:{'|'.join(EU_COUNTRIES)})[A-Z0-9+*]{{2,13}}")
+# Letters that have no decomposition into a Windows-1252 letter and a mark.
+TRANSLITERATION = str.maketrans(
+	{
+		"Ł": "L",
+		"ł": "l",
+		"Đ": "D",
+		"đ": "d",
+		"Ħ": "H",
+		"ħ": "h",
+		"ı": "i",
+		"Ŀ": "L",
+		"ŀ": "l",
+		"Ŋ": "N",
+		"ŋ": "n",
+		"Ŧ": "T",
+		"ŧ": "t",
+	}
+)
 
 
 def file_name(label: str) -> str:
@@ -99,11 +126,34 @@ def _row(values: dict[int, str]) -> str:
 	return ";".join(out)
 
 
-def _encodable(text: str, where: str, problems: list[str]) -> None:
+def _in_code_page(char: str) -> bool:
 	try:
-		text.encode(ENCODING)
-	except UnicodeEncodeError as exc:
-		problems.append(f"{where}: character {text[exc.start]!r} cannot be written in code page Windows-1252")
+		char.encode(ENCODING)
+	except UnicodeEncodeError:
+		return False
+	return True
+
+
+def to_code_page(text: str) -> str:
+	"""The text in Windows-1252: a letter outside it becomes its base letter ("Łódź" becomes "Lódz"), any other
+	character outside it "_"."""
+	out = []
+	for char in text:
+		if _in_code_page(char):
+			out.append(char)
+			continue
+		base = "".join(
+			part
+			for part in unicodedata.normalize("NFKD", char.translate(TRANSLITERATION))
+			if not unicodedata.combining(part)
+		)
+		out.append(base if base and _in_code_page(base) else "_")
+	return "".join(out)
+
+
+def _day(value: date | None) -> str:
+	"""Fields 115 and 117 as DDMMYYYY."""
+	return value.strftime("%d%m%Y") if value else ""
 
 
 def booking_values(
@@ -125,12 +175,28 @@ def booking_values(
 	if CONTROL.search(text):
 		text = CONTROL.sub(" ", text)
 		warnings.append(f"{where}: control characters in the booking text replaced by spaces")
+	converted = to_code_page(text)
+	if converted != text:
+		warnings.append(
+			f"{where}: characters outside code page Windows-1252 in the booking text replaced: {text!r} becomes "
+			f"{converted!r}"
+		)
+		text = converted
 	if len(text) > BOOKING_TEXT_MAX:
 		warnings.append(
 			f"{where}: booking text cut to {BOOKING_TEXT_MAX} characters: {text[:BOOKING_TEXT_MAX]!r}"
 		)
 		text = text[:BOOKING_TEXT_MAX]
-	_encodable(text, where + " text", problems)
+	if booking.cost_center and not COST_CENTER.fullmatch(booking.cost_center):
+		problems.append(
+			f"{where}: cost_center {booking.cost_center!r} is not allowed in field 37 KOST1 (1 to 8 letters and "
+			"digits)"
+		)
+	if booking.eu_vat_id and not EU_VAT_ID.fullmatch(booking.eu_vat_id):
+		problems.append(
+			f"{where}: eu_vat_id {booking.eu_vat_id!r} is not the country code of an EU member state followed by "
+			"2 to 13 capital letters or digits (field 40, at most 15 characters)"
+		)
 	try:
 		amount = format_amount(booking.amount)
 	except ValueError as exc:
@@ -147,6 +213,10 @@ def booking_values(
 		12: booking.document_field_2,
 		14: text,
 		20: document_link(document_id) if document_id else "",
+		37: booking.cost_center,
+		40: booking.eu_vat_id,
+		115: _day(booking.service_date),
+		117: _day(booking.due_date),
 	}
 
 

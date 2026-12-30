@@ -1,4 +1,4 @@
-<!-- translated from docs/en/handover.md sha256 45a6ecfc4b1a5f3dbb38db965b22b2e31eb66f03db60d5895f19053af9f7ecdd -->
+<!-- translated from docs/en/handover.md sha256 769465d9e09afef9bdf01e02db7b0e336d905fa01558afefa4862c3a19f7367a -->
 # Übergabe
 
 [English](../en/handover.md)
@@ -11,9 +11,9 @@ Eine Übergabe mit Paket besteht aus:
 
 1. **`package-<Zeitraum>.zip`** (oder `package-<Zeitraum>-partNN.zip`, wenn geteilt): dem Belegpaket im Format der *XML-Schnittstelle online* des Herstellers, einer `document.xml` mit den Belegbildern. Jeder Beleg mit Bild wird ein Dokument unter einer Beleg-ID (GUID), die Kanzleibote gewählt hat.
 2. **`EXTF_Buchungsstapel_<Zeitraum>.csv`**: dem Buchungsstapel im *DATEV-Format* (EXTF, Header-Version 700, Formatkategorie 21 „Buchungsstapel", Formatversion 13). Jede Zeile trägt die Beleg-ID ihres Belegs in Feld 20 „Beleglink" als `BEDI "<GUID>"`, so dass nach dem Import durch die Kanzlei jede Buchung ihr Belegbild öffnet.
-3. **Dem Stand der Beleg-IDs**, den der Aufrufer aufbewahrt: welche ID für welchen Beleg vergeben wurde, mit dem SHA-256 seiner Dateien.
+3. **Dem Stand der Beleg-IDs**, den der Aufrufer außerhalb des Ordners der Dateien aufbewahrt: welche ID für welchen Beleg vergeben wurde, mit dem SHA-256 seiner Dateien, und welche Belege ohne ID übergeben wurden.
 
-Für einen Bestand auf der neuen Version des Belegspeichers des Herstellers, die das Paket noch nicht annimmt ([Beobachtet mit dem Belegspeicher des Herstellers](#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)), besteht eine Übergabe aus dem Stapel **ohne** Belegverknüpfungen und den Belegbildern als einfache Dateien, jede nach der Rechnungsnummer in Belegfeld 1 der Zeilen ihres Belegs benannt (`<Nummer>.pdf`, eine zweite Datei `<Nummer>_2.pdf`); Beleg-IDs werden nicht vergeben. Die einfachen Dateien allein lassen sich auch für beide Versionen bauen. Buchungen sind nur mit einem Belegpaket, das einen Bestand auf der bisherigen Version des Belegspeichers erreicht, mit ihren Belegen verknüpft; einfache Dateien, gleich wie sie in den Belegspeicher kommen (über den überwachten Ordner des Connectors oder seinen Mail-Modus oder durch eine Person, die sie herunterlädt und hochlädt), findet man dort über die Rechnungsnummer in Belegfeld 1.
+Für einen Bestand auf der neuen Version des Belegspeichers des Herstellers, die das Paket noch nicht annimmt ([Beobachtet mit dem Belegspeicher des Herstellers](#beobachtet-mit-dem-belegspeicher-des-herstellers-dezember-2026)), besteht eine Übergabe aus dem Stapel **ohne** Belegverknüpfungen und den Belegbildern als einfache Dateien, jede nach der Rechnungsnummer in Belegfeld 1 der Zeilen ihres Belegs benannt (`<Nummer>.pdf`, eine zweite Datei `<Nummer>_2.pdf`); Beleg-IDs werden nicht vergeben, und der Stand verzeichnet die Belege ohne ID. Die einfachen Dateien allein lassen sich auch für beide Versionen bauen. Buchungen sind nur mit einem Belegpaket, das einen Bestand auf der bisherigen Version des Belegspeichers erreicht, mit ihren Belegen verknüpft. Einfache Dateien, gleich wie sie in den Belegspeicher kommen (über den überwachten Ordner des Connectors oder seinen Mail-Modus oder durch eine Person, die sie herunterlädt und hochlädt), tragen keine ID und sind nicht mit ihren Buchungen verknüpft; eine Person in der Kanzlei kann sie über die Rechnungsnummer im Dateinamen suchen.
 
 Empfohlene Reihenfolge in der Kanzlei: zuerst die Belege, dann der Import des Stapels ([Reihenfolge von Hochladen und Import](#reihenfolge-von-hochladen-und-import)). Das Upload-Programm übernimmt ein Paket, das im Ordner „ohne Belegtyp" des Unternehmens liegt, ohne weitere Einstellung.
 
@@ -88,8 +88,12 @@ Dateiname mit Präfix `EXTF_`; Zeile 1 der Header (31 Felder), Zeile 2 die Spalt
 | 10 | Belegdatum | Buchungsdatum als DDMM | R: Datum außerhalb des Zeitraums; der Zeitraum muss im Wirtschaftsjahr von Header-Feld 13 liegen |
 | 11 | Belegfeld 1 | `document_number` (Vorgabe: die Belegnummer) | R: bis 36 aus `A-Z a-z 0-9 _ $ & % * + - /`; es ist der Schlüssel offener Posten und wird deshalb nie verändert |
 | 12 | Belegfeld 2 | `document_field_2` | R: bis 12 (Hilfedokument 1003221; das Portal nennt 36), dieselben Zeichen |
-| 14 | Buchungstext | `text` | T bei 60 mit Warnung; Steuerzeichen werden mit Warnung Leerzeichen; R: Zeichen außerhalb Windows-1252 |
-| 20 | Beleglink | `BEDI "<GUID>"` | erzeugt; leer für einen Beleg ohne Bild |
+| 14 | Buchungstext | `text` | T bei 60 mit Warnung; Steuerzeichen werden Leerzeichen, und Zeichen außerhalb Windows-1252 werden ihr Grundbuchstabe (`Łódź` wird `Lódz`) oder `_`, jeweils mit Warnung: Der Text ist informativ |
+| 20 | Beleglink | `BEDI "<GUID>"` | erzeugt; leer für einen Beleg ohne Bild und für die neue Version des Belegspeichers |
+| 37 | KOST1 | `cost_center` | R: 1 bis 8 Buchstaben und Ziffern, eine Länge, die jede Version der Programme des Herstellers annimmt |
+| 40 | EU-Land u. UStID (Bestimmung) | `eu_vat_id` | R: der Code eines EU-Mitgliedstaats (`EL` für Griechenland, `XI` für Nordirland) und 2 bis 13 Großbuchstaben oder Ziffern |
+| 115 | Leistungsdatum | `service_date` als TTMMJJJJ | R: ein ISO-Datum in der Eingabe |
+| 117 | Fälligkeit | `due_date` der Zeile als TTMMJJJJ | R: ein ISO-Datum in der Eingabe |
 | übrige | leer | Textspalten als `""`, die übrigen leer, wie in der Beispieldatei des Herstellers | |
 
 Header: Feld 8 Herkunft `""`, 17 Bezeichnung (R: bis 30 aus `A-Z a-z 0-9 _ . / -` und Leerzeichen), 18 Diktatkürzel (R: leer, 2 oder 4 Großbuchstaben), 19 = 1 (Finanzbuchführung), 20 = 0, **21 Festschreibung = 0 als Vorgabe**, damit die Kanzlei importierte Buchungen noch korrigieren kann (`batch.lock: true` schreibt 1), 22 `EUR`, 27 `03` oder `04` aus dem Kontenrahmen [S7]. Kodierung Windows-1252, CR/LF nach jeder Zeile einschließlich der letzten, keine Byte-Order-Mark.
@@ -97,8 +101,13 @@ Header: Feld 8 Herkunft `""`, 17 Bezeichnung (R: bis 30 aus `A-Z a-z 0-9 _ . / -
 ### Buchhalterische Prüfungen
 
 - **Jeder Beleg ist ausgeglichen.** Bei einer Rechnung ist die Nettobewegung der Zeilen auf dem Personenkonto gleich dem Bruttobetrag (Soll bei einer Ausgangsrechnung, Haben bei einer Eingangsrechnung; ein negativer Bruttobetrag ist eine Gutschrift). Bei einem anderen Beleg ohne Personenkonto ergeben die Beträge der Zeilen zusammen den Bruttobetrag. Netto plus Steuer ist Brutto, wo beide angegeben sind.
+- **Zwei verschiedene Konten.** Eine Zeile, deren Konto ihrem Gegenkonto gleicht, wird abgewiesen: Sie bewegt nichts und kann nur aus einem Zuordnungsfehler stammen. Eine Zeile eines Personenkontos gegen ein Personenkonto wird mit Warnung angenommen: Weder die Formatbeschreibung noch die öffentliche Hilfe des Herstellers sagt, ob der Import sie annimmt ([Was nicht geprüft ist](#was-nicht-geprüft-ist)); ein Verrechnungskonto dazwischen ist der sichere Weg.
 - **Keine doppelt berechnete Steuer.** Steuerschlüssel wirken nur auf Konten ohne Automatikfunktion [S13]. Ein Steuerschlüssel außer 40 auf einem Automatikkonto wird abgewiesen, ein Steuerschlüssel auf einem Steuerkonto wird abgewiesen, und ein Beleg, der seine Steuer ausdrücklich auf ein Steuerkonto bucht, nutzt weder Steuerschlüssel noch Automatikkonten, außer einem Automatikkonto mit Schlüssel 40, der die Automatik aufhebt [S13]. Angenommen werden also drei Wege: ausdrückliche Steuerzeilen auf Konten ohne Automatik ohne Schlüssel, Bruttozeilen mit Schlüssel auf Konten ohne Automatik, oder Bruttozeilen auf Automatikkonten ohne Schlüssel. Die Listen der Automatik- und Steuerkonten kommen aus dem Kontenrahmen der Kanzlei; ohne sie gibt es eine Warnung.
 - Jedes Problem wird gesammelt und zusammen gemeldet; bei einer Abweisung wird nichts geschrieben.
+
+### Steuer und Umsatzsteuer-Voranmeldung
+
+Ein Stapel mit ausdrücklichen Steuerzeilen trägt die Steuer als Buchungszeilen auf den Steuerkonten und **keinen Steuerschlüssel**; ein Automatikkonto mit Schlüssel 40 hat seine Automatikfunktion aufgehoben. Das Rechnungswesen der Kanzlei bucht die Beträge also, hat aber je Buchung weder eine Bemessungsgrundlage noch einen Steuersatz, aus denen es die Zeilen einer Umsatzsteuer-Voranmeldung ableiten, die Steuer mit dem Umsatz abstimmen oder die Zusammenfassende Meldung für innergemeinschaftliche Lieferungen füllen könnte. Welche Zeilen der Steuererklärung das Programm aus solchen Zeilen füllt, ist nicht geprüft. Ein Unternehmen, das solche Stapel übergibt, muss mit seiner Kanzlei vereinbaren, wer die Umsatzsteuer-Voranmeldung erstellt und abgibt und aus welchen Zahlen. Feld 40 (EU-Land und USt-IdNr.) wird nur geschrieben, wo die Eingabe es angibt.
 
 ## Reihenfolge von Hochladen und Import
 
@@ -121,11 +130,11 @@ Die Nutzungsbedingungen des Portals behalten die Verbreitung der Portalinhalte v
 Uploads und ein Import mit erfundenen Daten, wie die Personen berichten, die sie gemacht haben:
 
 - **Bestand auf der bisherigen Version des Belegspeichers:** Das Paket wurde angenommen; die Dokumente kamen mit dem Belegtyp aus der XML an. Die `keywords` kamen wörtlich als „Notiz" des Dokuments an, die `description` als „Geschäftspartner-Name". Rechnungsnummer, Datum und Betrag las der Belegspeicher selbst aus dem PDF.
-- **Import in einer Kanzlei:** Ein Stapel mit drei Zeilen mit Beleglinks wurde in das Rechnungswesen der Kanzlei importiert; jede Buchung öffnete ihren hochgeladenen Beleg, und der Import kennzeichnete die verknüpften Belege im Belegspeicher als gebucht.
+- **Import in einer Kanzlei:** Ein Stapel mit drei Zeilen mit Beleglinks wurde in das Rechnungswesen der Kanzlei importiert; jede Buchung öffnete ihren hochgeladenen Beleg über ihren Beleglink, und der Import kennzeichnete die verknüpften Belege im Belegspeicher als gebucht.
 - **Die Prüfprogramme des Herstellers:** Das Prüfprogramm des Herstellers für das DATEV-Format nahm einen erzeugten Stapel an (0 Meldungen zum Header und 0 zu den Datensätzen; Feld 9 besteht leer, ohne und mit Auffüllen), und das Prüftool des Herstellers für die XML-Schnittstelle nahm eine erzeugte `document.xml` in allen zehn Schritten an. Beides sind Windows-Programme des Herstellers und nicht Teil von Kanzleibote.
-- **Bestand auf der neuen Version des Belegspeichers:** Das Paket wurde mit der Meldung #DCO01301 abgewiesen, das Unternehmen nutze die neue Version; einfache Dateien wurden angenommen. Hilfedokument 1027787 erwartet die XML-Schnittstelle über das Upload-Programm „voraussichtlich ab Q4/2027" zurück [S23]. Die Umstellung eines Bestands auf die neue Version nimmt die Kanzlei vor, und sie lässt sich nicht rückgängig machen.
+- **Bestand auf der neuen Version des Belegspeichers:** Das Paket wurde mit der Meldung #DCO01301 abgewiesen, das Unternehmen nutze die neue Version; einfache Dateien wurden angenommen. Als einfache Dateien gelieferte Belege tragen keine ID und lassen sich nicht mit einer Buchung verknüpfen. Hilfedokument 1027787 erwartet die XML-Schnittstelle über das Upload-Programm „voraussichtlich ab Q4/2027" zurück [S23]. Die Umstellung eines Bestands auf die neue Version nimmt die Kanzlei vor, und sie lässt sich nicht rückgängig machen.
 
-Folgen: `description` trägt den Namen des Partners (40 Zeichen, an einer Wortgrenze gekürzt), der Rest geht in `keywords`. Mit `company.store_version: new` entsteht kein Paket: Der Stapel trägt keine Belegverknüpfungen, Beleg-IDs werden nicht vergeben, und die Belegdateien sind nach der Rechnungsnummer benannt, über die der Speicher sie findet.
+Folgen: `description` trägt den Namen des Partners (40 Zeichen, an einer Wortgrenze gekürzt), der Rest geht in `keywords`. Mit `company.store_version: new` entsteht kein Paket: Der Stapel trägt keine Belegverknüpfungen, Beleg-IDs werden nicht vergeben, und die Belegdateien sind nach der Rechnungsnummer benannt, damit eine Person sie suchen kann; es gibt keine Verknüpfung.
 
 ## Der Testzeitraum
 
@@ -140,13 +149,19 @@ Paket
 - Der Header trägt nur `date`.
 - Beschreibung und Keywords: typografische Zeichen werden ASCII, andere Zeichen außerhalb des Zeichensatzes mit Warnung `_` (nur informative Felder). Jede `document.xml` wird vor dem Schreiben gegen den Zeichensatz geprüft, und gegen das Schema des Herstellers, wenn es im Cache liegt.
 - Dateitypen: als Vorgabe die für jede Version gültige Menge; `--extended-file-types` nimmt die Typen der bisherigen Version hinzu. PDF-Dateien müssen mit `%PDF-` beginnen. Leere Dateien und Dateien über 20.000.000 Bytes werden abgewiesen.
-- Teilen: ein neues ZIP, wenn das nächste Dokument 4999 Dokumente, 5000 ZIP-Einträge oder die Größengrenze (Vorgabe 100 MB, höchstens 465 MB) überschritte. Das Schreiben einer Übergabe mit Paket entfernt Paketteile eines früheren Baus desselben Zeitraums, die sie nicht mehr hat.
-- Ein Beleg ohne Belegbild bekommt keine ID und kein Dokument; seine Zeilen tragen einen leeren Beleglink, mit Warnung.
+- Teilen: ein neues ZIP, wenn das nächste Dokument 4999 Dokumente, 5000 ZIP-Einträge oder die Größengrenze (Vorgabe 100 MB, höchstens 465 MB) überschritte.
+- Schreiben: Die Dateien einer Übergabe werden in einen versteckten Ordner im Ausgabeordner geschrieben und an ihren Platz verschoben, sobald alle da sind, so dass ein Fehler keinen Teil einer Übergabe hinterlässt. Ein Schreibvorgang entfernt nur Dateien, die ein früherer Schreibvorgang desselben Zeitraums in den Ordner gelegt hat und die dieser nicht mehr hat (die Liste ist `.kanzleibote-files.json` im Ordner); ohne diese Liste nur Paketteile desselben Zeitraums, nach ihren genauen Namen. Nichts sonst im Ordner wird angefasst, und ein Stand der Beleg-IDs im Ausgabeordner wird abgewiesen.
+- Eine Eingangs- oder Ausgangsrechnung ohne Belegbild wird abgewiesen, außer die Eingabe gibt sie mit einer Begründung frei (`document_missing_reason`): Eine Buchung ohne ihren Beleg lässt sich nicht prüfen, und ein Bild, das nach dem Import der Zeilen hinzukommt, lässt sich nicht verknüpfen, ohne sie erneut zu importieren. Ein anderer Beleg ohne Bild und eine freigegebene Rechnung bekommen keine ID und kein Dokument; ihre Zeilen tragen einen leeren Beleglink, und die Warnung mit der Begründung gehört zum Ergebnis, damit der Aufrufer sie mit der Übergabe aufbewahrt.
 - Einfache Dateien sind nach der Rechnungsnummer in Belegfeld 1 der Zeilen ihres Belegs benannt (nach der Belegnummer, wo er keine hat), Buchstaben, Ziffern, `-` und `_` bleiben, jedes andere Zeichen wird `_`; eine zweite Datei eines Belegs bekommt `_2`, und ein Beleg, dessen Rechnungsnummer schon ein anderer Beleg nutzt, trägt zusätzlich seine Belegnummer.
 
 Beleg-IDs
 - `uuid4`, Großbuchstaben, in XML und Stapel gleich.
-- Der Stand ist nach `<Art>|<Belegnummer>` geordnet; die Belegnummer ist je Art eindeutig. Ein zweiter Bau nutzt die ID wieder. Haben sich die Dateien eines Belegs geändert, wird der Bau abgewiesen, da der Belegspeicher die bekannte ID überginge und der neue Inhalt nie ankäme; Neuvergabe gibt eine neue ID und behält die alte unter `superseded` (das alte Dokument bleibt im Speicher und wird dort behandelt). Ein Stand je Bestand; der Aufrufer behält den neuen Stand erst, nachdem die Dateien geschrieben sind.
+- Der Stand ist nach der `source` des Belegs geordnet, wo die Eingabe eine angibt (eine stabile Identität im erzeugenden System, etwa Belegart und Name), sonst nach `<Art>|<Belegnummer>`. Ohne `source` teilten sich eine Buchung und eine Zahlung derselben Nummer, beide von der Art `other`, einen Eintrag; mit ihr nie. Ein Eintrag unter `<Art>|<Nummer>` wandert zum Schlüssel der `source`, wenn der Beleg zum ersten Mal eine `source` trägt, außer er ist von der Art `other` und seine Dateien weichen ab, was als mehrdeutig abgewiesen wird.
+- Ein zweiter Bau nutzt die ID wieder. Haben sich die Dateien eines Belegs geändert, wird der Bau abgewiesen, da der Belegspeicher die bekannte ID überginge und der neue Inhalt nie ankäme; Neuvergabe gibt eine neue ID und behält die alte unter `superseded` (das alte Dokument bleibt im Speicher und wird dort behandelt).
+- Jeder übergebene Beleg wird verzeichnet, mit seiner ID oder ohne (kein Bild oder die neue Version des Belegspeichers) und mit dem Zeitraum seiner ersten Übergabe, damit ein Aufrufer später sagen kann, was die Kanzlei schon hat.
+- Ein Stand je Bestand, als Vorgabe `document-ids-<Berater>-<Mandant>.json` (`.test.json` für Testzeiträume) in `$KANZLEIBOTE_STATE_DIR`, sonst im Datenordner des Benutzers (`$XDG_DATA_HOME/kanzleibote` oder `~/.local/share/kanzleibote`): Der Stand sind Daten, die jeden Ausgabeordner überdauern müssen, und der Ausgabeordner wird beschrieben, bereinigt und ausgeliefert.
+- Reihenfolge: Zuerst wird der Stand mit den neuen IDs gespeichert, jede neue ID als `pending` vermerkt, dann werden die Dateien geschrieben, dann wird der Stand mit den bestätigten IDs erneut gespeichert. Eine ID, die vergeben und nie genutzt wird, schadet nicht; eine ID, die genutzt und vergessen wird, lädt ein Duplikat hoch. Ein späterer Bau, der einen ausstehenden Eintrag findet, nutzt dieselbe ID und warnt.
+- Ein Bau hält eine exklusive Sperre auf `<Stand>.lock` vom Laden des Stands bis zu seiner Bestätigung; ein zweiter Bau desselben Bestands wartet (als Vorgabe 30 Sekunden) und bricht dann mit Exit-Code 4 ab, ohne etwas zu schreiben.
 
 ## Was nicht geprüft ist
 
@@ -155,6 +170,9 @@ Von den Tests geprüft: `document.xml` gegen das Schema und den Zeichensatz des 
 - dass mehrere Zeilen dieselbe ID verknüpfen dürfen (der Import oben hatte eine Zeile je Beleg);
 - die Länge von Belegfeld 2 (12 oder 36), behandelt mit dem strengeren Wert;
 - Steuerschlüssel in einem echten Import (die Zeilen, die Kanzleibote aus ERPNext schreibt, tragen keine; Schlüssel 40 nur, wo die Einstellungen ihn erlauben);
+- wie das Programm der Kanzlei ausdrückliche Steuerzeilen auf Steuerkonten in seiner Umsatzsteuer-Abstimmung und seiner Umsatzsteuer-Voranmeldung behandelt; der Stapel trägt die Steuer als eigene Zeilen und keinen Steuerschlüssel, so dass das Programm daraus keine Bemessungsgrundlage ableiten kann ([Steuer und Umsatzsteuer-Voranmeldung](#steuer-und-umsatzsteuer-voranmeldung));
+- ob der Import eine Zeile abweist, deren Konto ihrem Gegenkonto gleicht (das Formatpaket weist sie vorher ab) oder ein Personenkonto gegen ein Personenkonto (gewarnt);
+- die Regeln für die Felder 37, 40, 115 und 117, vorsichtig geschrieben und noch nicht gegen die veröffentlichten Ausdrücke oder einen Import geprüft;
 - Belege, die nach dem Import des Stapels hochgeladen werden, und festgeschriebene (`processID=2`) Belege;
 - ob eine Beleg-ID nach dem Löschen ihres Dokuments wieder frei wird;
 - wo einfache Dateien in der neuen Version des Belegspeichers erscheinen.

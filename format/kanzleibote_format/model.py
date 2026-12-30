@@ -71,6 +71,10 @@ class Voucher:
 	tax_amount: Decimal | None = None
 	due_date: date | None = None
 	designation: str = ""
+	source: str = ""
+	document_date: date | None = None
+	document_missing_reason: str = ""
+	settled: bool = False
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,10 @@ class Booking:
 	document_number: str
 	document_field_2: str
 	text: str
+	cost_center: str = ""
+	due_date: date | None = None
+	service_date: date | None = None
+	eu_vat_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -372,6 +380,7 @@ def _read_vouchers(
 	vouchers: list[Voucher] = []
 	seen_ids: set[str] = set()
 	seen_numbers: set[tuple[str, str]] = set()
+	seen_sources: set[str] = set()
 	fy_end = fiscal_year_end(company.fiscal_year_start)
 	for index, entry in enumerate(raw):
 		where = f"vouchers[{index}]"
@@ -398,7 +407,26 @@ def _read_vouchers(
 		if not names[0] and len(names) > 1:
 			reader.fail(where, "'attachments' are given without 'file' (the document image)")
 		files = tuple(base_dir / name for name in names if name)
-		if not files:
+		source = reader.text(entry, "source", where, required=False)
+		if source and source in seen_sources:
+			reader.fail(where, f"duplicate source {source!r}; it identifies the voucher across hand-overs")
+		seen_sources.add(source)
+		missing_reason = reader.text(entry, "document_missing_reason", where, required=False).strip()
+		if files and missing_reason:
+			reader.fail(where, "'document_missing_reason' is given, but the voucher has a document image")
+		elif not files and kind in INVOICE_KINDS and not missing_reason:
+			reader.fail(
+				where,
+				"an invoice without a document image is refused: a booking without its document cannot be checked, "
+				"and an image added after the rows were imported cannot be linked without importing them again. "
+				"Attach the image, or give 'document_missing_reason' for this voucher",
+			)
+		elif not files and missing_reason:
+			warnings.append(
+				f"{where}: has no document image, released with the reason {missing_reason!r}; its booking rows "
+				"carry no document link"
+			)
+		elif not files:
 			warnings.append(f"{where}: has no document image; its booking rows carry no document link")
 		net = reader.amount(entry, "net_amount", where, required=False)
 		tax = reader.amount(entry, "tax_amount", where, required=False)
@@ -423,9 +451,21 @@ def _read_vouchers(
 				tax_amount=tax,
 				due_date=reader.day(entry, "due_date", where, required=False),
 				designation=reader.text(entry, "designation", where, required=False),
+				source=source,
+				document_date=reader.day(entry, "document_date", where, required=False),
+				document_missing_reason=missing_reason,
+				settled=_flag(entry, "settled_in_voucher", where, reader),
 			)
 		)
 	return vouchers
+
+
+def _flag(entry: Mapping, key: str, where: str, reader: Reader) -> bool:
+	value = entry.get(key, False)
+	if not isinstance(value, bool):
+		reader.fail(where, f"'{key}' must be true or false")
+		return False
+	return value
 
 
 def _read_bookings(
@@ -469,6 +509,10 @@ def _read_bookings(
 				document_number=str(document_number),
 				document_field_2=str(entry.get("document_field_2") or ""),
 				text=reader.text(entry, "text", where, required=False),
+				cost_center=reader.text(entry, "cost_center", where, required=False),
+				due_date=reader.day(entry, "due_date", where, required=False),
+				service_date=reader.day(entry, "service_date", where, required=False),
+				eu_vat_id=reader.text(entry, "eu_vat_id", where, required=False),
 			)
 		)
 	return bookings

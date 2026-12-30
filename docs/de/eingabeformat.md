@@ -1,4 +1,4 @@
-<!-- translated from docs/en/input-format.md sha256 5fa53a8530628745391ae8f8b46cbb45d16e2a9140b432604445247298dae23a -->
+<!-- translated from docs/en/input-format.md sha256 ff3be59ebaf5adb36d4051c8e240fd6a0440db17ca034b520cba67ee698fe44e -->
 # Eingabeformat
 
 [English](../en/input-format.md)
@@ -12,10 +12,10 @@ Die Eingabe nennt ihre Version in `format`. Die aktuelle Version ist **`kanzleib
 - Ein **hinzugefügtes, optionales** Feld behält die Version: Ein Release des Formatpakets, das das Feld kennt, liest Eingaben mit und ohne es, und ein älteres Release übergeht es.
 - **Eine geänderte Bedeutung** eines bestehenden Felds, **ein neues Pflichtfeld**, ein entferntes Feld oder eine strengere Regel für einen bestehenden Wert ergibt eine neue Version, `kanzleibote-handover/2`.
 - Ein Release des Formatpakets liest jede Version, die es nennt, und weist jede andere Version mit einer Meldung ab, die die gelesenen Versionen nennt. Release 0.1 liest `kanzleibote-handover/1`.
-- Was das Paket aus einer Eingabe baut, gehört nicht zum Vertrag: `store_version: new` wies den Stapel früher ab und ergibt jetzt einen Stapel ohne Verknüpfungen neben den einfachen Dateien. Das Feld bedeutet dasselbe, die Version des Speichers, auf der der Bestand läuft, deshalb bleibt die Eingabe `kanzleibote-handover/1`; die geänderte Ausgabe ist eine Sache der eigenen Version des Pakets.
+- Was das Paket aus einer Eingabe baut, gehört nicht zum Vertrag; eine geänderte Ausgabe ist eine Sache der eigenen Version des Pakets.
 - Die Unterstützung einer Version aufzugeben, ist eine Hauptversion des Formatpakets (sein [README](../../format/README.md#versions)).
 
-Der Stand der Beleg-IDs hat eine eigene Version, `kanzleibote-document-ids/1`, nach derselben Regel.
+Der Stand der Beleg-IDs hat eine eigene Version, `kanzleibote-document-ids/2`, nach derselben Regel; Release 0.1 liest auch `/1` und schreibt es als `/2` zurück.
 
 ## Beispiel
 
@@ -83,7 +83,7 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `chart` | ja | `SKR03` oder `SKR04` (Header-Feld 27) |
 | `automatic_accounts` | nein | die Konten mit Automatikfunktion im Kontenrahmen der Kanzlei; ohne sie und ohne `tax_accounts` gibt es eine Warnung |
 | `tax_accounts` | nein | die Vorsteuer- und Umsatzsteuerkonten |
-| `store_version` | nein | `previous` (Vorgabe) oder `new`: die Version des Belegspeichers des Herstellers, auf der der Bestand läuft. mit `new` entsteht kein Paket: Der Stapel trägt keine Belegverknüpfungen, Beleg-IDs werden nicht vergeben, und die Belegdateien sind nach der Rechnungsnummer benannt |
+| `store_version` | nein | `previous` (Vorgabe) oder `new`: die Version des Belegspeichers des Herstellers, auf der der Bestand läuft. Mit `new` entsteht kein Paket: Der Stapel trägt keine Belegverknüpfungen, Beleg-IDs werden nicht vergeben, der Stand verzeichnet die Belege ohne ID, und die Belegdateien sind nach der Rechnungsnummer benannt |
 
 ## Stapel
 
@@ -116,8 +116,12 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `net_amount`, `tax_amount` | nein | sind beide angegeben, ist ihre Summe `gross_amount` |
 | `currency` | nein | `EUR` (Vorgabe); jede andere Währung wird abgewiesen |
 | `due_date` | nein | erscheint in den Keywords des Dokuments |
-| `file` | nein | das Belegbild; ohne es hat der Beleg kein Dokument und seine Zeilen keine Verknüpfung (eine Warnung) |
+| `source` | nein | eine stabile Identität des Belegs im erzeugenden System, eindeutig über alle seine Belege und Zeiträume, zum Beispiel `Journal Entry ACC-JV-2026-00011`; der Schlüssel seines Eintrags im Stand der Beleg-IDs |
+| `document_date` | nein | das Datum auf dem Beleg, etwa das Rechnungsdatum eines Lieferanten; erscheint in der Notiz des Dokuments statt `date` |
+| `file` | für Rechnungen | das Belegbild; eine Eingangs- oder Ausgangsrechnung ohne es wird abgewiesen, außer `document_missing_reason` ist angegeben; ein anderer Beleg ohne es hat kein Dokument und seine Zeilen keine Verknüpfung (eine Warnung) |
 | `attachments` | nein | weitere Dateien, an dasselbe Dokument geheftet; nur mit `file` |
+| `settled_in_voucher` | nein | `true` für eine Rechnung, die im selben Beleg bezahlt ist, etwa ein Barverkauf an der Kasse: ihre Zeilen lassen das Partnerkonto, wo es begann, statt den Bruttobetrag zu bewegen |
+| `document_missing_reason` | nein | gibt einen Beleg ohne `file` mit der Begründung frei; die Begründung steht in den Warnungen der Übergabe. Neben `file` wird sie abgewiesen |
 
 ## Buchungen
 
@@ -126,12 +130,16 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `voucher` | ja | die `id` des Belegs |
 | `amount` | ja | der Betrag der Zeile, größer 0 |
 | `side` | ja | `S` (Soll auf `account`) oder `H` (Haben auf `account`) |
-| `account`, `contra_account` | ja | Kontonummern aus Ziffern, nicht null, höchstens Sachkontenlänge + 1 Stellen |
+| `account`, `contra_account` | ja | Kontonummern aus Ziffern, nicht null, höchstens Sachkontenlänge + 1 Stellen; zwei verschiedene Konten |
 | `tax_key` | nein | 1 bis 4 Ziffern oder leer ([buchhalterische Prüfungen](uebergabe.md#buchhalterische-prüfungen)) |
 | `date` | ja | im Zeitraum |
 | `document_number` | nein | Belegfeld 1; Vorgabe die `number` des Belegs |
 | `document_field_2` | nein | Belegfeld 2, bis 12 Zeichen |
-| `text` | nein | der Buchungstext; bei 60 Zeichen mit Warnung gekürzt |
+| `text` | nein | der Buchungstext; bei 60 Zeichen gekürzt, Zeichen außerhalb von Windows-1252 ersetzt, jeweils mit Warnung |
+| `cost_center` | nein | Feld 37 KOST1, 1 bis 8 Buchstaben und Ziffern |
+| `eu_vat_id` | nein | Feld 40, der EU-Ländercode und die USt-IdNr. des Partners, zum Beispiel `ATU12345678` |
+| `service_date` | nein | Feld 115, das Datum der Lieferung oder Leistung |
+| `due_date` | nein | Feld 117, das Fälligkeitsdatum der Zeile |
 
 ## Der Stand der Beleg-IDs
 
@@ -139,18 +147,25 @@ Der Stand ist ein JSON-Dokument, das der Aufrufer aufbewahrt, eines je Bestand (
 
 ```json
 {
-  "format": "kanzleibote-document-ids/1",
+  "format": "kanzleibote-document-ids/2",
   "client": "1001/1",
   "purpose": "real",
-  "documents": {
+  "vouchers": {
     "incoming_invoice|ER-2026-0041": {
       "guid": "AF62CA47-C148-4C22-BEC1-7B6573A01B4C",
       "sha256": ["001260b7b4e4b18c1c1b9cae0a069f1c589c91831678558b64afc23cfd1921f3"],
       "issued": "2026-12-01T09:00:00",
+      "period": "2026-11",
       "superseded": []
+    },
+    "source:Journal Entry ACC-JV-2026-00011": {
+      "guid": null,
+      "sha256": [],
+      "issued": "2026-12-01T09:00:00",
+      "period": "2026-11"
     }
   }
 }
 ```
 
-`client` ist Berater- und Mandantennummer, `purpose` `real` oder `test`; ein Stand eines anderen Bestands oder Zwecks wird abgewiesen. Jeder Eintrag ist nach `<Art>|<Nummer>` geordnet und hält die ID, den SHA-256 jeder Datei in Reihenfolge, wann sie vergeben wurde, und die IDs, die sie ersetzt hat.
+`client` ist Berater- und Mandantennummer, `purpose` `real` oder `test`; ein Stand eines anderen Bestands oder Zwecks wird abgewiesen. Jeder übergebene Beleg hat einen Eintrag, geordnet nach `source:<source>`, wo die Eingabe eine `source` angibt, sonst nach `<Art>|<Nummer>`. Er hält die ID (`null` für einen Beleg, der ohne ID übergeben wurde), den SHA-256 jeder Datei in Reihenfolge, wann sie vergeben wurde, den Zeitraum seiner ersten Übergabe, die IDs, die sie ersetzt hat, und `"pending": true`, solange die Dateien des Baus, der sie vergeben hat, nicht als geschrieben bestätigt sind. In `/1` standen die Einträge unter `documents`, und nur Belege mit ID hatten einen; `/1` wird als `/2` gelesen.

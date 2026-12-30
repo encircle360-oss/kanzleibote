@@ -1,4 +1,5 @@
-"""The accounting checks of a hand-over: every voucher balances, and no row lets the import compute tax twice.
+"""The accounting checks of a hand-over: every voucher balances, no row moves one account against itself, and no row
+lets the import compute tax twice.
 
 Tax keys work only on accounts without an automatic tax function (the vendor's tax key table, docs/en/handover.md,
 "Accounting checks"). A voucher that books its tax explicitly on a tax account must therefore use neither tax keys nor
@@ -21,8 +22,20 @@ def check(period: Period) -> None:
 	for booking in period.bookings:
 		by_voucher.setdefault(booking.voucher_id, []).append(booking)
 
+	personal_length = company.account_length + 1
 	for booking in period.bookings:
 		where = f"bookings[{booking.index}]"
+		if booking.account == booking.contra_account:
+			problems.append(
+				f"{where}: account and contra account are both {booking.account}; a row must move two different "
+				"accounts"
+			)
+		elif len(booking.account) == len(booking.contra_account) == personal_length:
+			period.warnings.append(
+				f"{where}: personal account {booking.account} against personal account {booking.contra_account}; "
+				"whether the tax office's import takes such a row is not verified, a clearing account between "
+				"them is the safe way"
+			)
 		accounts = {booking.account, booking.contra_account}
 		automatic = accounts & company.automatic_accounts
 		on_tax_account = accounts & company.tax_accounts
@@ -45,6 +58,9 @@ def check(period: Period) -> None:
 		if voucher.partner_account:
 			effect = _effect_on(voucher.partner_account, rows)
 			expected = voucher.gross_amount if voucher.kind == "outgoing_invoice" else -voucher.gross_amount
+			if voucher.settled:
+				# Paid within the voucher itself, as a sale at the till: the partner account ends where it began.
+				expected = Decimal(0)
 			if voucher.kind == "other":
 				expected = (
 					effect
