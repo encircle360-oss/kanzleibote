@@ -15,7 +15,6 @@ import datetime
 import json
 import os
 import re
-import shutil
 import sys
 import time
 
@@ -73,6 +72,34 @@ def write(path, content):
 	os.replace(temporary, path)
 
 
+def copy_log(source, copy):
+	"""Copies source up to its last complete line, readable for the group, with the write time it had when read.
+
+	The source is looked at before it is read, so that a line appended meanwhile leaves the copy with an older write
+	time or a smaller size than the source, and a later cycle copies again; a line still being written stays out.
+	"""
+	try:
+		read = os.stat(source)
+	except OSError:
+		return
+	try:
+		current = os.stat(copy)
+		if current.st_mtime_ns == read.st_mtime_ns and current.st_size == read.st_size:
+			return
+	except OSError:
+		pass
+	with open(source, "rb") as handle:
+		data = handle.read(read.st_size)
+	data = data[: data.rfind(b"\n") + 1]
+	temporary = f"{copy}.tmp"
+	descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+	with os.fdopen(descriptor, "wb") as handle:
+		os.fchmod(handle.fileno(), 0o640)
+		handle.write(data)
+	os.utime(temporary, ns=(read.st_atime_ns, read.st_mtime_ns))
+	os.replace(temporary, copy)
+
+
 def copy_logs(source, target):
 	"""Mirrors the final and state logs of the program's last three days from source into target, readable for the
 	connector."""
@@ -88,11 +115,7 @@ def copy_logs(source, target):
 	logs = [entry for entry, day in daily if day in days]
 	keep = {entry.name for entry in logs}
 	for entry in logs:
-		copy = os.path.join(target, entry.name)
-		if not os.path.exists(copy) or os.stat(copy).st_mtime < entry.stat().st_mtime:
-			shutil.copy2(entry.path, f"{copy}.tmp")
-			os.chmod(f"{copy}.tmp", 0o640)
-			os.replace(f"{copy}.tmp", copy)
+		copy_log(entry.path, os.path.join(target, entry.name))
 	for name in os.listdir(target):
 		if name not in keep:
 			os.remove(os.path.join(target, name))
