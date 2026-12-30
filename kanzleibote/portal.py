@@ -110,7 +110,9 @@ def download(handover: str, row: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-def save_preferences(company: str, batch_lock=None, notify_on_new_handover=None) -> str:
+def save_preferences(
+	company: str, batch_lock: str | int | None = None, notify_on_new_handover: str | int | None = None
+) -> str:
 	"""What the row lets the person set: the lock on import of the company's batches, and the notification."""
 	row = access_for(company)
 	if batch_lock is not None:
