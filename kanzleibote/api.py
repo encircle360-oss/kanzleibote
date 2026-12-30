@@ -90,9 +90,9 @@ def downloadable(doc, row: str | None) -> list:
 
 
 def content_of(file_row) -> bytes:
-	"""The bytes on the disk: File.get_content decodes text files, and the batch is no UTF-8."""
-	with open(frappe.get_doc("File", file_row.file).get_full_path(), "rb") as file:
-		return file.read()
+	"""The bytes of the file: without encodings to try, File.get_content leaves a text file undecoded, and the batch
+	is no UTF-8."""
+	return frappe.get_doc("File", file_row.file).get_content(encodings=[])
 
 
 @frappe.whitelist(methods=["GET"])
