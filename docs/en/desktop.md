@@ -18,7 +18,7 @@ The desktop in `desktop/` is the container in which a company runs the vendor's 
 - A container runtime with compose, or a Kubernetes cluster with an amd64 node ([Deployment](deployment.md)).
 - About 500 MB of memory at idle and up to 3 GB while the program works; about 5 GB of disk for the Wine volume and 4.8 GB for the image.
 - The company's contract for the vendor's online document store and a personal sign-in of one of its people (SmartLogin with the app on a phone, or SmartCard), with the right "Belege | Standardrechte" for the company's data set.
-- Access from the desktop to the internet over HTTPS: for the downloads of the first start, the sign-in and the uploads.
+- Access from the desktop to the internet over HTTPS, for the downloads of the first start, the sign-in and the uploads, and over HTTP (port 80) for the certificate authorities' revocation lists: the first start checks the installer's certificates against them, and they are fetched over plain HTTP, which is the norm because they are signed themselves.
 
 ## Security: whoever can read the Wine volume can use the sign-in
 
@@ -149,6 +149,7 @@ The program writes the times in its log without an offset, in the desktop's time
 |---|---|---|
 | The log says "nothing will be downloaded", the container waits | the acceptance switch is not set | read the terms and set `DESKTOP_ACCEPT_VENDOR_TERMS=yes` ([First start](#first-start-and-the-acceptance-switch)) |
 | `desktop-setup: FAILED: … does not match the pinned value` | the publisher serves another file than the pinned one, usually a newer version | check the new version and set URL and hash ([Upgrades](#upgrades)) |
+| `HTTP failure: Failed to get data from http://…crl` (from osslsigncode) followed by `desktop-setup: FAILED: … the revocation list could not be fetched: check firewall or proxy for HTTP (port 80)` | the set-up could not reach a certificate authority's revocation list, so it cannot tell whether the installer's certificate was revoked, and refuses | allow HTTP (port 80) out of the desktop, or configure the proxy for it, and start again |
 | `desktop-setup: FAILED: download failed` | no HTTPS access to the publisher, or the vendor withdrew that version of the program | allow HTTPS out of the desktop; check the vendor's current version and set URL and hash ([Upgrades](#upgrades)) |
 | The set-up failed, and after a fix it fails again in another place | a half-built Wine prefix from the failed attempt is reused | start again with a fresh Wine volume |
 | The browser asks for the password again and again | wrong user or password | user `desktop` (or `DESKTOP_VIEW_USER`) and the password of `DESKTOP_VIEW_PASSWORD` or `DESKTOP_VIEW_PASSWORD_FILE` |
@@ -194,12 +195,14 @@ Observed with version 5.51 of the program and Wine 11.0 (December 2026), with th
 
 ## Not verified
 
+The strict signature check of the first start is verified with the real installer of version 5.51, with network access: the signature and the revocation lists verify. Without HTTP to the revocation lists it refuses, as intended.
+
 - **Kubernetes** in a real cluster; the manifests are validated against the Kubernetes schemas only.
 - **The program without capabilities and without new privileges**, as both examples start the desktop: the virtual display, the remote view and the status writer run that way, the program itself has not been run that way.
 - **A second desktop** for a second person's sign-in ([Deployment](deployment.md#several-companies)).
 - **Forced updates** of the program under Wine.
 - **How long the sign-in lasts** without a new one; the vendor names 30 days.
-- **Which network destinations the program needs** beyond HTTPS.
+- **Which network destinations the program needs** beyond HTTPS and the revocation lists over HTTP.
 - **Another Wine build** than the pinned one.
 - **The Windows guest** described above.
 - **The vendor's terms** for running the program in a container under Wine; see [Disclaimer](disclaimer.md).

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/desktop.md sha256 4cb02402d0d652932c71aea2efce26511798972493ff84286af3c8a8ab53d3e7 -->
+<!-- translated from docs/en/desktop.md sha256 2aa11e28126de6e1eb29fa0ca5f6a65f44fd178f994244762d26c21239ceb7d6 -->
 # Desktop
 
 [English](../en/desktop.md)
@@ -19,7 +19,7 @@ Der Desktop in `desktop/` ist der Container, in dem ein Unternehmen das kostenlo
 - Eine Container-Laufzeit mit Compose oder ein Kubernetes-Cluster mit einem amd64-Node ([Bereitstellung](bereitstellung.md)).
 - Etwa 500 MB Arbeitsspeicher im Leerlauf und bis zu 3 GB, während das Programm arbeitet; etwa 5 GB Platte für das Wine-Volume und 4,8 GB für das Image.
 - Der Vertrag des Unternehmens für den Online-Belegspeicher des Herstellers und eine persönliche Anmeldung einer seiner Personen (SmartLogin mit der App auf einem Telefon oder SmartCard), mit dem Recht „Belege | Standardrechte" für den Bestand des Unternehmens.
-- Zugang vom Desktop ins Internet über HTTPS: für die Downloads beim ersten Start, die Anmeldung und die Uploads.
+- Zugang vom Desktop ins Internet über HTTPS, für die Downloads beim ersten Start, die Anmeldung und die Uploads, und über HTTP (Port 80) für die Sperrlisten der Zertifizierungsstellen: Der erste Start prüft die Zertifikate des Installationsprogramms gegen sie, und sie werden über einfaches HTTP geholt, was üblich ist, weil sie selbst signiert sind.
 
 ## Sicherheit: Wer das Wine-Volume lesen kann, kann die Anmeldung nutzen
 
@@ -150,6 +150,7 @@ Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone
 |---|---|---|
 | Das Protokoll sagt „nothing will be downloaded", der Container wartet | der Annahmeschalter ist nicht gesetzt | die Bedingungen lesen und `DESKTOP_ACCEPT_VENDOR_TERMS=yes` setzen ([Erster Start](#erster-start-und-der-annahmeschalter)) |
 | `desktop-setup: FAILED: … does not match the pinned value` | der Herausgeber liefert eine andere Datei als die festgelegte, meist eine neuere Version | die neue Version prüfen und URL und Hash setzen ([Aktualisierungen](#aktualisierungen)) |
+| `HTTP failure: Failed to get data from http://…crl` (von osslsigncode), danach `desktop-setup: FAILED: … the revocation list could not be fetched: check firewall or proxy for HTTP (port 80)` | die Einrichtung hat die Sperrliste einer Zertifizierungsstelle nicht erreicht, kann daher nicht feststellen, ob das Zertifikat des Installationsprogramms gesperrt ist, und weist es ab | HTTP (Port 80) aus dem Desktop heraus erlauben oder den Proxy dafür einrichten und neu starten |
 | `desktop-setup: FAILED: download failed` | kein HTTPS-Zugang zum Herausgeber, oder der Hersteller hat diese Version des Programms zurückgezogen | HTTPS aus dem Desktop heraus erlauben; die aktuelle Version des Herstellers prüfen und URL und Hash setzen ([Aktualisierungen](#aktualisierungen)) |
 | Die Einrichtung ist gescheitert und scheitert nach einer Korrektur an anderer Stelle | ein halb gebautes Wine-Präfix aus dem gescheiterten Versuch wird weiterverwendet | mit einem frischen Wine-Volume neu beginnen |
 | Der Browser fragt immer wieder nach dem Passwort | falscher Benutzer oder falsches Passwort | Benutzer `desktop` (oder `DESKTOP_VIEW_USER`) und das Passwort aus `DESKTOP_VIEW_PASSWORD` oder `DESKTOP_VIEW_PASSWORD_FILE` |
@@ -195,12 +196,14 @@ Beobachtet mit Version 5.51 des Programms und Wine 11.0 (Dezember 2026), mit von
 
 ## Nicht geprüft
 
+Die strenge Signaturprüfung des ersten Starts ist mit dem echten Installationsprogramm der Version 5.51 geprüft, mit Netzzugang: Signatur und Sperrlisten werden bestätigt. Ohne HTTP zu den Sperrlisten weist sie ab, wie beabsichtigt.
+
 - **Kubernetes** in einem echten Cluster; die Manifeste sind nur gegen die Kubernetes-Schemata geprüft.
 - **Das Programm ohne Capabilities und ohne neue Rechte**, wie beide Beispiele den Desktop starten: Virtueller Bildschirm, Fernansicht und Status-Schreiber laufen so, das Programm selbst ist so nicht gelaufen.
 - **Ein zweiter Desktop** für die Anmeldung einer zweiten Person ([Bereitstellung](bereitstellung.md#mehrere-unternehmen)).
 - **Erzwungene Updates** des Programms unter Wine.
 - **Wie lange die Anmeldung** ohne neue hält; der Hersteller nennt 30 Tage.
-- **Welche Netzziele das Programm** außer HTTPS braucht.
+- **Welche Netzziele das Programm** außer HTTPS und den Sperrlisten über HTTP braucht.
 - **Ein anderer Wine-Build** als der festgelegte.
 - **Der oben beschriebene Windows-Gast.**
 - **Die Bedingungen des Herstellers** für den Betrieb des Programms in einem Container unter Wine; siehe [Haftungsausschluss](haftungsausschluss.md).
