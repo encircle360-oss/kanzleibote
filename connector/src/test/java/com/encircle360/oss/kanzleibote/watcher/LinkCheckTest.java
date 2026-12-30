@@ -43,8 +43,8 @@ class LinkCheckTest {
   }
 
   @SuppressWarnings("unchecked")
-  private static Map<String, String> failed(Health health) {
-    return (Map<String, String>) health.getDetails().get("failed");
+  private static Map<String, Object> failed(Health health) {
+    return (Map<String, Object>) health.getDetails().get("failed");
   }
 
   @Test
@@ -68,16 +68,17 @@ class LinkCheckTest {
     statements.toFile().setWritable(false);
     try {
       Health health = check.health();
-      assertThat(health.getStatus()).isEqualTo(Status.DOWN);
-      assertThat(failed(health))
-          .containsEntry("1001-1/Kontoauszug", "not writable for the connector");
+      assertThat(health.getStatus()).isEqualTo(Status.UP);
+      assertThat(check.problems(CompanyFolders.A))
+          .containsEntry("Kontoauszug", "not writable for the connector");
+      assertThat(check.problems(CompanyFolders.B)).isEmpty();
       check.run(null);
     } finally {
       statements.toFile().setWritable(true);
     }
-    assertThat(check.health().getStatus()).isEqualTo(Status.DOWN);
+    assertThat(check.problems(CompanyFolders.A)).isNotEmpty();
     clock.advance(Duration.ofMinutes(1));
-    assertThat(check.health().getStatus()).isEqualTo(Status.UP);
+    assertThat(check.problems(CompanyFolders.A)).isEmpty();
   }
 
   @Test
