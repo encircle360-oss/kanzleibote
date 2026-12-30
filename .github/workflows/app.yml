@@ -65,9 +65,20 @@ jobs:
           python -m pip install -r ../requirements-dev.txt
           python -m pip install -e ".[schema]"
 
-      # The tests against the vendor's schema are skipped without it; here its absence fails the job instead.
+      # An unreachable portal is an outage: the job warns and the tests that need the schema are skipped with their
+      # reason. A download that differs from the pinned SHA-256 is a changed schema and fails the job.
       - name: Fetch the vendor's schema into the cache
-        run: python scripts/fetch_schemas.py
+        run: |
+          status=0
+          python scripts/fetch_schemas.py 2> fetch-error.txt || status=$?
+          if [ "$status" -eq 3 ]; then
+            reason="$(tr '\n' ' ' < fetch-error.txt)"
+            echo "::warning::The vendor's schema could not be fetched; the tests that need it are skipped: ${reason}"
+            echo "The vendor's schema could not be fetched; the tests that need it are skipped: ${reason}" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$status" -ne 0 ]; then
+            cat fetch-error.txt
+            exit "$status"
+          fi
 
       - name: Run the tests with coverage
         run: python -m pytest --cov --cov-report=term-missing

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/handover.md sha256 8df76d97843476093a901fc49212c62e9127161e8a666c6b6ee24bcfc168a378 -->
+<!-- translated from docs/en/handover.md sha256 92e8850b7c6e271e49bdbc4b47c83b720d67dc1e51a445c955972c2d6f03a527 -->
 # Übergabe
 
 [English](../en/handover.md)
@@ -114,7 +114,7 @@ Das Prüfverfahren des Herstellers gilt für Integrationen seiner Online-Datense
 
 ## Das Schema des Herstellers
 
-Die Nutzungsbedingungen des Portals behalten die Verbreitung der Portalinhalte vor [S22, E.2.3], deshalb liegen die Schemadateien weder im Repository noch im Paket. `format/scripts/fetch_schemas.py` lädt das ZIP des Herstellers, prüft den festgelegten SHA-256 und entpackt `Document_v060.xsd` und `Document_types_v060.xsd` nach `~/.cache/kanzleibote/xsd` oder `$KANZLEIBOTE_XSD_DIR`. Das Formatpaket prüft seine eigenen, aus der öffentlichen Dokumentation geschriebenen Regeln immer; die Schemaprüfung kommt hinzu und läuft nur, wenn die Dateien im Cache liegen und lxml installiert ist (lxml kommt mit Frappe 16 als Abhängigkeit seiner Abhängigkeiten und ist in `requirements-dev.txt` und im Extra `schema` des Pakets auf die Version festgelegt, die eine Frappe-16-Site auflöst). Ohne sie warnt ein Bau, dass die Schemaprüfung ausgelassen wurde. Die Tests, die das Schema brauchen, holen es und werden mit dem Grund übersprungen, wenn das scheitert; die CI holt es zuerst.
+Die Nutzungsbedingungen des Portals behalten die Verbreitung der Portalinhalte vor [S22, E.2.3], deshalb liegen die Schemadateien weder im Repository noch im Paket. `format/scripts/fetch_schemas.py` lädt das ZIP des Herstellers, prüft den festgelegten SHA-256 und entpackt `Document_v060.xsd` und `Document_types_v060.xsd` nach `~/.cache/kanzleibote/xsd` oder `$KANZLEIBOTE_XSD_DIR`. Das Formatpaket prüft seine eigenen, aus der öffentlichen Dokumentation geschriebenen Regeln immer; die Schemaprüfung kommt hinzu und läuft nur, wenn die Dateien im Cache liegen und lxml installiert ist (lxml kommt mit Frappe 16 als Abhängigkeit seiner Abhängigkeiten und ist in `requirements-dev.txt` und im Extra `schema` des Pakets auf die Version festgelegt, die eine Frappe-16-Site auflöst). Ohne sie warnt ein Bau, dass die Schemaprüfung ausgelassen wurde. Die Tests, die das Schema brauchen, holen es und werden mit dem Grund übersprungen, wenn das scheitert; die CI holt es zuerst, warnt, wenn das Portal nicht erreichbar ist, und schlägt fehl, wenn der Download vom festgelegten SHA-256 abweicht, denn dann hat der Hersteller das Schema geändert.
 
 ## Beobachtet mit dem Belegspeicher des Herstellers (Dezember 2026)
 
