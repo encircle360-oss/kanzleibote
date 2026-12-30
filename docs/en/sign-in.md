@@ -48,11 +48,11 @@ The steps use the compose file of [Deployment](deployment.md); for the Kubernete
 
 1. In the upload program, choose the adviser and the client (1).
 2. Create the company folder and choose the folder naming scheme **adviser number - client number** (2). The connector finds the company's folders by this name, for example `29098-55003`.
-3. Leave the base folder at the preset `D:\belege` (3). The program creates one subfolder per document type below the company folder.
+3. Leave the base folder at the preset `D:\belege` (3). The program creates one subfolder per document type the company's document store offers, below the company folder.
 
    ![Steps 1 to 3 for the company folder](../bilder/program-company-folder.en.svg)
 
-4. If XML packages are to be uploaded: set up a folder "ohne Belegtyp" as XML interface, and list the company in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` too. Only a data set on the previous version of the vendor's document store takes them; on the new version they are refused ([Desktop](desktop.md#observed)).
+4. XML packages need no folder of their own: the program picks them up from the folder "ohne Belegtyp" it creates with the company folder. List the company in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` only if its data set is on the previous version of the vendor's document store; on the new version packages are refused ([Desktop](desktop.md#observed)).
 5. Open **Einstellungen** (1). Under "Umgang mit hochgeladenen Belegen", **Ablegen** must be selected (2) with the folder `D:\archiv` (3). Click **Speichern** (4).
 
    ![Step 5 in the settings](../bilder/program-settings.en.svg)
@@ -73,7 +73,7 @@ The connector serves only the companies its configuration names; by default none
 
 ## Switching on the automatic upload
 
-Only when everything has been checked: switch on **Automatisch hochladen** at the top right (1). From then on, the program uploads every file the connector places in a watched folder.
+Only when everything has been checked: switch on **Automatisch hochladen** at the top right (1). From then on, the program uploads every file the connector places in a watched folder. The switch is set once and stays on across restarts. The notice "Betriebssystem nicht unterstützt" at every start does not block uploads.
 
 ![Switching on the automatic upload](../bilder/program-auto-upload.en.svg)
 
@@ -83,3 +83,7 @@ Only when everything has been checked: switch on **Automatisch hochladen** at th
 - Check at the tax office, or in the vendor's online document store, that uploaded documents arrived.
 
 **Important:** whoever can read the volume `kanzleibote-wine` can use the sign-in. Restrict access to the machine accordingly ([Desktop](desktop.md#security-whoever-can-read-the-wine-volume-can-use-the-sign-in)).
+
+## Not verified
+
+Observed with version 5.51: the sign-in by hand, its survival across restarts and the re-creation of the containers, the unattended upload under Wine and the archive layout ([Desktop](desktop.md#observed)). Not verified: how long a sign-in lasts without a new one (the vendor names 30 days), the sign-in with a SmartCard, and these steps on a second desktop.

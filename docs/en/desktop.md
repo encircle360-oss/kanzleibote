@@ -26,7 +26,7 @@ The desktop in `desktop/` is the container in which a company runs the vendor's 
 
 - The Wine prefix is mode `700` and its registry files mode `600`, owned by the desktop's user (uid 1000); the desktop sets this at every start.
 - Keep the volume on encrypted storage, keep it out of shared or unencrypted backups, and keep access to the host (root, the `docker` group) or to the namespace and its nodes to the people who may use the sign-in.
-- The connector never mounts the Wine volume. The desktop writes what the connector may know into a separate volume, `kanzleibote-status`: the setup state, the number and write time of the credential entries (never their values), and copies of the program's newest log files.
+- The connector never mounts the Wine volume. The desktop writes what the connector may know into a separate volume, `kanzleibote-status`: the setup state, the number and write time of the credential entries (never their values), and copies of the program's final and state logs of the last three days.
 - The connector shares the desktop's process namespace, so that it can see whether the program runs, but it runs under its own user id (uid 1001) in the desktop's group (gid 1000). It can therefore not open the files or the environment of the desktop's processes through `/proc/<pid>/`. What the shared namespace still shows it is what any process list shows: the process ids, user ids, names and command lines of the desktop's processes. The command lines hold no secret; the remote view's password is passed in the environment only.
 - The connector reaches the documents and the status through the group: the desktop keeps the folders of the documents volume group-writable with the setgid bit (mode `2770`, no sticky bit, so that the program may move and delete the files the connector placed), and writes the status files and the copied logs readable for the group only (`0640`, folders `2750`).
 - To end the sign-in for good: sign out in the program, or revoke the session in the vendor's account settings, then delete the volume.
@@ -86,7 +86,7 @@ The program keeps its configuration as JSON in its settings folder in the prefix
 | File | Written by the script | Left to the program |
 |---|---|---|
 | `settings.json` | base folder `D:\belege`, archive folder `D:\archiv`, what happens after an upload | everything else |
-| `DirListWinProps.json` | automatic upload on sign-in off, window maximised, the program's news dialog of version 5.51 marked as read | everything else |
+| `DirListWinProps.json` | automatic upload on sign-in off (`turnOnAutomaticUploadOnLogin`; the user switches it on once in the program's window, and it stays on), window maximised, the program's news dialog of version 5.51 marked as read | everything else |
 | `repo.json` | nothing | the client folders and their document-type subfolders, created in the program after the sign-in |
 
 `D:` is the documents volume (`/data/docs`). Environment: `APP_AFTER_UPLOAD` = `archive` (default) | `delete` | `delete-after-days`, `APP_DELETE_DAYS` (14), `APP_AUTO_UPLOAD` (`off`). The program rewrites these files while it runs; to change them later, stop it first (`supervisorctl -c /etc/desktop/supervisord.conf stop app` in the container), run `desktop-configure-app`, then start `app` again.
@@ -118,7 +118,7 @@ The desktop writes into the status volume, readable for the connector:
 |---|---|
 | `setup.json` | the state of the first-start setup: `not-accepted`, `installing`, `installed` or `failed`, with a message |
 | `session.json` | `credentialEntries` and `credentialWrittenAt` of the program's stored sign-in, never a value, and `updatedAt` |
-| `log/` | copies of the program's five newest log files, from which the connector tells whether a file was uploaded or refused |
+| `log/` | copies of the program's `final<yyyymmdd>.log` and `state<yyyymmdd>.log` of the last three days, from which the connector tells whether a file was uploaded or refused |
 
 ## Time zone
 
@@ -150,13 +150,13 @@ The program writes the times in its log without an offset, in the desktop's time
 | The remote view stays black or noVNC cannot connect | the program or the display is still starting | wait a minute; `supervisorctl -c /etc/desktop/supervisord.conf status` in the container shows each part |
 | The program's window does not appear | a fault under Wine | see [Known faults under Wine](#known-faults-under-wine) and `desktop-logs/app-stdout.log` in the prefix |
 | The connector reports no stored sign-in | the session ended or was revoked | sign in again ([Sign-in](sign-in.md)) |
-| An XML package is refused with `DCO01301` | the company's data set uses the new version of the vendor's document store | upload plain document files, and keep the company out of `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` ([Observed](#observed)) |
+| An XML package stays in the folder, the program shows an error dialog with `DCO01301` | the company's data set uses the new version of the vendor's document store | upload plain document files, and keep the company out of `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` ([Observed](#observed)) |
 | Files stay in the watched folder | automatic upload is off, or the program is not signed in | switch on **Automatisch hochladen** after checking ([Sign-in](sign-in.md)) |
 
 ## Known faults under Wine
 
 - **WPF needs fonts in `C:\windows\Fonts`.** In a fresh prefix that folder is empty, and the program dies at its first window (`FontFamily.get_FirstFontFamily`). `setup-fonts.sh` copies Wine's Tahoma and Debian's Liberation and DejaVu fonts there and registers them.
-- The program shows the message "Betriebssystem nicht unterstützt" at every start, with Wine set to Windows 10 and to Windows 11. It can be dismissed.
+- The program shows the message "Betriebssystem nicht unterstützt" at every start, with Wine set to Windows 10 and to Windows 11. It can be dismissed and does not block uploads.
 - The program logs an `ActiveDirectoryOperationException` (`0x8007232b`, no domain) and carries on.
 - The installer's own window needs a person; `/quiet` installs its per-user package without it and logs harmless `0x80070006` pipe errors for its elevated part.
 - Wine keeps credentials with a fixed key instead of DPAPI, see [Security](#security-whoever-can-read-the-wine-volume-can-use-the-sign-in).
@@ -174,19 +174,25 @@ This needs a Windows licence and more resources, about 4 GB of memory and 40 GB 
 
 ## Observed
 
-Observed with version 5.51 of the program and Wine 11.0 (December 2026):
+Observed with version 5.51 of the program and Wine 11.0 (December 2026), with the sign-in made by hand:
 
-- the sign-in with the vendor's phone app completes in Firefox inside the container;
-- plain document files and, on a data set of the previous version of the vendor's document store, the XML package are uploaded unattended within seconds once the program is signed in and its automatic upload is on;
-- the sign-in survives restarts of the program and of the containers, and the re-creation of the containers;
-- on a data set of the new version of the vendor's document store, the XML package is refused (error `DCO01301`), while plain files are uploaded.
+- **Sign-in:** the sign-in with the vendor's phone app completes in Firefox inside the container. It survived a restart and a full re-creation of both containers with the volumes kept.
+- **Automatic upload** is a switch the user sets once in the program's window; it persists across restarts. `desktop-configure-app` writes it off before the first start and never switches it on.
+- **The notice "Betriebssystem nicht unterstützt"** appears at every start and does not block uploads.
+- **Company folders** are created in the program's window after the sign-in, with the naming scheme adviser number - client number chosen there; each company gets one folder per document type its document store offers.
+- **Plain document files** are uploaded unattended: 5 to 11 seconds from the call to the connector to the file in the archive.
+- **XML packages** are picked up from the folder "ohne Belegtyp" without any further folder configuration and, on a data set of the previous version of the vendor's document store, uploaded in about 10 seconds, once in 33 seconds.
+- **On a data set of the new version of the document store**, the package is refused (error `DCO01301`): the file stays in the folder and the program shows an error dialog; plain files are accepted. The conversion to the new version is made by the tax office and cannot be undone. According to the vendor's help, the XML interface is expected for the new version "voraussichtlich ab Q4/2027".
+- **Archive layout:** the program moves each uploaded file to `<archive>/<adviser>-<client>-Archiv/<document type>-Archiv/<name>-<yymmdd>-<hhmmss>.<ext>`.
+- **Logs:** the program writes three logs per day, `final<yyyymmdd>.log` with the results, `state<yyyymmdd>.log` and `details<yyyymmdd>.log`. The status writer copies the final and state logs of the last three days.
 
 ## Not verified
 
+- **Kubernetes** in a real cluster; the manifests are validated against the Kubernetes schemas only.
+- **The program without capabilities and without new privileges**, as both examples start the desktop: the virtual display, the remote view and the status writer run that way, the program itself has not been run that way.
+- **A second desktop** for a second person's sign-in ([Deployment](deployment.md#several-companies)).
 - **Forced updates** of the program under Wine.
 - **How long the sign-in lasts** without a new one; the vendor names 30 days.
-- **The Kubernetes example** has not been run in a cluster; its manifests are validated against the Kubernetes schemas only.
-- **The program without capabilities and without new privileges**, as both examples now start the desktop: the virtual display, the remote view and the status writer run that way, the program itself has not been run that way.
 - **Which network destinations the program needs** beyond HTTPS.
 - **Another Wine build** than the pinned one.
 - **The Windows guest** described above.

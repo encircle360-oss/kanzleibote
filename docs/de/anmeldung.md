@@ -1,4 +1,4 @@
-<!-- translated from docs/en/sign-in.md sha256 0dbffeccf1731b5184d2aca707568e25d14a34bb8633e0f69af83fd6cdb1fd07 -->
+<!-- translated from docs/en/sign-in.md sha256 55be718cd1ca96ea0df332564bedc357bb4fa6bdd7338f523af555ed12732466 -->
 # Anmeldung am Upload-Programm, Schritt für Schritt
 
 [English](../en/sign-in.md)
@@ -49,11 +49,11 @@ Die Schritte verwenden die Compose-Datei aus [Bereitstellung](bereitstellung.md)
 
 1. Im Upload-Programm Berater und Mandant wählen (1).
 2. Den Unternehmensordner anlegen und als Schema für den Ordnernamen **Beraternummer - Mandantennummer** wählen (2). Der Connector findet die Ordner des Unternehmens an diesem Namen, zum Beispiel `29098-55003`.
-3. Den Basisordner beim vorgegebenen `D:\belege` lassen (3). Das Programm legt unter dem Unternehmensordner je Belegtyp einen Unterordner an.
+3. Den Basisordner beim vorgegebenen `D:\belege` lassen (3). Das Programm legt unter dem Unternehmensordner je Belegtyp, den der Belegspeicher des Unternehmens anbietet, einen Unterordner an.
 
    ![Schritte 1 bis 3 für den Unternehmensordner](../bilder/program-company-folder.de.svg)
 
-4. Falls XML-Pakete hochgeladen werden sollen: einen Ordner „ohne Belegtyp" als XML-Schnittstelle einrichten und das Unternehmen auch in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` eintragen. Nur ein Bestand mit der vorigen Version des Belegspeichers des Herstellers nimmt sie an; auf der neuen Version werden sie abgewiesen ([Desktop](desktop.md#beobachtet)).
+4. XML-Pakete brauchen keinen eigenen Ordner: Das Programm holt sie aus dem Ordner „ohne Belegtyp", den es mit dem Unternehmensordner anlegt. Das Unternehmen nur dann in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` eintragen, wenn sein Bestand auf der vorigen Version des Belegspeichers des Herstellers ist; auf der neuen Version werden Pakete abgewiesen ([Desktop](desktop.md#beobachtet)).
 5. **Einstellungen** öffnen (1). Unter „Umgang mit hochgeladenen Belegen" muss **Ablegen** gewählt sein (2), mit dem Ordner `D:\archiv` (3). Auf **Speichern** klicken (4).
 
    ![Schritt 5 in den Einstellungen](../bilder/program-settings.de.svg)
@@ -74,7 +74,7 @@ Der Connector bedient nur die Unternehmen, die seine Konfiguration nennt; als Vo
 
 ## Das automatische Hochladen einschalten
 
-Erst wenn alles geprüft ist: oben rechts **Automatisch hochladen** einschalten (1). Von da an lädt das Programm jede Datei hoch, die der Connector in einen überwachten Ordner legt.
+Erst wenn alles geprüft ist: oben rechts **Automatisch hochladen** einschalten (1). Von da an lädt das Programm jede Datei hoch, die der Connector in einen überwachten Ordner legt. Der Schalter wird einmal gesetzt und bleibt über Neustarts an. Die Meldung „Betriebssystem nicht unterstützt" bei jedem Start hält Uploads nicht auf.
 
 ![Das automatische Hochladen einschalten](../bilder/program-auto-upload.de.svg)
 
@@ -84,3 +84,7 @@ Erst wenn alles geprüft ist: oben rechts **Automatisch hochladen** einschalten 
 - Bei der Kanzlei oder im Online-Belegspeicher des Herstellers prüfen, dass hochgeladene Belege angekommen sind.
 
 **Wichtig:** Wer das Volume `kanzleibote-wine` lesen kann, kann die Anmeldung nutzen. Beschränken Sie den Zugang zur Maschine entsprechend ([Desktop](desktop.md#sicherheit-wer-das-wine-volume-lesen-kann-kann-die-anmeldung-nutzen)).
+
+## Nicht geprüft
+
+Beobachtet mit Version 5.51: die Anmeldung von Hand, dass sie Neustarts und das Neuanlegen der Container übersteht, das unbeaufsichtigte Hochladen unter Wine und der Aufbau der Ablage ([Desktop](desktop.md#beobachtet)). Nicht geprüft: wie lange eine Anmeldung ohne neue hält (der Hersteller nennt 30 Tage), die Anmeldung mit einer SmartCard und diese Schritte auf einem zweiten Desktop.

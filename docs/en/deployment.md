@@ -173,3 +173,7 @@ Everything about the desktop itself is under [Troubleshooting](desktop.md#troubl
 - The remote view and the connector are never published on a public address.
 - One person's sign-in per desktop; a second person's sign-in gets a second desktop with its own volumes ([Several companies](#several-companies)).
 - In the mail shape, the SMTP password is the secret to keep: in `.env` or in a Secret, never in the repository.
+
+## Not verified
+
+The desktop shape with compose was run with the program: sign-in, unattended uploads, restarts and re-creation of the containers ([Desktop](desktop.md#observed)). Not verified: the Kubernetes examples in a real cluster, the program without capabilities and without new privileges as both examples now start it, the second desktop, the mail shape against a real mail server, and forced updates of the program.

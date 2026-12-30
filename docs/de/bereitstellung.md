@@ -1,4 +1,4 @@
-<!-- translated from docs/en/deployment.md sha256 803def5f9a3418d0f34605c8cf54f98cfeffe76bcdd5dea158a2a7fd70970ade -->
+<!-- translated from docs/en/deployment.md sha256 6e1df137d9380179a13b319a6e382658a62197a6ca447ff69163c05dbd4df019 -->
 # Bereitstellung
 
 [English](../en/deployment.md)
@@ -174,3 +174,7 @@ Alles zum Desktop selbst steht unter [Fehlersuche](desktop.md#fehlersuche) auf d
 - Die Fernansicht und der Connector werden nie auf einer öffentlichen Adresse veröffentlicht.
 - Die Anmeldung einer Person je Desktop; die Anmeldung einer zweiten Person bekommt einen zweiten Desktop mit eigenen Volumes ([Mehrere Unternehmen](#mehrere-unternehmen)).
 - In der Mail-Form ist das SMTP-Passwort das Geheimnis, das zu schützen ist: in `.env` oder in einem Secret, nie im Repository.
+
+## Nicht geprüft
+
+Die Desktop-Form mit Compose ist mit dem Programm gelaufen: Anmeldung, unbeaufsichtigte Uploads, Neustarts und Neuanlegen der Container ([Desktop](desktop.md#beobachtet)). Nicht geprüft: die Kubernetes-Beispiele in einem echten Cluster, das Programm ohne Capabilities und ohne neue Rechte, wie beide Beispiele es jetzt starten, der zweite Desktop, die Mail-Form gegen einen echten Mailserver und erzwungene Updates des Programms.

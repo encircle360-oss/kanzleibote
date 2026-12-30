@@ -1,4 +1,4 @@
-<!-- translated from docs/en/desktop.md sha256 b949ffcf9aa52c969010f64ff951ef0d7c2642a4b9c055005b81d473a41f2c52 -->
+<!-- translated from docs/en/desktop.md sha256 def43357f9bb623caa64878478299553ecadb57fe8ba7f33749ea37270954cf6 -->
 # Desktop
 
 [English](../en/desktop.md)
@@ -27,7 +27,7 @@ Der Desktop in `desktop/` ist der Container, in dem ein Unternehmen das kostenlo
 
 - Das Wine-Präfix hat den Modus `700`, seine Registry-Dateien den Modus `600`, Eigentümer ist der Benutzer des Desktops (uid 1000); der Desktop setzt das bei jedem Start.
 - Legen Sie das Volume auf verschlüsselten Speicher, halten Sie es aus geteilten oder unverschlüsselten Sicherungen heraus, und beschränken Sie den Zugang zum Host (root, die Gruppe `docker`) oder zum Namespace und seinen Nodes auf die Personen, die die Anmeldung nutzen dürfen.
-- Der Connector bindet das Wine-Volume nie ein. Der Desktop schreibt, was der Connector wissen darf, in ein eigenes Volume, `kanzleibote-status`: den Stand der Einrichtung, Anzahl und Schreibzeit der Anmeldeeinträge (nie ihre Werte) und Kopien der neuesten Protokolldateien des Programms.
+- Der Connector bindet das Wine-Volume nie ein. Der Desktop schreibt, was der Connector wissen darf, in ein eigenes Volume, `kanzleibote-status`: den Stand der Einrichtung, Anzahl und Schreibzeit der Anmeldeeinträge (nie ihre Werte) und Kopien der final- und state-Protokolle des Programms der letzten drei Tage.
 - Der Connector teilt den Prozess-Namespace des Desktops, damit er sieht, ob das Programm läuft, aber er läuft unter seiner eigenen Benutzer-ID (uid 1001) in der Gruppe des Desktops (gid 1000). Er kann daher die Dateien und die Umgebung der Prozesse des Desktops über `/proc/<pid>/` nicht öffnen. Was der geteilte Namespace ihm noch zeigt, ist, was jede Prozessliste zeigt: Prozess-IDs, Benutzer-IDs, Namen und Befehlszeilen der Prozesse des Desktops. Die Befehlszeilen enthalten kein Geheimnis; das Passwort der Fernansicht wird nur in der Umgebung übergeben.
 - Der Connector erreicht die Dokumente und den Status über die Gruppe: Der Desktop hält die Ordner des Dokumenten-Volumes mit dem setgid-Bit für die Gruppe beschreibbar (Modus `2770`, kein Sticky-Bit, damit das Programm die Dateien, die der Connector abgelegt hat, verschieben und löschen darf), und schreibt die Statusdateien und die kopierten Protokolle nur für die Gruppe lesbar (`0640`, Ordner `2750`).
 - Um die Anmeldung endgültig zu beenden: im Programm abmelden oder die Sitzung in den Kontoeinstellungen des Herstellers widerrufen, dann das Volume löschen.
@@ -87,7 +87,7 @@ Das Programm hält seine Konfiguration als JSON in seinem Einstellungsordner im 
 | Datei | Vom Skript geschrieben | Dem Programm überlassen |
 |---|---|---|
 | `settings.json` | Basisordner `D:\belege`, Ablageordner `D:\archiv`, was nach einem Upload geschieht | alles andere |
-| `DirListWinProps.json` | automatisches Hochladen bei der Anmeldung aus, Fenster maximiert, der Neuigkeiten-Dialog der Version 5.51 als gelesen markiert | alles andere |
+| `DirListWinProps.json` | automatisches Hochladen bei der Anmeldung aus (`turnOnAutomaticUploadOnLogin`; der Nutzer schaltet es einmal im Fenster des Programms ein, und es bleibt an), Fenster maximiert, der Neuigkeiten-Dialog der Version 5.51 als gelesen markiert | alles andere |
 | `repo.json` | nichts | die Mandantenordner und ihre Unterordner je Belegtyp, im Programm nach der Anmeldung angelegt |
 
 `D:` ist das Dokumenten-Volume (`/data/docs`). Umgebung: `APP_AFTER_UPLOAD` = `archive` (Vorgabe) | `delete` | `delete-after-days`, `APP_DELETE_DAYS` (14), `APP_AUTO_UPLOAD` (`off`). Das Programm schreibt diese Dateien neu, während es läuft; um sie später zu ändern, es zuerst anhalten (`supervisorctl -c /etc/desktop/supervisord.conf stop app` im Container), `desktop-configure-app` ausführen und `app` wieder starten.
@@ -119,7 +119,7 @@ Der Desktop schreibt in das Status-Volume, lesbar für den Connector:
 |---|---|
 | `setup.json` | der Stand der Einrichtung beim ersten Start: `not-accepted`, `installing`, `installed` oder `failed`, mit einer Meldung |
 | `session.json` | `credentialEntries` und `credentialWrittenAt` der gespeicherten Anmeldung des Programms, nie ein Wert, und `updatedAt` |
-| `log/` | Kopien der fünf neuesten Protokolldateien des Programms, aus denen der Connector erkennt, ob eine Datei hochgeladen oder abgewiesen wurde |
+| `log/` | Kopien von `final<jjjjmmtt>.log` und `state<jjjjmmtt>.log` des Programms der letzten drei Tage, aus denen der Connector erkennt, ob eine Datei hochgeladen oder abgewiesen wurde |
 
 ## Zeitzone
 
@@ -151,13 +151,13 @@ Das Programm schreibt die Zeiten in sein Protokoll ohne Versatz, in der Zeitzone
 | Die Fernansicht bleibt schwarz oder noVNC verbindet nicht | Programm oder Bildschirm starten noch | eine Minute warten; `supervisorctl -c /etc/desktop/supervisord.conf status` im Container zeigt jeden Teil |
 | Das Fenster des Programms erscheint nicht | ein Fehler unter Wine | siehe [Bekannte Fehler unter Wine](#bekannte-fehler-unter-wine) und `desktop-logs/app-stdout.log` im Präfix |
 | Der Connector meldet keine gespeicherte Anmeldung | die Sitzung ist abgelaufen oder wurde widerrufen | neu anmelden ([Anmeldung](anmeldung.md)) |
-| Ein XML-Paket wird mit `DCO01301` abgewiesen | der Bestand des Unternehmens nutzt die neue Version des Belegspeichers des Herstellers | einfache Belegdateien hochladen und das Unternehmen nicht in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` führen ([Beobachtet](#beobachtet)) |
+| Ein XML-Paket bleibt im Ordner, das Programm zeigt einen Fehlerdialog mit `DCO01301` | der Bestand des Unternehmens nutzt die neue Version des Belegspeichers des Herstellers | einfache Belegdateien hochladen und das Unternehmen nicht in `KANZLEIBOTE_COMPANIES_PREVIOUS_STORE` führen ([Beobachtet](#beobachtet)) |
 | Dateien bleiben im überwachten Ordner liegen | das automatische Hochladen ist aus, oder das Programm ist nicht angemeldet | nach der Prüfung **Automatisch hochladen** einschalten ([Anmeldung](anmeldung.md)) |
 
 ## Bekannte Fehler unter Wine
 
 - **WPF braucht Schriften in `C:\windows\Fonts`.** In einem frischen Präfix ist dieser Ordner leer, und das Programm bricht an seinem ersten Fenster ab (`FontFamily.get_FirstFontFamily`). `setup-fonts.sh` kopiert Tahoma von Wine und die Schriften Liberation und DejaVu von Debian dorthin und trägt sie ein.
-- Das Programm zeigt bei jedem Start die Meldung „Betriebssystem nicht unterstützt", mit Wine auf Windows 10 wie auf Windows 11. Sie lässt sich schließen.
+- Das Programm zeigt bei jedem Start die Meldung „Betriebssystem nicht unterstützt", mit Wine auf Windows 10 wie auf Windows 11. Sie lässt sich schließen und hält Uploads nicht auf.
 - Das Programm protokolliert eine `ActiveDirectoryOperationException` (`0x8007232b`, keine Domäne) und arbeitet weiter.
 - Das eigene Fenster des Installationsprogramms braucht eine Person; `/quiet` installiert sein Paket für den Benutzer ohne es und protokolliert harmlose `0x80070006`-Pipe-Fehler für seinen erhöhten Teil.
 - Wine hält Anmeldeinformationen mit einem festen Schlüssel statt mit DPAPI, siehe [Sicherheit](#sicherheit-wer-das-wine-volume-lesen-kann-kann-die-anmeldung-nutzen).
@@ -175,19 +175,25 @@ Das braucht eine Windows-Lizenz und mehr Ressourcen, etwa 4 GB Arbeitsspeicher u
 
 ## Beobachtet
 
-Beobachtet mit Version 5.51 des Programms und Wine 11.0 (Dezember 2026):
+Beobachtet mit Version 5.51 des Programms und Wine 11.0 (Dezember 2026), mit von Hand vorgenommener Anmeldung:
 
-- die Anmeldung mit der Telefon-App des Herstellers wird in Firefox im Container abgeschlossen;
-- einfache Belegdateien und, auf einem Bestand mit der vorigen Version des Belegspeichers des Herstellers, das XML-Paket werden unbeaufsichtigt binnen Sekunden hochgeladen, sobald das Programm angemeldet und sein automatisches Hochladen eingeschaltet ist;
-- die Anmeldung übersteht Neustarts des Programms und der Container sowie das Neuanlegen der Container;
-- auf einem Bestand mit der neuen Version des Belegspeichers des Herstellers wird das XML-Paket abgewiesen (Fehler `DCO01301`), während einfache Dateien hochgeladen werden.
+- **Anmeldung:** Die Anmeldung mit der Telefon-App des Herstellers wird in Firefox im Container abgeschlossen. Sie überstand einen Neustart und ein vollständiges Neuanlegen beider Container bei erhaltenen Volumes.
+- **Automatisches Hochladen** ist ein Schalter, den der Nutzer einmal im Fenster des Programms setzt; er bleibt über Neustarts erhalten. `desktop-configure-app` schreibt ihn vor dem ersten Start aus und schaltet ihn nie ein.
+- **Die Meldung „Betriebssystem nicht unterstützt"** erscheint bei jedem Start und hält Uploads nicht auf.
+- **Unternehmensordner** werden nach der Anmeldung im Fenster des Programms angelegt, mit dem dort gewählten Namensschema Beraternummer - Mandantennummer; jedes Unternehmen bekommt einen Ordner je Belegtyp, den sein Belegspeicher anbietet.
+- **Einfache Belegdateien** werden unbeaufsichtigt hochgeladen: 5 bis 11 Sekunden vom Aufruf des Connectors bis zur Datei in der Ablage.
+- **XML-Pakete** werden ohne weitere Ordnereinrichtung aus dem Ordner „ohne Belegtyp" abgeholt und auf einem Bestand mit der vorigen Version des Belegspeichers des Herstellers in etwa 10 Sekunden hochgeladen, einmal in 33 Sekunden.
+- **Auf einem Bestand mit der neuen Version des Belegspeichers** wird das Paket abgewiesen (Fehler `DCO01301`): Die Datei bleibt im Ordner, und das Programm zeigt einen Fehlerdialog; einfache Dateien werden angenommen. Die Umstellung auf die neue Version nimmt die Kanzlei vor, und sie lässt sich nicht rückgängig machen. Nach der Hilfe des Herstellers wird die XML-Schnittstelle für die neue Version „voraussichtlich ab Q4/2027" erwartet.
+- **Aufbau der Ablage:** Das Programm verschiebt jede hochgeladene Datei nach `<ablage>/<berater>-<mandant>-Archiv/<belegtyp>-Archiv/<name>-<jjmmtt>-<hhmmss>.<endung>`.
+- **Protokolle:** Das Programm schreibt drei Protokolle je Tag, `final<jjjjmmtt>.log` mit den Ergebnissen, `state<jjjjmmtt>.log` und `details<jjjjmmtt>.log`. Der Status-Schreiber kopiert die final- und state-Protokolle der letzten drei Tage.
 
 ## Nicht geprüft
 
+- **Kubernetes** in einem echten Cluster; die Manifeste sind nur gegen die Kubernetes-Schemata geprüft.
+- **Das Programm ohne Capabilities und ohne neue Rechte**, wie beide Beispiele den Desktop starten: Virtueller Bildschirm, Fernansicht und Status-Schreiber laufen so, das Programm selbst ist so nicht gelaufen.
+- **Ein zweiter Desktop** für die Anmeldung einer zweiten Person ([Bereitstellung](bereitstellung.md#mehrere-unternehmen)).
 - **Erzwungene Updates** des Programms unter Wine.
 - **Wie lange die Anmeldung** ohne neue hält; der Hersteller nennt 30 Tage.
-- **Das Kubernetes-Beispiel** ist in keinem Cluster gelaufen; seine Manifeste sind nur gegen die Kubernetes-Schemata geprüft.
-- **Das Programm ohne Capabilities und ohne neue Rechte**, wie beide Beispiele den Desktop jetzt starten: Virtueller Bildschirm, Fernansicht und Status-Schreiber laufen so, das Programm selbst ist so nicht gelaufen.
 - **Welche Netzziele das Programm** außer HTTPS braucht.
 - **Ein anderer Wine-Build** als der festgelegte.
 - **Der oben beschriebene Windows-Gast.**
