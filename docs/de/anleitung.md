@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 4f2bbef29e0879406047e6068f63ec452a2794c49996b9f89b249e5d28d5db81 -->
+<!-- translated from docs/en/user-guide.md sha256 6151d8c727ee7515b34bfa909a38eff173f0d25dae7f5a00c3eea30b4a76ca18 -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -92,6 +92,16 @@ Kanzleibote > Connector enthält Adresse und Token des Kanzleibote Connectors, e
 Kanzleibote > Belegkennungen listet das Verzeichnis: eine Zeile je Kennung, benannt nach der Kennung selbst, mit Unternehmen, Beleg, dem SHA-256 seiner Dateien, der Übergabe, die sie vergeben hat, und ihrem Status (*Vergeben*, *Übergeben*, *Ersetzt*). Die Datenbank hält eine gültige Kennung je Unternehmen, Beleg und Zweck, welche Erstellungen auch gleichzeitig laufen. Keine Rolle kann eine Kennung von Hand anlegen, ändern oder löschen, und das Löschen oder Umbenennen wird auch dem Administrator verweigert. Ein Beleg zeigt seine Kennungen im Reiter Verbindungen seines Formulars, unter Steuerkanzlei; dem Beleg wird kein Feld hinzugefügt.
 
 ![Das Verzeichnis der Belegkennungen](../bilder/de/document-ids.png)
+
+## Die Seiten für die Kanzlei
+
+Die Personen der Kanzlei sind Website-Benutzer der Site, nie Desk-Benutzer: Sie haben keine Berechtigung auf Handover, File oder einen anderen Datensatz der App, und ein Aufruf von `/api/resource` oder `frappe.client` wird ihnen verweigert.
+
+- **Zugang.** Kanzleibote > Zugang Kanzlei enthält eine Zeile je Person und Unternehmen: den Website-Benutzer, das Unternehmen, *Aktiv* und was die Person selbst einstellen darf: das Festschreiben der Stapel des Unternehmens beim Import und die Benachrichtigung bei einer neuen Übergabe. Ein Desk-Benutzer erhält keine Zeile. Ein Kanzleibote Manager pflegt die Zeilen.
+- **Die Seite** `/tax-office` listet je Unternehmen einer aktiven Zeile die gebuchten Übergaben, der neueste Zeitraum zuerst, jede mit ihren Dateien zum Herunterladen. Sonst zeigt sie nichts von der Site, und ohne Zeile sieht eine Person kein Unternehmen.
+- **Downloads** gehen über eine einzige Methode, die die aktive Zeile der Person für das Unternehmen der Übergabe prüft und dass die Datei zu einer gebuchten Übergabe dieses Unternehmens gehört und noch die ist, die hinausging; eine geratene Übergabe, Zeile oder Dateiadresse wird gleich abgewiesen. Jeder Download wird im Access Log von Frappe mit Person, Übergabe und Datei protokolliert.
+- **Einstellungen.** Wo die Zeile es erlaubt, stellt die Person auf der Seite ein, ob die Stapel des Unternehmens beim Import festgeschrieben werden und ob ihr eine neue reguläre Übergabe des Unternehmens gemailt wird.
+- **Anmeldung mit zweitem Faktor.** Diese Benutzer sehen die Bücher eines Unternehmens, erzwingen Sie für sie daher die Anmeldung mit zweitem Faktor: Schalten Sie in den System Settings die Zwei-Faktor-Authentifizierung ein und haken Sie Two Factor Authentication an einer Rolle an, die jeder Benutzer der Kanzlei hat (eine Rolle ohne Desk-Zugang, die Sie ihnen dafür geben), oder an der Rolle All, um sie für jeden Benutzer der Site zu erzwingen. Die erste Anmeldung fragt dann nach dem zweiten Faktor, und nur wer ihn bestanden hat, erreicht die Seite.
 
 ## Den Zeitraum schließen
 

@@ -92,6 +92,16 @@ Kanzleibote > Document IDs lists the registry: one row per id, named by the id i
 
 ![The registry of document ids](../bilder/en/document-ids.png)
 
+## The pages for the tax office
+
+The people of the tax office are website users of the site, never desk users: they have no permission on Handover, File or any other record of the app, and a call of `/api/resource` or `frappe.client` for them is refused.
+
+- **Access.** Kanzleibote > Tax Office Access holds one row per person and company: the website user, the company, *Enabled*, and what the person may set: the lock on import of the company's batches and the notification on a new hand-over. A desk user takes no row. A Kanzleibote Manager keeps the rows.
+- **The page** `/tax-office` lists, per company of an enabled row, the submitted hand-overs, newest period first, each with its files to download. Nothing else of the site is shown, and a person sees no company without a row.
+- **Downloads** go through one method, which checks the person's enabled row for the hand-over's company and that the file belongs to a submitted hand-over of that company and is still the one that went out; a guessed hand-over, row or file address is refused alike. Every download is logged in Frappe's Access Log with the person, the hand-over and the file.
+- **Preferences.** Where the row allows it, the person sets on the page whether the company's batches are locked on import and whether a new regular hand-over of the company is mailed to them.
+- **Two-factor sign-in.** These users see a company's books, so enforce two-factor sign-in for them: in System Settings turn on Two Factor Authentication, then tick Two Factor Authentication on a role every tax-office user has (a role without desk access that you give them for this), or on the role All to enforce it for every user of the site. The first sign-in then asks for the second factor, and only a person who passed it reaches the page.
+
 ## Close the period
 
 A submitted regular hand-over offers **Create Accounting Period**. After a question it creates an ERPNext Accounting Period for the hand-over's company and period, with the voucher types ERPNext closes, and links it on the hand-over: new or changed vouchers in a handed-over month are then refused by ERPNext. The app never creates one by itself. An Accounting Period cannot end in the future, and it stays when the app is removed.
