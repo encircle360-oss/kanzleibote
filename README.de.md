@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 b7bf3fd5996bd3ce3a36de49f5695235563b839818a020ef29a3b7087a93d930 -->
+<!-- translated from README.md sha256 322fb1ea24586e0634ede819e45c32b720bee29d52918be9ff7f630518093b4c -->
 <div align="center">
 
 # Kanzleibote
@@ -28,7 +28,7 @@ Eine Übergabe kann die Kanzlei auf mehr als einem Weg erreichen. Der erste Übe
 
 - **Die Frappe-App `kanzleibote`** im Wurzelverzeichnis des Repositorys: Sie liest die gebuchten Belege eines Unternehmens und ihre Hauptbucheinträge für einen Zeitraum und baut die Übergabe. Ihr reiner Kern, ohne Frappe, schreibt den Buchungsstapel, das Belegpaket mit seinen Beleg-IDs und die einfachen Belegdateien.
 - **Kanzleibote Connector** in `connector/`: ein kleiner Dienst (Java 25, Spring Boot, GraalVM Native Image), der die Dateien einer Übergabe annimmt, prüft und jede einzeln atomar in den Ordner legt, den das Upload-Programm überwacht. Er meldet für jede Datei, ob sie wartet, hochgeladen oder abgelehnt wurde, mit dem Grund, den das Upload-Programm protokolliert hat.
-- **Der Desktop** in `desktop/`: das Gerüst eines Containers, der das Upload-Programm unter Wine ausführt, mit einer Fernansicht im Browser für die Person, die sich anmeldet. Er enthält keine Datei des Herstellers: Das Programm wird beim ersten Start nur geholt, wenn der Nutzer die Bedingungen des Herstellers annimmt.
+- **Der Desktop** in `desktop/`: ein Container, der das Upload-Programm unter Wine ausführt, mit einer Fernansicht im Browser für die Person, die sich anmeldet. Er enthält keine Datei des Herstellers: Das Programm wird beim ersten Start nur geholt, wenn der Nutzer die Bedingungen des Herstellers annimmt.
 
 ## Was das ist und was nicht
 
@@ -42,7 +42,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 ## Stand
 
-**Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält das Gerüst: Lizenz, Dokumentation, Regeln zum Mitmachen, Linter und die Sicherheitsprüfungen. Connector, Desktop, der Kern der App und die Frappe-Seite folgen in eigenen Pull Requests.
+**Stand: in Entwicklung, noch nicht einsatzbereit.** Dieses Repository enthält die Lizenz, die Dokumentation, die Regeln zum Mitmachen, die Linter und die Sicherheitsprüfungen sowie die hier aufgeführten Teile.
 
 - **Desktop und Beispiele zur Bereitstellung:** der Desktop-Container für das Upload-Programm (keine Dateien des Herstellers; Download erst nach dem Annahmeschalter), die Beispiele zur Bereitstellung für die Desktop-Form und die Mail-Form, jeweils mit Compose und Kubernetes ([Desktop](docs/de/desktop.md), [Bereitstellung](docs/de/bereitstellung.md)). In der CI ohne das Programm des Herstellers gebaut und geprüft; die Kubernetes-Beispiele sind in keinem Cluster gelaufen.
 
@@ -97,7 +97,7 @@ Wer die Projekte nutzt, steht bei ERP-Germany unter [Adopters](https://github.co
 
 ### Professionelle Unterstützung
 
-Für Einführung, die Einrichtung der Übergabe mit einer Kanzlei, Betrieb und Schulung: **hello@encircle360.com**
+Für Hilfe beim Betrieb Ihres eigenen Kanzleiboten für Ihr Unternehmen, bei der Einrichtung der Übergabe mit Ihrer Kanzlei und für Schulungen: **hello@encircle360.com**. Kanzleibote ist kein Dienst, der für andere betrieben wird; jedes Unternehmen betreibt seinen eigenen.
 
 ## Haftungsausschluss
 
