@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 82a9aa687f2fb8acd75a92a2df1cb711cfcee5846c592f0ef707652673a7f8ee -->
+<!-- translated from README.md sha256 30b2481936b194976113b987d095bdab9e86d8e910fffd379945dc582d577120 -->
 <div align="center">
 
 # Kanzleibote
@@ -54,6 +54,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 - **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die nach der Rechnungsnummer benannten einfachen Belegdateien (mit einem Stapel ohne Verknüpfungen für die neue Version des Belegspeichers) und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Ein Stapel mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege; was noch offen ist, steht auf der Seite [Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist).
 - **App, Datenmodell und Übergabe** (`kanzleibote/`): je Unternehmen die Einstellungen Steuerkanzlei mit Konten und Kostenstellen als Verknüpfungen, eine Übergabe je Unternehmen und Zeitraum, die in Hintergrundjobs erstellt und gebucht wird, ihre Ablehnungen mit dem Ausweg zeigt, Freigaben mit Grund annimmt, ihre genaue Eingabe und ihre Dateien aufbewahrt und zum Download anbietet, und das Verzeichnis der Belegkennungen mit einer gültigen Kennung je Beleg, die die Datenbank sicherstellt; die Rollen Kanzleibote Manager und Kanzleibote User, beschränkt durch User Permission auf Company ([Anleitung](docs/de/anleitung.md)). Die Lieferung über den Connector und die Seiten für die Kanzlei folgen.
 - **App, Leseseite** (`kanzleibote/`): die App mit Arbeitsbereich, Eintrag in der Leiste und Infobox; sie baut die Eingabe einer Übergabe für ein Unternehmen und einen Zeitraum aus den gebuchten Sales Invoices, Purchase Invoices, Journal Entries und Payment Entries und ihren Hauptbucheinträgen, macht die Einträge jedes Belegs zu Zeilen gegen seine Partei (oder sein Bankkonto), die ausgeglichen sind und keinen Steuerschlüssel tragen, braucht das unveränderliche Hauptbuch und weist je Beleg ab, was sie nicht ohne Raten übergeben kann ([ERPNext](docs/de/erpnext.md)). Die Unternehmensnummern kommen aus den Einstellungen Steuerkanzlei des Unternehmens.
+- **Kanzleibote Connector:** legt per HTTP übergebene Dateien in den Ordner, den das Upload-Programm überwacht, für jedes erlaubte Unternehmen und meldet je Datei, ob sie wartet, hochgeladen oder abgelehnt ist, mit Grund und Code des Programms ([Doku](docs/de/connector.md)).
 
 ## Voraussetzungen
 

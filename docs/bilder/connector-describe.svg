@@ -1,0 +1,224 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="578" height="3914" viewBox="0 0 578 3914">
+<rect width="578" height="3914" rx="8" fill="#1e2127"/>
+<rect width="578" height="30" rx="8" fill="#2c313a"/>
+<rect y="22" width="578" height="8" fill="#2c313a"/>
+<circle cx="18" cy="15.0" r="6" fill="#e06c75"/>
+<circle cx="38" cy="15.0" r="6" fill="#e5c07b"/>
+<circle cx="58" cy="15.0" r="6" fill="#98c379"/>
+<text x="289.0" y="20.0" fill="#9da5b4" font-family="sans-serif" font-size="13" text-anchor="middle">GET /v1</text>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="16.0" y="60" fill="#dcdfe4">$ curl -H &quot;Authorization: Bearer $TOKEN&quot; http://127.0.0.1:8090/v1</text>
+<text x="16.0" y="78" fill="#dcdfe4">{</text>
+<text x="16.0" y="96" fill="#dcdfe4">  &quot;name&quot;: &quot;Kanzleibote Connector&quot;,</text>
+<text x="16.0" y="114" fill="#dcdfe4">  &quot;version&quot;: &quot;0.1.0-SNAPSHOT&quot;,</text>
+<text x="16.0" y="132" fill="#dcdfe4">  &quot;interface&quot;: 1,</text>
+<text x="16.0" y="150" fill="#dcdfe4">  &quot;modes&quot;: [</text>
+<text x="16.0" y="168" fill="#dcdfe4">    &quot;folder&quot;,</text>
+<text x="16.0" y="186" fill="#dcdfe4">    &quot;mail&quot;</text>
+<text x="16.0" y="204" fill="#dcdfe4">  ],</text>
+<text x="16.0" y="222" fill="#dcdfe4">  &quot;states&quot;: [</text>
+<text x="16.0" y="240" fill="#dcdfe4">    &quot;not_placed&quot;,</text>
+<text x="16.0" y="258" fill="#dcdfe4">    &quot;not_sent&quot;,</text>
+<text x="16.0" y="276" fill="#dcdfe4">    &quot;failed&quot;,</text>
+<text x="16.0" y="294" fill="#dcdfe4">    &quot;interrupted&quot;,</text>
+<text x="16.0" y="312" fill="#dcdfe4">    &quot;placing&quot;,</text>
+<text x="16.0" y="330" fill="#dcdfe4">    &quot;waiting&quot;,</text>
+<text x="16.0" y="348" fill="#dcdfe4">    &quot;sending&quot;,</text>
+<text x="16.0" y="366" fill="#dcdfe4">    &quot;gone&quot;,</text>
+<text x="16.0" y="384" fill="#dcdfe4">    &quot;uploaded&quot;,</text>
+<text x="16.0" y="402" fill="#dcdfe4">    &quot;accepted&quot;</text>
+<text x="16.0" y="420" fill="#dcdfe4">  ],</text>
+<text x="16.0" y="438" fill="#dcdfe4">  &quot;limits&quot;: {</text>
+<text x="16.0" y="456" fill="#dcdfe4">    &quot;max_file_bytes&quot;: 20971520,</text>
+<text x="16.0" y="474" fill="#dcdfe4">    &quot;max_zip_entries&quot;: 5000,</text>
+<text x="16.0" y="492" fill="#dcdfe4">    &quot;max_filename_length&quot;: 180,</text>
+<text x="16.0" y="510" fill="#dcdfe4">    &quot;max_mail_bytes&quot;: 20971520,</text>
+<text x="16.0" y="528" fill="#dcdfe4">    &quot;max_mail_attachments&quot;: 10</text>
+<text x="16.0" y="546" fill="#dcdfe4">  },</text>
+<text x="16.0" y="564" fill="#dcdfe4">  &quot;kinds&quot;: [</text>
+<text x="16.0" y="582" fill="#dcdfe4">    {</text>
+<text x="16.0" y="600" fill="#dcdfe4">      &quot;kind&quot;: &quot;invoice-in&quot;,</text>
+<text x="16.0" y="618" fill="#dcdfe4">      &quot;accepts&quot;: [</text>
+<text x="16.0" y="636" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="654" fill="#dcdfe4">        &quot;png&quot;,</text>
+<text x="16.0" y="672" fill="#dcdfe4">        &quot;gif&quot;,</text>
+<text x="16.0" y="690" fill="#dcdfe4">        &quot;jpg&quot;,</text>
+<text x="16.0" y="708" fill="#dcdfe4">        &quot;jpeg&quot;,</text>
+<text x="16.0" y="726" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="744" fill="#dcdfe4">        &quot;tiff&quot;,</text>
+<text x="16.0" y="762" fill="#dcdfe4">        &quot;xml&quot;,</text>
+<text x="16.0" y="780" fill="#dcdfe4">        &quot;zip&quot;</text>
+<text x="16.0" y="798" fill="#dcdfe4">      ],</text>
+<text x="16.0" y="816" fill="#dcdfe4">      &quot;zip&quot;: &quot;unpacked&quot;,</text>
+<text x="16.0" y="834" fill="#dcdfe4">      &quot;mail_accepts&quot;: [</text>
+<text x="16.0" y="852" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="870" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="888" fill="#dcdfe4">        &quot;tiff&quot;</text>
+<text x="16.0" y="906" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="924" fill="#dcdfe4">    },</text>
+<text x="16.0" y="942" fill="#dcdfe4">    {</text>
+<text x="16.0" y="960" fill="#dcdfe4">      &quot;kind&quot;: &quot;invoice-out&quot;,</text>
+<text x="16.0" y="978" fill="#dcdfe4">      &quot;accepts&quot;: [</text>
+<text x="16.0" y="996" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="1014" fill="#dcdfe4">        &quot;png&quot;,</text>
+<text x="16.0" y="1032" fill="#dcdfe4">        &quot;gif&quot;,</text>
+<text x="16.0" y="1050" fill="#dcdfe4">        &quot;jpg&quot;,</text>
+<text x="16.0" y="1068" fill="#dcdfe4">        &quot;jpeg&quot;,</text>
+<text x="16.0" y="1086" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="1104" fill="#dcdfe4">        &quot;tiff&quot;,</text>
+<text x="16.0" y="1122" fill="#dcdfe4">        &quot;xml&quot;,</text>
+<text x="16.0" y="1140" fill="#dcdfe4">        &quot;zip&quot;</text>
+<text x="16.0" y="1158" fill="#dcdfe4">      ],</text>
+<text x="16.0" y="1176" fill="#dcdfe4">      &quot;zip&quot;: &quot;unpacked&quot;,</text>
+<text x="16.0" y="1194" fill="#dcdfe4">      &quot;mail_accepts&quot;: [</text>
+<text x="16.0" y="1212" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="1230" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="1248" fill="#dcdfe4">        &quot;tiff&quot;</text>
+<text x="16.0" y="1266" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="1284" fill="#dcdfe4">    },</text>
+<text x="16.0" y="1302" fill="#dcdfe4">    {</text>
+<text x="16.0" y="1320" fill="#dcdfe4">      &quot;kind&quot;: &quot;cash&quot;,</text>
+<text x="16.0" y="1338" fill="#dcdfe4">      &quot;accepts&quot;: [</text>
+<text x="16.0" y="1356" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="1374" fill="#dcdfe4">        &quot;png&quot;,</text>
+<text x="16.0" y="1392" fill="#dcdfe4">        &quot;gif&quot;,</text>
+<text x="16.0" y="1410" fill="#dcdfe4">        &quot;jpg&quot;,</text>
+<text x="16.0" y="1428" fill="#dcdfe4">        &quot;jpeg&quot;,</text>
+<text x="16.0" y="1446" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="1464" fill="#dcdfe4">        &quot;tiff&quot;,</text>
+<text x="16.0" y="1482" fill="#dcdfe4">        &quot;xml&quot;,</text>
+<text x="16.0" y="1500" fill="#dcdfe4">        &quot;zip&quot;</text>
+<text x="16.0" y="1518" fill="#dcdfe4">      ],</text>
+<text x="16.0" y="1536" fill="#dcdfe4">      &quot;zip&quot;: &quot;unpacked&quot;,</text>
+<text x="16.0" y="1554" fill="#dcdfe4">      &quot;mail_accepts&quot;: [</text>
+<text x="16.0" y="1572" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="1590" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="1608" fill="#dcdfe4">        &quot;tiff&quot;</text>
+<text x="16.0" y="1626" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="1644" fill="#dcdfe4">    },</text>
+<text x="16.0" y="1662" fill="#dcdfe4">    {</text>
+<text x="16.0" y="1680" fill="#dcdfe4">      &quot;kind&quot;: &quot;other&quot;,</text>
+<text x="16.0" y="1698" fill="#dcdfe4">      &quot;accepts&quot;: [</text>
+<text x="16.0" y="1716" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="1734" fill="#dcdfe4">        &quot;png&quot;,</text>
+<text x="16.0" y="1752" fill="#dcdfe4">        &quot;gif&quot;,</text>
+<text x="16.0" y="1770" fill="#dcdfe4">        &quot;jpg&quot;,</text>
+<text x="16.0" y="1788" fill="#dcdfe4">        &quot;jpeg&quot;,</text>
+<text x="16.0" y="1806" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="1824" fill="#dcdfe4">        &quot;tiff&quot;,</text>
+<text x="16.0" y="1842" fill="#dcdfe4">        &quot;xml&quot;,</text>
+<text x="16.0" y="1860" fill="#dcdfe4">        &quot;zip&quot;</text>
+<text x="16.0" y="1878" fill="#dcdfe4">      ],</text>
+<text x="16.0" y="1896" fill="#dcdfe4">      &quot;zip&quot;: &quot;unpacked&quot;,</text>
+<text x="16.0" y="1914" fill="#dcdfe4">      &quot;mail_accepts&quot;: [</text>
+<text x="16.0" y="1932" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="1950" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="1968" fill="#dcdfe4">        &quot;tiff&quot;</text>
+<text x="16.0" y="1986" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="2004" fill="#dcdfe4">    },</text>
+<text x="16.0" y="2022" fill="#dcdfe4">    {</text>
+<text x="16.0" y="2040" fill="#dcdfe4">      &quot;kind&quot;: &quot;bank-statement&quot;,</text>
+<text x="16.0" y="2058" fill="#dcdfe4">      &quot;accepts&quot;: [</text>
+<text x="16.0" y="2076" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="2094" fill="#dcdfe4">        &quot;png&quot;,</text>
+<text x="16.0" y="2112" fill="#dcdfe4">        &quot;gif&quot;,</text>
+<text x="16.0" y="2130" fill="#dcdfe4">        &quot;jpg&quot;,</text>
+<text x="16.0" y="2148" fill="#dcdfe4">        &quot;jpeg&quot;,</text>
+<text x="16.0" y="2166" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="2184" fill="#dcdfe4">        &quot;tiff&quot;,</text>
+<text x="16.0" y="2202" fill="#dcdfe4">        &quot;xml&quot;,</text>
+<text x="16.0" y="2220" fill="#dcdfe4">        &quot;zip&quot;</text>
+<text x="16.0" y="2238" fill="#dcdfe4">      ],</text>
+<text x="16.0" y="2256" fill="#dcdfe4">      &quot;zip&quot;: &quot;unpacked&quot;,</text>
+<text x="16.0" y="2274" fill="#dcdfe4">      &quot;mail_accepts&quot;: [</text>
+<text x="16.0" y="2292" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="2310" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="2328" fill="#dcdfe4">        &quot;tiff&quot;</text>
+<text x="16.0" y="2346" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="2364" fill="#dcdfe4">    },</text>
+<text x="16.0" y="2382" fill="#dcdfe4">    {</text>
+<text x="16.0" y="2400" fill="#dcdfe4">      &quot;kind&quot;: &quot;credit-note-in&quot;,</text>
+<text x="16.0" y="2418" fill="#dcdfe4">      &quot;accepts&quot;: [</text>
+<text x="16.0" y="2436" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="2454" fill="#dcdfe4">        &quot;png&quot;,</text>
+<text x="16.0" y="2472" fill="#dcdfe4">        &quot;gif&quot;,</text>
+<text x="16.0" y="2490" fill="#dcdfe4">        &quot;jpg&quot;,</text>
+<text x="16.0" y="2508" fill="#dcdfe4">        &quot;jpeg&quot;,</text>
+<text x="16.0" y="2526" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="2544" fill="#dcdfe4">        &quot;tiff&quot;,</text>
+<text x="16.0" y="2562" fill="#dcdfe4">        &quot;xml&quot;,</text>
+<text x="16.0" y="2580" fill="#dcdfe4">        &quot;zip&quot;</text>
+<text x="16.0" y="2598" fill="#dcdfe4">      ],</text>
+<text x="16.0" y="2616" fill="#dcdfe4">      &quot;zip&quot;: &quot;unpacked&quot;,</text>
+<text x="16.0" y="2634" fill="#dcdfe4">      &quot;mail_accepts&quot;: [</text>
+<text x="16.0" y="2652" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="2670" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="2688" fill="#dcdfe4">        &quot;tiff&quot;</text>
+<text x="16.0" y="2706" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="2724" fill="#dcdfe4">    },</text>
+<text x="16.0" y="2742" fill="#dcdfe4">    {</text>
+<text x="16.0" y="2760" fill="#dcdfe4">      &quot;kind&quot;: &quot;no-type&quot;,</text>
+<text x="16.0" y="2778" fill="#dcdfe4">      &quot;accepts&quot;: [</text>
+<text x="16.0" y="2796" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="2814" fill="#dcdfe4">        &quot;png&quot;,</text>
+<text x="16.0" y="2832" fill="#dcdfe4">        &quot;gif&quot;,</text>
+<text x="16.0" y="2850" fill="#dcdfe4">        &quot;jpg&quot;,</text>
+<text x="16.0" y="2868" fill="#dcdfe4">        &quot;jpeg&quot;,</text>
+<text x="16.0" y="2886" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="2904" fill="#dcdfe4">        &quot;tiff&quot;,</text>
+<text x="16.0" y="2922" fill="#dcdfe4">        &quot;xml&quot;,</text>
+<text x="16.0" y="2940" fill="#dcdfe4">        &quot;zip&quot;</text>
+<text x="16.0" y="2958" fill="#dcdfe4">      ],</text>
+<text x="16.0" y="2976" fill="#dcdfe4">      &quot;zip&quot;: &quot;unpacked&quot;,</text>
+<text x="16.0" y="2994" fill="#dcdfe4">      &quot;mail_accepts&quot;: [</text>
+<text x="16.0" y="3012" fill="#dcdfe4">        &quot;pdf&quot;,</text>
+<text x="16.0" y="3030" fill="#dcdfe4">        &quot;tif&quot;,</text>
+<text x="16.0" y="3048" fill="#dcdfe4">        &quot;tiff&quot;</text>
+<text x="16.0" y="3066" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="3084" fill="#dcdfe4">    },</text>
+<text x="16.0" y="3102" fill="#dcdfe4">    {</text>
+<text x="16.0" y="3120" fill="#dcdfe4">      &quot;kind&quot;: &quot;package&quot;,</text>
+<text x="16.0" y="3138" fill="#dcdfe4">      &quot;accepts&quot;: [</text>
+<text x="16.0" y="3156" fill="#dcdfe4">        &quot;zip&quot;</text>
+<text x="16.0" y="3174" fill="#dcdfe4">      ],</text>
+<text x="16.0" y="3192" fill="#dcdfe4">      &quot;zip&quot;: &quot;placed unopened, with document.xml at its root&quot;</text>
+<text x="16.0" y="3210" fill="#dcdfe4">    }</text>
+<text x="16.0" y="3228" fill="#dcdfe4">  ],</text>
+<text x="16.0" y="3246" fill="#dcdfe4">  &quot;companies&quot;: [</text>
+<text x="16.0" y="3264" fill="#dcdfe4">    {</text>
+<text x="16.0" y="3282" fill="#dcdfe4">      &quot;company&quot;: &quot;1001-1&quot;,</text>
+<text x="16.0" y="3300" fill="#dcdfe4">      &quot;kinds&quot;: [</text>
+<text x="16.0" y="3318" fill="#dcdfe4">        {</text>
+<text x="16.0" y="3336" fill="#dcdfe4">          &quot;kind&quot;: &quot;invoice-in&quot;,</text>
+<text x="16.0" y="3354" fill="#dcdfe4">          &quot;mode&quot;: &quot;folder&quot;</text>
+<text x="16.0" y="3372" fill="#dcdfe4">        },</text>
+<text x="16.0" y="3390" fill="#dcdfe4">        {</text>
+<text x="16.0" y="3408" fill="#dcdfe4">          &quot;kind&quot;: &quot;bank-statement&quot;,</text>
+<text x="16.0" y="3426" fill="#dcdfe4">          &quot;mode&quot;: &quot;folder&quot;</text>
+<text x="16.0" y="3444" fill="#dcdfe4">        },</text>
+<text x="16.0" y="3462" fill="#dcdfe4">        {</text>
+<text x="16.0" y="3480" fill="#dcdfe4">          &quot;kind&quot;: &quot;no-type&quot;,</text>
+<text x="16.0" y="3498" fill="#dcdfe4">          &quot;mode&quot;: &quot;folder&quot;</text>
+<text x="16.0" y="3516" fill="#dcdfe4">        }</text>
+<text x="16.0" y="3534" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="3552" fill="#dcdfe4">    },</text>
+<text x="16.0" y="3570" fill="#dcdfe4">    {</text>
+<text x="16.0" y="3588" fill="#dcdfe4">      &quot;company&quot;: &quot;29098-55003&quot;,</text>
+<text x="16.0" y="3606" fill="#dcdfe4">      &quot;kinds&quot;: [</text>
+<text x="16.0" y="3624" fill="#dcdfe4">        {</text>
+<text x="16.0" y="3642" fill="#dcdfe4">          &quot;kind&quot;: &quot;invoice-in&quot;,</text>
+<text x="16.0" y="3660" fill="#dcdfe4">          &quot;mode&quot;: &quot;mail&quot;</text>
+<text x="16.0" y="3678" fill="#dcdfe4">        },</text>
+<text x="16.0" y="3696" fill="#dcdfe4">        {</text>
+<text x="16.0" y="3714" fill="#dcdfe4">          &quot;kind&quot;: &quot;credit-note-in&quot;,</text>
+<text x="16.0" y="3732" fill="#dcdfe4">          &quot;mode&quot;: &quot;folder&quot;</text>
+<text x="16.0" y="3750" fill="#dcdfe4">        },</text>
+<text x="16.0" y="3768" fill="#dcdfe4">        {</text>
+<text x="16.0" y="3786" fill="#dcdfe4">          &quot;kind&quot;: &quot;no-type&quot;,</text>
+<text x="16.0" y="3804" fill="#dcdfe4">          &quot;mode&quot;: &quot;folder&quot;</text>
+<text x="16.0" y="3822" fill="#dcdfe4">        }</text>
+<text x="16.0" y="3840" fill="#dcdfe4">      ]</text>
+<text x="16.0" y="3858" fill="#dcdfe4">    }</text>
+<text x="16.0" y="3876" fill="#dcdfe4">  ]</text>
+<text x="16.0" y="3894" fill="#dcdfe4">}</text>
+</g></svg>
