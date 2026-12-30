@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="696" height="134" viewBox="0 0 696 134">
+<rect width="696" height="134" rx="8" fill="#1e2127"/>
+<rect width="696" height="30" rx="8" fill="#2c313a"/>
+<rect y="22" width="696" height="8" fill="#2c313a"/>
+<circle cx="18" cy="15.0" r="6" fill="#e06c75"/>
+<circle cx="38" cy="15.0" r="6" fill="#e5c07b"/>
+<circle cx="58" cy="15.0" r="6" fill="#98c379"/>
+<text x="348.0" y="20.0" fill="#9da5b4" font-family="sans-serif" font-size="13" text-anchor="middle">kanzleibote-format</text>
+<g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="16.0" y="60" fill="#98c379">$</text>
+<text x="24.4" y="60" fill="#dcdfe4"> kanzleibote-format build period-2026-11/input-refused.json --out out2</text>
+<text x="16.0" y="78" fill="#dcdfe4">Refused. Nothing was written.</text>
+<text x="16.0" y="96" fill="#dcdfe4">  - vouchers[1]: currency &#x27;USD&#x27; is not supported (EUR only)</text>
+<text x="16.0" y="114" fill="#dcdfe4">  - bookings[0]: date 2026-10-31 lies outside the period 2026-11-01..2026-11-30</text>
+</g></svg>

@@ -1,0 +1,80 @@
+{
+  "format": "kanzleibote-handover/1",
+  "purpose": "test",
+  "period": "test-2026-12",
+  "date_from": "2026-12-01",
+  "date_to": "2026-12-31",
+  "company": {
+    "name": "Test",
+    "adviser_number": 1001,
+    "client_number": 1,
+    "fiscal_year_start": "2026-01-01",
+    "account_length": 4,
+    "chart": "SKR03",
+    "automatic_accounts": ["3300", "3400", "8300", "8400"],
+    "tax_accounts": ["1571", "1576", "1771", "1776"]
+  },
+  "batch": {
+    "description": "TEST NICHT BUCHEN",
+    "lock": false
+  },
+  "documents": {
+    "state": "inbox"
+  },
+  "package": {
+    "generating_system": "TEST Kanzleibote",
+    "repository": {
+      "category": "TEST Upload 2026-12-30",
+      "folders": {
+        "incoming_invoice": "TEST nicht buchen",
+        "outgoing_invoice": "TEST nicht buchen",
+        "other": "TEST nicht buchen"
+      }
+    }
+  },
+  "vouchers": [
+    {
+      "id": "TEST-1",
+      "kind": "incoming_invoice",
+      "number": "TEST-ER-0001",
+      "date": "2026-12-30",
+      "partner_name": "Test Lieferant (Beispiel)",
+      "partner_account": "70001",
+      "net_amount": "1.03",
+      "tax_amount": "0.20",
+      "gross_amount": "1.23",
+      "file": "pdfs/TEST_ER_0001.pdf"
+    },
+    {
+      "id": "TEST-2",
+      "kind": "outgoing_invoice",
+      "number": "TEST-AR-0001",
+      "date": "2026-12-30",
+      "partner_name": "Test Kunde (Beispiel)",
+      "partner_account": "10001",
+      "net_amount": "1.97",
+      "tax_amount": "0.37",
+      "gross_amount": "2.34",
+      "file": "pdfs/TEST_AR_0001.pdf"
+    },
+    {
+      "id": "TEST-3",
+      "kind": "other",
+      "number": "TEST-SO-0001",
+      "date": "2026-12-30",
+      "partner_name": "Testbeleg (Beispiel)",
+      "gross_amount": "3.45",
+      "file": "pdfs/TEST_SO_0001.pdf"
+    }
+  ],
+  "bookings": [
+    {"voucher": "TEST-1", "amount": "1.03", "side": "S", "account": "4930", "contra_account": "70001",
+     "date": "2026-12-30", "text": "TEST – nicht buchen ER-0001"},
+    {"voucher": "TEST-1", "amount": "0.20", "side": "S", "account": "1576", "contra_account": "70001",
+     "date": "2026-12-30", "text": "TEST – nicht buchen ER-0001 VSt"},
+    {"voucher": "TEST-2", "amount": "2.34", "side": "S", "account": "10001", "contra_account": "8400",
+     "date": "2026-12-30", "text": "TEST – nicht buchen AR-0001"},
+    {"voucher": "TEST-3", "amount": "3.45", "side": "S", "account": "4970", "contra_account": "1200",
+     "date": "2026-12-30", "text": "TEST – nicht buchen SO-0001"}
+  ]
+}

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<archive xmlns="http://xml.datev.de/bedi/tps/document/v06.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://xml.datev.de/bedi/tps/document/v06.0 Document_v060.xsd" version="6.0" generatingSystem="Kanzleibote">
+  <header>
+    <date>2026-12-01T09:00:00</date>
+  </header>
+  <content>
+    <document guid="AF62CA47-C148-4C22-BEC1-7B6573A01B4C" type="1" processID="2">
+      <description>Papierwaren Fiktiv GmbH</description>
+      <keywords>Belegnr. ER-2026-0041; Datum 03.11.2026; Betrag 119,00 EUR; Papierwaren Fiktiv GmbH; Konto 70001; fällig 03.12.2026</keywords>
+      <extension xsi:type="File" name="ER_2026_0041_AF62CA47_1.pdf"/>
+      <repository>
+        <level id="1" name="Buchhaltung Export"/>
+        <level id="2" name="Eingangsrechnungen"/>
+        <level id="3" name="2026-11"/>
+      </repository>
+    </document>
+    <document guid="79077079-AE5A-4419-A1D1-55B93149CBB7" type="1" processID="2">
+      <description>Fachbuch &amp; Software Erfunden KG</description>
+      <keywords>Belegnr. ER-2026-0042; Datum 10.11.2026; Betrag 172,50 EUR; Fachbuch &amp; Software Erfunden KG; Konto 70002</keywords>
+      <extension xsi:type="File" name="ER_2026_0042_79077079_1.pdf"/>
+      <extension xsi:type="File" name="ER_2026_0042_79077079_2.pdf"/>
+      <repository>
+        <level id="1" name="Buchhaltung Export"/>
+        <level id="2" name="Eingangsrechnungen"/>
+        <level id="3" name="2026-11"/>
+      </repository>
+    </document>
+    <document guid="11C5BCCC-FE6E-498E-B7E7-57F293984B7D" type="2" processID="2">
+      <description>Müller &amp; Söhne Beispiel OHG</description>
+      <keywords>Belegnr. AR-2026-0107; Datum 18.11.2026; Betrag 1190,00 EUR; Müller &amp; Söhne Beispiel OHG; Konto 10001; fällig 02.12.2026</keywords>
+      <extension xsi:type="File" name="AR_2026_0107_11C5BCCC_1.pdf"/>
+      <repository>
+        <level id="1" name="Buchhaltung Export"/>
+        <level id="2" name="Ausgangsrechnungen"/>
+        <level id="3" name="2026-11"/>
+      </repository>
+    </document>
+    <document guid="62751BF9-7925-43DC-922F-ADA44F9F2D88" processID="2">
+      <description>Kontoauszug Beispielbank 11/2026</description>
+      <keywords>Belegnr. BK-2026-0011; Datum 30.11.2026; Betrag 12,50 EUR; Kontoauszug Beispielbank 11/2026</keywords>
+      <extension xsi:type="File" name="BK_2026_0011_62751BF9_1.pdf"/>
+      <repository>
+        <level id="1" name="Buchhaltung Export"/>
+        <level id="2" name="Sonstige Belege"/>
+        <level id="3" name="2026-11"/>
+      </repository>
+    </document>
+  </content>
+</archive>

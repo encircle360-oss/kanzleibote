@@ -32,6 +32,10 @@ Kanzleibote is independent of DATEV eG and contains no file of DATEV: no program
 
 ## Pages
 
+- [The format package](format-package.md): a guide to kanzleibote-format and its command line, with examples
+- [Hand-over](handover.md): what the files contain, what the formats demand, the decisions taken and what is not verified
+- [Input format](input-format.md): the neutral input of the format package, field by field, and its compatibility rule
+- [ERPNext](erpnext.md): what the app reads, the rule from ledger entries to rows, what it refuses and where the company numbers are proposed to live
 - [Development](development.md): tests, linters, translations and how a change reaches `main`
 - [Desktop](desktop.md): the container for the upload program, its acceptance switch and the security of its Wine volume
 - [Sign-in](sign-in.md): the sign-in to the upload program, step by step

@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 322fb1ea24586e0634ede819e45c32b720bee29d52918be9ff7f630518093b4c -->
+<!-- translated from README.md sha256 0ffea91def5879749992846736ec4220e628804c5fd533677b25abc45a91ff97 -->
 <div align="center">
 
 # Kanzleibote
@@ -20,13 +20,20 @@ Teil von [ERP-Germany](https://github.com/encircle360-oss/erp-germany), dem frei
 
 > **Stand: in Entwicklung, noch nicht einsatzbereit.** Kanzleibote steht vor 1.0 und ist noch nicht im regelmäßigen Einsatz. Was es schon gibt, steht unter [Stand](#stand).
 
+**Welcher Teil wofür:**
+
+- **Ich nutze ERPNext:** die Frappe-App `kanzleibote`, die jede Übergabe aus den eigenen Datensätzen von ERPNext baut.
+- **Ich habe ein anderes System und will Belege über HTTP übergeben:** Kanzleibote Connector mit dem Desktop. Der Connector legt die Dateien in den Ordner, den Ihre eigene Kopie des Upload-Programms des Herstellers überwacht; er ist keine Schnittstelle des oder zum Dienst des Herstellers, und jedes Unternehmen betreibt ihn für sich selbst mit seiner eigenen persönlichen Anmeldung.
+- **Ich brauche nur die Dateien (Paket und Stapel) und lade sie selbst hoch:** das Formatpaket [kanzleibote-format](format/README.md) und seine Kommandozeile, für sich installiert, aus einer neutralen JSON-Eingabe.
+
 Kanzleibote übergibt die Buchhaltung eines Unternehmens an seine Steuerkanzlei. Viele deutsche Kanzleien arbeiten mit den Programmen der DATEV eG; sie übernehmen die Buchungen eines Zeitraums als Buchungsstapel im DATEV-Format, einer Datei, die sie importieren, und lesen die Belegbilder im Belegspeicher des Unternehmens bei DATEV. Kanzleibote baut beides aus den eigenen Datensätzen von ERPNext: je Zeitraum eine Übergabe mit dem Stapel, den Belegbildern und einer Beleg-ID je Beleg, die jede Buchung mit ihrem Bild verknüpft. „Bote“ steht für den Überbringer; der Name folgt der Benennung der Schwesterprojekte.
 
 Eine Übergabe kann die Kanzlei auf mehr als einem Weg erreichen. Der erste Übergabeweg ist das Hochladen der Belegbilder mit dem kostenlosen Windows-Upload-Programm des Herstellers, das jedes Unternehmen selbst betreibt, mit seiner eigenen persönlichen Anmeldung, in einem Container neben seinem ERPNext. Weitere, etwa ein Herunterladen durch eine Person, sollen nach demselben Muster folgen.
 
 ## Woraus Kanzleibote besteht
 
-- **Die Frappe-App `kanzleibote`** im Wurzelverzeichnis des Repositorys: Sie liest die gebuchten Belege eines Unternehmens und ihre Hauptbucheinträge für einen Zeitraum und baut die Übergabe. Ihr reiner Kern, ohne Frappe, schreibt den Buchungsstapel, das Belegpaket mit seinen Beleg-IDs und die einfachen Belegdateien.
+- **Die Frappe-App `kanzleibote`** im Wurzelverzeichnis des Repositorys: Sie liest die gebuchten Belege eines Unternehmens und ihre Hauptbucheinträge für einen Zeitraum und baut die Übergabe. Sie baut die neutrale Eingabe des Formatpakets und überlässt ihm die Dateien.
+- **Das Formatpaket kanzleibote-format** in `format/`: ein eigenes Python-Paket mit Kommandozeile, ohne Frappe, das aus einer neutralen JSON-Eingabe den Buchungsstapel, das Belegpaket mit seinen Beleg-IDs und die einfachen Belegdateien schreibt ([Eingabeformat](docs/de/eingabeformat.md)).
 - **Kanzleibote Connector** in `connector/`: ein kleiner Dienst (Java 25, Spring Boot, GraalVM Native Image), der die Dateien einer Übergabe annimmt, prüft und jede einzeln atomar in den Ordner legt, den das Upload-Programm überwacht. Er meldet für jede Datei, ob sie wartet, hochgeladen oder abgelehnt wurde, mit dem Grund, den das Upload-Programm protokolliert hat.
 - **Der Desktop** in `desktop/`: ein Container, der das Upload-Programm unter Wine ausführt, mit einer Fernansicht im Browser für die Person, die sich anmeldet. Er enthält keine Datei des Herstellers: Das Programm wird beim ersten Start nur geholt, wenn der Nutzer die Bedingungen des Herstellers annimmt.
 
@@ -46,14 +53,21 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 
 - **Desktop und Beispiele zur Bereitstellung:** der Desktop-Container für das Upload-Programm (keine Dateien des Herstellers; Download erst nach dem Annahmeschalter), die Beispiele zur Bereitstellung für die Desktop-Form und die Mail-Form, jeweils mit Compose und Kubernetes ([Desktop](docs/de/desktop.md), [Bereitstellung](docs/de/bereitstellung.md)). In der CI ohne das Programm des Herstellers gebaut und geprüft; die Kubernetes-Beispiele sind in keinem Cluster gelaufen.
 
+- **Formatpaket** (`format/`): der Buchungsstapel, das Belegpaket mit Beleg-IDs, die nach der Rechnungsnummer benannten einfachen Belegdateien (mit einem Stapel ohne Verknüpfungen für die neue Version des Belegspeichers) und der Stand der Beleg-IDs, aus dem Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`; ohne Bench getestet, gegen das Schema des Herstellers, wo es sich holen lässt. Ein Stapel mit Verknüpfungen wurde in einer Kanzlei importiert und öffnete seine Belege; was noch offen ist, steht auf der Seite [Übergabe](docs/de/uebergabe.md#was-nicht-geprüft-ist).
+- **App, Leseseite** (`kanzleibote/`): die App mit Arbeitsbereich, Eintrag in der Leiste und Infobox, ohne DocType oder Custom Field; sie baut die Eingabe einer Übergabe für ein Unternehmen und einen Zeitraum aus den gebuchten Sales Invoices, Purchase Invoices, Journal Entries und Payment Entries und ihren Hauptbucheinträgen, macht die Einträge jedes Belegs zu Zeilen gegen seine Partei (oder sein Bankkonto), die ausgeglichen sind und keinen Steuerschlüssel tragen, braucht das unveränderliche Hauptbuch und weist je Beleg ab, was sie nicht ohne Raten übergeben kann ([ERPNext](docs/de/erpnext.md)). Die Unternehmensnummern sind ein ausdrückliches Argument, bis ihr Datensatz gebaut ist; eine Oberfläche gibt es noch nicht.
+
 ## Voraussetzungen
 
-- Frappe 16 und ERPNext 16. Unterstützt wird nur die aktuelle Hauptversion.
+- Frappe 16 und ERPNext 16, jeweils mindestens 16.52.0 (das Entfernen der App nutzt eine Funktion der Leiste, die Frappe ab 16.52.0 hat); Installation und Migration weisen ältere Versionen ab. Unterstützt wird nur die aktuelle Hauptversion.
 - Python 3.14 für die App; Java 25 und GraalVM zum Bauen des Connectors; eine Container-Laufzeit für den Desktop.
 
 ## Dokumentation
 
 - [Überblick](docs/de/index.md): was eine Übergabe ist und wie die Teile zusammenpassen
+- [Das Formatpaket](docs/de/formatpaket.md): eine Anleitung zu kanzleibote-format und seiner Kommandozeile, mit Beispielen
+- [Übergabe](docs/de/uebergabe.md): was die Dateien enthalten, was die Formate verlangen, die getroffenen Entscheidungen und was nicht geprüft ist
+- [Eingabeformat](docs/de/eingabeformat.md): die neutrale Eingabe des Formatpakets, Feld für Feld, und ihre Kompatibilitätsregel
+- [ERPNext](docs/de/erpnext.md): was die App liest, die Regel von Hauptbucheinträgen zu Zeilen, was sie abweist und wo die Unternehmensnummern ihren Platz haben sollen
 - [Entwicklung](docs/de/entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt
 - [Haftungsausschluss](docs/de/haftungsausschluss.md): keine Gewährleistung, keine Steuerberatung, die Bedingungen des Herstellers und die Verantwortung für jede Übergabe
 - [Mitmachen](CONTRIBUTING.md), [Hinweise für Coding-Agenten](AGENTS.md), [Sicherheit](SECURITY.md)

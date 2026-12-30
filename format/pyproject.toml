@@ -1,0 +1,67 @@
+[project]
+name = "kanzleibote-format"
+authors = [{ name = "encircle360 GmbH", email = "oss@encircle360.com" }]
+description = "Builds the files a company hands its tax office for a period: a booking batch in the DATEV format, the document package with a document id per voucher, or the plain document files, from a neutral JSON input"
+requires-python = ">=3.14"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+dynamic = ["version"]
+# Only Python's standard library. The optional check against the vendor's schema uses lxml when it is installed.
+dependencies = []
+
+[project.optional-dependencies]
+schema = ["lxml==6.2.1"]
+
+[project.scripts]
+kanzleibote-format = "kanzleibote_format.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/encircle360-oss/kanzleibote/tree/main/format"
+Repository = "https://github.com/encircle360-oss/kanzleibote.git"
+"Bug Reports" = "https://github.com/encircle360-oss/kanzleibote/issues"
+
+[build-system]
+requires = ["flit_core >=3.12,<5"]
+build-backend = "flit_core.buildapi"
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I", "UP", "B", "RUF", "S", "SIM", "C4", "T20"]
+ignore = [
+    "E101", # indentation contains mixed spaces and tabs (the family uses tabs)
+    "W191", # indentation contains tabs
+    "E501", # line length is enforced by the formatter
+    "RUF001", "RUF002", "RUF003", # German texts use the en dash and typographic quotes on purpose
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["kanzleibote_format"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101"] # assert is fine in tests
+"kanzleibote_format/__main__.py" = ["T201"] # the command line prints
+"examples/**/*.py" = ["T201"]
+"scripts/*.py" = ["T201"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "tab"
+docstring-code-format = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests", "examples", "examples/test-period"]
+addopts = "--strict-markers"
+
+[tool.coverage.run]
+source = ["kanzleibote_format"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+exclude_also = ['if __name__ == "__main__":']
