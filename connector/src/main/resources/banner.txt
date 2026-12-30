@@ -5,6 +5,6 @@ ${AnsiColor.BRIGHT_BLUE}    __ __                  __     _ __          __
 /_/ |_\__,_/_/ /_/ /___/_/\___/_/_.___/\____/\__/\___/${AnsiColor.DEFAULT}
 
  Kanzleibote Connector${application.formatted-version}
- Places the files of a hand-over in the folder an upload program watches
- Open source by encircle360 GmbH
+ hands documents to the folder your upload program watches
+ encircle360 GmbH - https://encircle360.com/?ref=kanzleibote
  https://github.com/encircle360-oss/kanzleibote
