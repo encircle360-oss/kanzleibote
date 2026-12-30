@@ -1,0 +1,36 @@
+# SKETCH, NOT TESTED END TO END. The second desktop takes no connection at all (its remote view is reached with
+# kubectl port-forward); out: DNS, and HTTPS to addresses outside the private ranges, IPv4 and IPv6.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kanzleibote-desktop-2
+  labels:
+    app.kubernetes.io/name: kanzleibote-desktop-2
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kanzleibote-desktop-2
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+        - ipBlock:
+            cidr: ::/0
+            except: ["fc00::/7", "fe80::/10"]
+      ports:
+        - protocol: TCP
+          port: 443

@@ -15,6 +15,7 @@ resources:
   - persistentvolumeclaim-2-status.yaml
   - deployment-desktop-2.yaml
   - configmap-sites.yaml
+  - networkpolicy-desktop-2.yaml
 
 # The connector in the first pod mounts the second desktop's documents and status, never its Wine volume.
 patches:

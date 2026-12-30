@@ -30,6 +30,8 @@ spec:
       nodeSelector:
         kubernetes.io/arch: amd64
       automountServiceAccountToken: false
+      # Time for the program to end and Wine to write the registry with the sign-in.
+      terminationGracePeriodSeconds: 60
       enableServiceLinks: false
       securityContext:
         runAsUser: 1000
@@ -52,15 +54,13 @@ spec:
               value: "no"
             - name: DESKTOP_VIEW_USER
               value: desktop
-            - name: DESKTOP_VIEW_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: kanzleibote
-                  key: desktop-view-password
+            # The remote view on the pod's loopback only: kubectl port-forward reaches it, other pods do not.
+            - name: DESKTOP_VIEW_ADDRESS
+              value: 127.0.0.1
+            - name: DESKTOP_VIEW_PASSWORD_FILE
+              value: /run/secrets/kanzleibote-view/password
             - name: APP_AFTER_UPLOAD
               value: archive
-            - name: APP_AUTO_UPLOAD
-              value: "off"
             # One time zone for both containers: the program's log carries times without an offset.
             - name: TZ
               value: Europe/Berlin
@@ -77,6 +77,9 @@ spec:
               mountPath: /data/status
             - name: shm
               mountPath: /dev/shm
+            - name: view-password
+              mountPath: /run/secrets/kanzleibote-view
+              readOnly: true
           resources:
             requests:
               cpu: 250m
@@ -174,6 +177,12 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 512Mi
+        - name: view-password
+          secret:
+            secretName: kanzleibote
+            items:
+              - key: desktop-view-password
+                path: password
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi

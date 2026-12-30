@@ -20,7 +20,6 @@ services:
       DESKTOP_VIEW_PASSWORD: ${DESKTOP_VIEW_PASSWORD:?set DESKTOP_VIEW_PASSWORD (at least 12 characters)}
       DESKTOP_VIEW_USER: ${DESKTOP_VIEW_USER:-desktop}
       APP_AFTER_UPLOAD: ${APP_AFTER_UPLOAD:-archive}
-      APP_AUTO_UPLOAD: "off"
       # One time zone for both containers: the program's log carries times without an offset.
       TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
     volumes:
@@ -33,6 +32,8 @@ services:
       - "127.0.0.1:6080:6080"
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    # Time for the program to end and Wine to write the registry with the sign-in.
+    stop_grace_period: 60s
     shm_size: 512m
     mem_limit: 3g
     networks: [kanzleibote]
