@@ -147,6 +147,104 @@ class ResultLogTest {
   }
 
   @Test
+  void readsTheKnownKeysOnlySoThatANameMayHoldSpacesAndEquals() {
+    ResultEntry entry =
+        parse(
+                "30.12.26 14:05:12.100 INF mandant=1001-1 category= documentName=ohne Belegtyp"
+                    + " file=Rechnung x=1 Kopie.pdf state=FileDeletedOrMoved")
+            .orElseThrow();
+
+    assertThat(entry.file()).isEqualTo("Rechnung x=1 Kopie.pdf");
+    assertThat(entry.folder()).isEqualTo("ohne Belegtyp");
+    assertThat(
+            parse("30.12.26 14:05:12 INF mandant=1001-1 file=a.pdf state=FileDeletedOrMoved")
+                .orElseThrow()
+                .folder())
+        .isNull();
+  }
+
+  @Test
+  void takesEveryFailedStateAsARefusal() {
+    ResultEntry entry =
+        parse(
+                "30.12.26 14:05:12.100 ERR mandant=1001-1 documentName=Kasse file=a.pdf"
+                    + " state=UploadFailed details=Zeitüberschreitung @@#DCO09999")
+            .orElseThrow();
+
+    assertThat(entry.outcome()).isEqualTo(Outcome.REFUSED);
+    assertThat(entry.code()).isEqualTo("DCO09999");
+  }
+
+  @Test
+  void skipsALastLineStillBeingWrittenAndKeepsTheCharactersBeforeIt() throws IOException {
+    String complete =
+        ResultLines.observed(
+            "30.12.26 14:05:12.525",
+            "1001-1",
+            "",
+            "ohne Belegtyp",
+            "ä.pdf",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301");
+    byte[] partial =
+        "30.12.26 14:06:00.000 INF mandant=1001-1 file=b.pdf state=FileDel ü"
+            .getBytes(StandardCharsets.UTF_8);
+    byte[] content =
+        concat(
+            (complete + "\n").getBytes(StandardCharsets.UTF_8),
+            java.util.Arrays.copyOf(partial, partial.length - 1));
+    Files.write(log.resolve("final20261230.log"), content);
+
+    Results results = new ResultLog(log, BERLIN).read();
+
+    assertThat(results.latest("1001-1", "ä.pdf", null, BEFORE, null, true))
+        .get()
+        .extracting(ResultEntry::reason)
+        .isEqualTo("Das Unternehmen ist Nutzer der neuen Version von Belege online.");
+    assertThat(results.latest("1001-1", "b.pdf", null, BEFORE, null, true)).isEmpty();
+    assertThat(ResultLog.decode(new byte[] {(byte) 0xff, (byte) 0xfe, 'a', 0, '\n', 0, 'b', 0}))
+        .isEqualTo("a\n");
+  }
+
+  @Test
+  void matchesTheFolderWhenTheLineNamesOneAndRespectsTheWindowAndTheKind() throws IOException {
+    write(
+        "final20261230.log",
+        ResultLines.observed(
+                "30.12.26 14:05:12.000",
+                "1001-1",
+                "bank_statements",
+                "Kontoauszug",
+                "a.pdf",
+                "JobCreationFailed",
+                "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301")
+            + "\n"
+            + ResultLines.observed(
+                "30.12.26 14:06:12.000",
+                "1001-1",
+                "",
+                "ohne Belegtyp",
+                "a.pdf",
+                "FileDeletedOrMoved",
+                null)
+            + "\n",
+        1);
+    Results results = new ResultLog(log, BERLIN).read();
+
+    assertThat(results.latest("1001-1", "a.pdf", "Rechnungseingang", BEFORE, null, true)).isEmpty();
+    assertThat(results.latest("1001-1", "a.pdf", "kontoauszug", BEFORE, null, true))
+        .get()
+        .extracting(ResultEntry::outcome)
+        .isEqualTo(Outcome.REFUSED);
+    assertThat(results.latest("1001-1", "a.pdf", "ohne Belegtyp", BEFORE, null, false)).isEmpty();
+    assertThat(results.latest("1001-1", "a.pdf", "ohne Belegtyp", BEFORE, null, true)).isPresent();
+    assertThat(
+            results.latest(
+                "1001-1", "a.pdf", null, BEFORE, Instant.parse("2026-12-30T13:05:12Z"), true))
+        .isEmpty();
+  }
+
+  @Test
   void takesResultsFromTheFinalLogOnly() throws IOException {
     String success = ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf");
     write("state20261230.log", success, 1);

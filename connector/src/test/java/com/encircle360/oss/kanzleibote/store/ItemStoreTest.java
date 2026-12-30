@@ -9,6 +9,7 @@ import com.encircle360.oss.kanzleibote.company.Companies;
 import com.encircle360.oss.kanzleibote.company.Company;
 import com.encircle360.oss.kanzleibote.company.Kind;
 import com.encircle360.oss.kanzleibote.result.ResultLog;
+import com.encircle360.oss.kanzleibote.testing.MovableClock;
 import com.encircle360.oss.kanzleibote.testing.ResultLines;
 import com.encircle360.oss.kanzleibote.testing.Samples;
 import java.io.IOException;
@@ -19,7 +20,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +42,7 @@ class ItemStoreTest {
   private Path root;
   private Path log;
   private ItemStore store;
+  private MovableClock clock;
   private Company a;
   private Company b;
 
@@ -51,9 +52,12 @@ class ItemStoreTest {
     log = temp.resolve("log");
     Files.createDirectories(root.resolve(FOLDER_A));
     Files.createDirectories(root.resolve(FOLDER_B));
+    Files.createDirectories(root.resolve("belege/1001-1/Kontoauszug"));
+    Files.createDirectories(root.resolve("belege/1001-1/ohne Belegtyp"));
     Files.createDirectories(root.resolve("archiv"));
     Files.createDirectories(log);
-    store = new ItemStore(root, new ResultLog(log, BERLIN), Clock.fixed(PLACED, ZoneOffset.UTC));
+    clock = new MovableClock(PLACED);
+    store = new ItemStore(root, new ResultLog(log, BERLIN), clock);
     Companies companies = new Companies(root.resolve("belege"), Set.of(CLIENT_A, CLIENT_B));
     a = companies.allowed(CLIENT_A);
     b = companies.allowed(CLIENT_B);
@@ -66,6 +70,14 @@ class ItemStoreTest {
   private Placed place(String key, Company company, String name, byte[] data) {
     return store.place(
         key, company, Kind.INVOICE_IN, List.of(new Document(name, data)), key + name);
+  }
+
+  private Placed placeAs(String key, Kind kind, String name) {
+    byte[] data =
+        kind == Kind.PACKAGE
+            ? Samples.zip(java.util.Map.of("document.xml", Samples.XML))
+            : Samples.PDF;
+    return store.place(key, a, kind, List.of(new Document(name, data)), key + name);
   }
 
   private void logLines(String name, String... lines) throws IOException {
@@ -322,6 +334,107 @@ class ItemStoreTest {
     assertThat(state(placed)).isEqualTo("uploaded");
     assertThat(read(placed).path("files").get(0).path("result_at").asString())
         .isEqualTo("2026-12-30T13:00:10.740Z");
+  }
+
+  @Test
+  void aPackageIsUploadedOnlyWithTheProtocolEntriesAndRefusedWithTheObservedReason()
+      throws IOException {
+    Placed accepted = placeAs("p1", Kind.PACKAGE, "package-y.zip");
+    Placed waiting = placeAs("p2", Kind.PACKAGE, "package-z.zip");
+    Placed refused = placeAs("p3", Kind.PACKAGE, "package-x.zip");
+    Path noType = root.resolve("belege/1001-1/ohne Belegtyp");
+    Files.delete(noType.resolve("package-y.zip"));
+    Files.delete(noType.resolve("package-z.zip"));
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:08.200",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-y.zip",
+            "FileDeletedOrMoved",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:00:08.900",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-z.zip",
+            "FileDeletedOrMoved",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:00:10.740",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-y.zip",
+            "JobProtocolEntriesSuccess",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:00:11.004",
+            CLIENT_A,
+            "",
+            "ohne Belegtyp",
+            "package-x.zip",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
+
+    assertThat(state(accepted)).isEqualTo("uploaded");
+    assertThat(state(waiting)).isEqualTo("gone");
+    ObjectNode item = read(refused);
+    assertThat(item.path("state").asString()).isEqualTo("failed");
+    assertThat(item.path("files").get(0).path("reason").asString())
+        .isEqualTo("Das Unternehmen ist Nutzer der neuen Version von Belege online.");
+  }
+
+  @Test
+  void theSameNameInTwoKindsOfOneCompanyIsResolvedPerFolder() throws IOException {
+    Placed invoice = place("k1", "a.pdf", Samples.PDF);
+    Placed statement = placeAs("k2", Kind.BANK_STATEMENT, "a.pdf");
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:11.004",
+            CLIENT_A,
+            "bank_statements",
+            "Kontoauszug",
+            "a.pdf",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
+
+    assertThat(state(invoice)).isEqualTo("waiting");
+    assertThat(state(statement)).isEqualTo("failed");
+  }
+
+  @Test
+  void aLaterItemOfTheSameNameBoundsTheResultsOfTheEarlierOne() throws IOException {
+    Placed first = place("k1", "a.pdf", Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    clock.advance(java.time.Duration.ofMinutes(1));
+    Placed second = place("k2", "a.pdf", Samples.PDF);
+    logLines(
+        "final20261230.log",
+        ResultLines.observed(
+            "30.12.26 14:00:20.000",
+            CLIENT_A,
+            "incoming_invoices",
+            "Rechnungseingang",
+            "a.pdf",
+            "FileDeletedOrMoved",
+            null),
+        ResultLines.observed(
+            "30.12.26 14:01:10.000",
+            CLIENT_A,
+            "incoming_invoices",
+            "Rechnungseingang",
+            "a.pdf",
+            "JobCreationFailed",
+            "Das Unternehmen ist Nutzer der neuen Version von Belege online. @@#DCO01301"));
+
+    assertThat(state(first)).isEqualTo("uploaded");
+    assertThat(state(second)).isEqualTo("failed");
+    assertThat(state(first)).isEqualTo("uploaded");
   }
 
   @Test
