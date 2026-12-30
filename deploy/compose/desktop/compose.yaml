@@ -57,6 +57,8 @@ services:
       KANZLEIBOTE_MODES_MAIL_ENABLED: "false"
       # The companies of the upload program (adviser-client, comma-separated) the connector serves; empty = none.
       KANZLEIBOTE_COMPANIES_ALLOWED: ${KANZLEIBOTE_COMPANIES_ALLOWED:-}
+      # The companies whose document store is on the previous version: the only ones that take the package kind.
+      KANZLEIBOTE_COMPANIES_PREVIOUS_STORE: ${KANZLEIBOTE_COMPANIES_PREVIOUS_STORE:-}
       # The zone in which the connector reads the times of the program's log: the desktop's zone.
       TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
       KANZLEIBOTE_WATCHER_LOG_TIME_ZONE: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}

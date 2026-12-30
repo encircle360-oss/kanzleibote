@@ -111,6 +111,10 @@ spec:
             # connector serves; empty = none.
             - name: KANZLEIBOTE_COMPANIES_ALLOWED
               value: ""
+            # Of these, the companies whose document store is on the previous version, the only ones that take the
+            # package kind; empty = none.
+            - name: KANZLEIBOTE_COMPANIES_PREVIOUS_STORE
+              value: ""
             # The desktop's zone, in which the connector reads the times of the program's log.
             - name: TZ
               value: Europe/Berlin

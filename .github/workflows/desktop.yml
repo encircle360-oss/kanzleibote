@@ -59,7 +59,8 @@ jobs:
           DESKTOP_SECOND_VIEW_PASSWORD: ci-placeholder
           KANZLEIBOTE_API_TOKEN: ci-placeholder
           KANZLEIBOTE_MODES_MAIL_SMTP_HOST: smtp.example.invalid
-          KANZLEIBOTE_MODES_MAIL_FROM: kanzleibote@example.invalid
+          KANZLEIBOTE_MODES_MAIL_SMTP_FROM: kanzleibote@example.invalid
+          KANZLEIBOTE_COMPANIES_ALLOWED: 29098-55003
         run: |
           docker compose -f deploy/compose/desktop/compose.yaml config --quiet
           docker compose -f deploy/compose/desktop/compose.yaml -f deploy/compose/desktop/compose.second-desktop.yaml config --quiet

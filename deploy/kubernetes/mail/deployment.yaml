@@ -42,6 +42,9 @@ spec:
                   key: api-token
             - name: SERVER_ADDRESS
               value: 0.0.0.0
+            # Every company in the ConfigMap kanzleibote-mail must be allowed here.
+            - name: KANZLEIBOTE_COMPANIES_ALLOWED
+              value: "29098-55003"
             - name: KANZLEIBOTE_MODES_FOLDER_ENABLED
               value: "false"
             - name: KANZLEIBOTE_MODES_MAIL_ENABLED
@@ -50,18 +53,18 @@ spec:
               value: smtp.example.invalid
             - name: KANZLEIBOTE_MODES_MAIL_SMTP_PORT
               value: "587"
+            - name: KANZLEIBOTE_MODES_MAIL_SMTP_TLS
+              value: starttls
             - name: KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME
               value: kanzleibote@example.invalid
-            - name: KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: kanzleibote-mail
-                  key: smtp-password
-            - name: KANZLEIBOTE_MODES_MAIL_FROM
+            # The password as a file from the Secret, never as a value in the environment.
+            - name: KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD_FILE
+              value: /run/secrets/kanzleibote-mail/smtp-password
+            - name: KANZLEIBOTE_MODES_MAIL_SMTP_FROM
               value: kanzleibote@example.invalid
-            # The companies, kinds and upload addresses, from the ConfigMap kanzleibote-mail.
+            # The companies, kinds and upload addresses, from the ConfigMap kanzleibote-mail (application.yaml).
             - name: SPRING_CONFIG_ADDITIONAL_LOCATION
-              value: file:/config/application.yaml
+              value: file:/config/
             - name: TZ
               value: Europe/Berlin
           ports:
@@ -72,6 +75,9 @@ spec:
               mountPath: /data/docs
             - name: config
               mountPath: /config
+              readOnly: true
+            - name: smtp
+              mountPath: /run/secrets/kanzleibote-mail
               readOnly: true
             - name: tmp
               mountPath: /tmp
@@ -98,13 +104,19 @@ spec:
             capabilities:
               drop: [ALL]
       volumes:
-        # The connector's records.
+        # The connector's records and its mail outbox (KANZLEIBOTE_ROOT, /data/docs): writable and persistent.
         - name: documents
           persistentVolumeClaim:
             claimName: kanzleibote-mail-documents
         - name: config
           configMap:
             name: kanzleibote-mail
+        - name: smtp
+          secret:
+            secretName: kanzleibote-mail
+            items:
+              - key: smtp-password
+                path: smtp-password
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi

@@ -13,17 +13,20 @@ services:
     environment:
       KANZLEIBOTE_API_TOKEN: ${KANZLEIBOTE_API_TOKEN:?set KANZLEIBOTE_API_TOKEN (at least 32 characters)}
       SERVER_ADDRESS: 0.0.0.0
+      # Every company in kanzleibote.yaml must be allowed here.
+      KANZLEIBOTE_COMPANIES_ALLOWED: ${KANZLEIBOTE_COMPANIES_ALLOWED:?set KANZLEIBOTE_COMPANIES_ALLOWED (adviser-client, comma-separated)}
       KANZLEIBOTE_MODES_FOLDER_ENABLED: "false"
       KANZLEIBOTE_MODES_MAIL_ENABLED: "true"
       KANZLEIBOTE_MODES_MAIL_SMTP_HOST: ${KANZLEIBOTE_MODES_MAIL_SMTP_HOST:?set KANZLEIBOTE_MODES_MAIL_SMTP_HOST}
       KANZLEIBOTE_MODES_MAIL_SMTP_PORT: ${KANZLEIBOTE_MODES_MAIL_SMTP_PORT:-587}
+      KANZLEIBOTE_MODES_MAIL_SMTP_TLS: ${KANZLEIBOTE_MODES_MAIL_SMTP_TLS:-starttls}
       KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME: ${KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME:-}
       KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD: ${KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD:-}
-      KANZLEIBOTE_MODES_MAIL_FROM: ${KANZLEIBOTE_MODES_MAIL_FROM:?set KANZLEIBOTE_MODES_MAIL_FROM}
-      # The companies, kinds and upload addresses, from kanzleibote.yaml.
-      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/config/application.yaml
+      KANZLEIBOTE_MODES_MAIL_SMTP_FROM: ${KANZLEIBOTE_MODES_MAIL_SMTP_FROM:?set KANZLEIBOTE_MODES_MAIL_SMTP_FROM}
+      # The companies, kinds and upload addresses, from kanzleibote.yaml (/config/application.yaml).
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/config/
       TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
-    # The connector's records.
+    # The connector's records and its mail outbox (KANZLEIBOTE_ROOT, /data/docs): writable and persistent.
     volumes:
       - kanzleibote-mail-documents:/data/docs
       - ./kanzleibote.yaml:/config/application.yaml:ro

@@ -2,13 +2,13 @@
 #
 # One desktop holds the sign-in of one person and serves every company the upload program lists for that person.
 # Companies that need another person's sign-in need a second desktop with its own Wine, documents and status
-# volumes, which the connector addresses as a second folder site (kanzleibote.modes.folder.sites[1]; the setting
-# names must match the connector's documentation). Start both with:
+# volumes, which the connector addresses as a second folder site, configured in second-site.yaml
+# (kanzleibote.modes.folder.sites, docs/en/connector.md). Start both with:
 #   docker compose -f compose.yaml -f compose.second-desktop.yaml up -d
 #
 # The second desktop does not share the first desktop's processes: both run under the same user id, and in one
 # process namespace each could read the other's sign-in. So the connector cannot see whether the second program
-# runs; it has only the second desktop's status.
+# runs (the site has no proc setting); it has only the second desktop's status.
 services:
   desktop-2:
     image: kanzleibote-desktop:local
@@ -36,12 +36,11 @@ services:
 
   connector:
     environment:
-      KANZLEIBOTE_MODES_FOLDER_SITES_1_DOCUMENTS: /data/docs-2
-      KANZLEIBOTE_MODES_FOLDER_SITES_1_STATUS: /watch/status-2
-      KANZLEIBOTE_MODES_FOLDER_SITES_1_LOG_DIRECTORY: /watch/status-2/log
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/config/
     volumes:
-      - kanzleibote-2-documents:/data/docs-2
-      - kanzleibote-2-status:/watch/status-2:ro
+      - kanzleibote-2-documents:/data/second/docs
+      - kanzleibote-2-status:/data/second/status:ro
+      - ./second-site.yaml:/config/application.yaml:ro
 
 volumes:
   kanzleibote-2-wine:
