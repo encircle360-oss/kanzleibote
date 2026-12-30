@@ -19,13 +19,20 @@ Part of [ERP-Germany](https://github.com/encircle360-oss/erp-germany), the free 
 
 > **Status: in development, not yet fit for use.** Kanzleibote is before 1.0 and is not yet in regular use. What exists already is listed under [State](#state).
 
+**Which part to take:**
+
+- **I use ERPNext:** the Frappe app `kanzleibote`, which builds each hand-over from ERPNext's own records.
+- **I have another system and want to hand in documents over HTTP:** Kanzleibote Connector with the desktop. The connector places the files in the folder that your own copy of the vendor's upload program watches; it is no interface of or to the vendor's service, and each company runs it for itself with its own personal sign-in.
+- **I only need the files (package and batch) and upload them myself:** the format package [kanzleibote-format](format/README.md) and its command line, installed on its own, from a neutral JSON input.
+
 Kanzleibote hands a company's bookkeeping to its tax office. Many German tax offices work with the programs of DATEV eG; they take a period's bookings as a booking batch in the DATEV format, a file they import, and they read the document images in the company's document store at DATEV. Kanzleibote builds both from ERPNext's own records: for each period a hand-over with the batch, the document images and a document id per voucher that links each booking to its image. "Kanzlei" is German for the tax office, "Bote" for messenger; the name follows the naming of its sibling projects.
 
 A hand-over can reach the tax office in more than one way. The first delivery channel is the upload of the document images through the vendor's own free Windows upload program, which each company runs itself, with its own personal sign-in, in a container next to its ERPNext. Others, such as a download by a person, are meant to follow on the same model.
 
 ## What Kanzleibote is made of
 
-- **The Frappe app `kanzleibote`** at the root of the repository: it reads a company's submitted vouchers and their general ledger entries for a period and builds the hand-over. Its pure core, without Frappe, writes the booking batch, the document package with its document ids and the plain document files.
+- **The Frappe app `kanzleibote`** at the root of the repository: it reads a company's submitted vouchers and their general ledger entries for a period and builds the hand-over. It builds the neutral input of the format package and leaves the files to it.
+- **The format package kanzleibote-format** in `format/`: a Python package of its own with a command line, without Frappe, that writes the booking batch, the document package with its document ids and the plain document files from a neutral JSON input ([Input format](docs/en/input-format.md)).
 - **Kanzleibote Connector** in `connector/`: a small service (Java 25, Spring Boot, GraalVM native image) that takes the files of a hand-over, checks them and places each one atomically in the folder the upload program watches. It reports for each file whether it is waiting, uploaded or refused, with the reason the upload program logged.
 - **The desktop** in `desktop/`: the scaffolding of a container that runs the upload program under Wine, with a remote view in the browser for the person who signs in. It contains no file of the vendor: the program is fetched on the first start only when the user accepts the vendor's terms.
 
@@ -43,16 +50,22 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 
 **Status: in development, not yet fit for use.** This repository holds the scaffolding: licence, documentation, contribution rules, linters and the security checks. The connector, the desktop, the core of the app and the Frappe side follow in their own pull requests.
 
+- **Format package** (`format/`): the booking batch, the document package with document ids, the plain document files named by invoice number (with a batch without links for the new store version) and the state of the document ids, from the input format `kanzleibote-handover/1`, with the command line `check`, `build` and `plain`; tested without a bench, against the vendor's schema where it can be fetched. A batch with links was imported at a tax office and opened its documents; what is still open is on the page [Hand-over](docs/en/handover.md#what-is-not-verified).
+- **App, read side** (`kanzleibote/`): the app with its workspace, rail entry and about box, without DocType or custom field; it builds the input of a hand-over for a company and a period from the submitted Sales Invoices, Purchase Invoices, Journal Entries and Payment Entries and their general ledger entries, turns the entries of each voucher into rows against its party (or its bank account) that balance and carry no tax key, needs the immutable ledger, and refuses per voucher what it cannot hand over without guessing ([ERPNext](docs/en/erpnext.md)). The company numbers are an explicit argument until their record is built; there is no screen yet.
 - **Kanzleibote Connector:** places files handed over by HTTP in the folder the upload program watches, for each allowed company, and reports per file whether it is waiting, uploaded or refused, with the program's reason and code ([docs](docs/en/connector.md)).
 
 ## Requirements
 
-- Frappe 16 and ERPNext 16. Only the current major version is supported.
+- Frappe 16 and ERPNext 16, at least 16.52.0 of each (removing the app uses a function of the rail that Frappe has from 16.52.0); install and migrate refuse older versions. Only the current major version is supported.
 - Python 3.14 for the app; Java 25 and GraalVM for building the connector; a container runtime for the desktop.
 
 ## Documentation
 
 - [Overview](docs/en/index.md): what a hand-over is and how the parts fit together
+- [The format package](docs/en/format-package.md): a guide to kanzleibote-format and its command line, with examples
+- [Hand-over](docs/en/handover.md): what the files contain, what the formats demand, the decisions taken and what is not verified
+- [Input format](docs/en/input-format.md): the neutral input of the format package, field by field, and its compatibility rule
+- [ERPNext](docs/en/erpnext.md): what the app reads, the rule from ledger entries to rows, what it refuses and where the company numbers are proposed to live
 - [Development](docs/en/development.md): tests, linters, translations and how a change reaches `main`
 - [Disclaimer](docs/en/disclaimer.md): no warranty, no tax advice, the vendor's terms and responsibility for every hand-over
 - [Contributing](CONTRIBUTING.md), [Notes for coding agents](AGENTS.md), [Security](SECURITY.md)

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 ac7aae54fa862903c56cb59c4853620690e336831ce05f6b36e49b2ef8b10352 -->
+<!-- translated from docs/en/connector.md sha256 fd2b0cb5cbc2d2a874d4c8077a03b6263c3a503d3f3243553b855ced14209d16 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -404,7 +404,7 @@ Der Native-Image-Builder ist auf 6 GB Heap begrenzt. Der CI-Workflow `connector.
 
 ## Nicht geprüft
 
-- **Die Ordnernamen aller Belegarten.** Gesehen sind bisher die sieben in der Tabelle; andere stehen unter `unknownFolders`.
+- **Die Ordnernamen aller Belegarten.** Gesehen sind bisher die sieben in der Tabelle; andere stehen unter `unknown_folders`.
 - **Der Mail-Modus gegen die echte Belegablage.** Der Connector wurde nur mit einem nachgebildeten Mailserver geprüft: TLS, Anmeldung, die Grenzen von etwa 20 MB und zehn Anhängen je Mail und wie die Belegablage die Anhänge liest, wurden nicht gegen den Dienst des Herstellers geprüft.
 - **Mehrere Ordner-Standorte von Ende zu Ende.** Nur ein Standort lief mit einem Desktop.
 - **Andere Endzustände.** Das Abschlussprotokoll eines echten Tages enthielt nur `FileDeletedOrMoved`, `JobDeletedOrMoved`, `JobCreationFailed` und `JobProtocolEntriesSuccess`; das Zustandsprotokoll, das der Connector nicht liest, zeigte `Undefined`, `WaitForUpload`, `Uploading`, `UploadSucceeded`, `FileDeletedOrMoved`, `JobCreating`, `JobCreated`, `JobFinalizing`, `JobFinalized` und `JobGetStatusSucceeded`. Kein anderer Fehler als `JobCreationFailed` wurde gesehen.

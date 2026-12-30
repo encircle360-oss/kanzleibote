@@ -1,0 +1,103 @@
+{
+  "format": "kanzleibote-handover/1",
+  "period": "2026-11",
+  "company": {
+    "name": "Beispiel Handel GmbH",
+    "adviser_number": 1001,
+    "client_number": 1,
+    "fiscal_year_start": "2026-01-01",
+    "account_length": 4,
+    "chart": "SKR03",
+    "automatic_accounts": ["3300", "3400", "8300", "8400"],
+    "tax_accounts": ["1571", "1576", "1771", "1776"]
+  },
+  "batch": {
+    "description": "Buchungsstapel 2026-11",
+    "dictation_code": "",
+    "lock": false
+  },
+  "package": {
+    "generating_system": "Kanzleibote",
+    "repository": {
+      "category": "Buchhaltung Export",
+      "folders": {
+        "incoming_invoice": "Eingangsrechnungen",
+        "outgoing_invoice": "Ausgangsrechnungen",
+        "other": "Sonstige Belege"
+      }
+    }
+  },
+  "vouchers": [
+    {
+      "id": "PINV-0041",
+      "kind": "incoming_invoice",
+      "number": "ER-2026-0041",
+      "date": "2026-11-03",
+      "partner_name": "Papierwaren Fiktiv GmbH",
+      "partner_account": "70001",
+      "net_amount": "100.00",
+      "tax_amount": "19.00",
+      "gross_amount": "119.00",
+      "currency": "EUR",
+      "due_date": "2026-12-03",
+      "file": "pdfs/er-2026-0041.pdf"
+    },
+    {
+      "id": "PINV-0042",
+      "kind": "incoming_invoice",
+      "number": "ER-2026-0042",
+      "date": "2026-11-10",
+      "partner_name": "Fachbuch & Software Erfunden KG",
+      "partner_account": "70002",
+      "gross_amount": "172.50",
+      "currency": "EUR",
+      "file": "pdfs/er-2026-0042.pdf",
+      "attachments": ["pdfs/er-2026-0042-lieferschein.pdf"]
+    },
+    {
+      "id": "SINV-0107",
+      "kind": "outgoing_invoice",
+      "number": "AR-2026-0107",
+      "date": "2026-11-18",
+      "partner_name": "Müller & Söhne Beispiel OHG",
+      "partner_account": "10001",
+      "net_amount": "1000.00",
+      "tax_amount": "190.00",
+      "gross_amount": "1190.00",
+      "currency": "EUR",
+      "due_date": "2026-12-02",
+      "file": "pdfs/ar-2026-0107.pdf"
+    },
+    {
+      "id": "JV-2026-0011",
+      "kind": "other",
+      "number": "BK-2026-0011",
+      "date": "2026-11-30",
+      "partner_name": "",
+      "designation": "Kontoauszug Beispielbank 11/2026",
+      "gross_amount": "12.50",
+      "currency": "EUR",
+      "file": "pdfs/bank-2026-11.pdf"
+    }
+  ],
+  "bookings": [
+    {"voucher": "PINV-0041", "amount": "100.00", "side": "S", "account": "4930", "contra_account": "70001",
+     "tax_key": null, "date": "2026-11-03", "document_number": "ER-2026-0041",
+     "text": "Bürobedarf Papierwaren Fiktiv"},
+    {"voucher": "PINV-0041", "amount": "19.00", "side": "S", "account": "1576", "contra_account": "70001",
+     "tax_key": null, "date": "2026-11-03", "document_number": "ER-2026-0041",
+     "text": "Vorsteuer 19% Papierwaren Fiktiv"},
+    {"voucher": "PINV-0042", "amount": "53.50", "side": "S", "account": "4940", "contra_account": "70002",
+     "tax_key": "8", "date": "2026-11-10", "document_number": "ER-2026-0042",
+     "text": "Fachbuch \"Steuern kompakt\""},
+    {"voucher": "PINV-0042", "amount": "119.00", "side": "S", "account": "4806", "contra_account": "70002",
+     "tax_key": "9", "date": "2026-11-10", "document_number": "ER-2026-0042",
+     "text": "Software-Abo November"},
+    {"voucher": "SINV-0107", "amount": "1190.00", "side": "S", "account": "10001", "contra_account": "8400",
+     "tax_key": null, "date": "2026-11-18", "document_number": "AR-2026-0107",
+     "text": "Müller & Söhne Beispiel OHG Beratung"},
+    {"voucher": "JV-2026-0011", "amount": "12.50", "side": "S", "account": "4970", "contra_account": "1200",
+     "tax_key": null, "date": "2026-11-30", "document_number": "BK-2026-0011",
+     "text": "Kontoführungsentgelt November"}
+  ]
+}

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<archive xmlns="http://xml.datev.de/bedi/tps/document/v06.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://xml.datev.de/bedi/tps/document/v06.0 Document_v060.xsd" version="6.0" generatingSystem="TEST Kanzleibote">
+  <header>
+    <date>2026-12-30T12:00:00</date>
+  </header>
+  <content>
+    <document guid="A771D220-6486-49EF-AC7E-65CEF5D0CC75" type="1" processID="1">
+      <description>Test Lieferant (Beispiel)</description>
+      <keywords>TEST - nicht buchen; Belegnr. TEST-ER-0001; Datum 30.12.2026; Betrag 1,23 EUR; Test Lieferant (Beispiel); Konto 70001</keywords>
+      <extension xsi:type="File" name="TEST_ER_0001_A771D220_1.pdf"/>
+    </document>
+    <document guid="9EC7D2E0-1B26-41DF-89D0-DE0BA604EE2F" processID="1">
+      <description>Testbeleg (Beispiel)</description>
+      <keywords>TEST - nicht buchen; Belegnr. TEST-SO-0001; Datum 30.12.2026; Betrag 3,45 EUR; Testbeleg (Beispiel)</keywords>
+      <extension xsi:type="File" name="TEST_SO_0001_9EC7D2E0_1.pdf"/>
+    </document>
+    <document guid="5715372F-D396-43B0-85BB-E869D917D3D6" type="2" processID="1">
+      <description>Test Kunde (Beispiel)</description>
+      <keywords>TEST - nicht buchen; Belegnr. TEST-AR-0001; Datum 30.12.2026; Betrag 2,34 EUR; Test Kunde (Beispiel); Konto 10001</keywords>
+      <extension xsi:type="File" name="TEST_AR_0001_5715372F_1.pdf"/>
+    </document>
+  </content>
+</archive>

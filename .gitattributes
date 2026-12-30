@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# The golden files of the format package are compared byte for byte: CR/LF and Windows-1252 stay as they are
+format/tests/golden/** -text

@@ -403,7 +403,7 @@ The native image builder is capped at 6 GB of heap. The CI workflow `connector.y
 
 ## Not verified
 
-- **The folder names of all document types.** Seen so far are the seven in the table; others are listed under `unknownFolders`.
+- **The folder names of all document types.** Seen so far are the seven in the table; others are listed under `unknown_folders`.
 - **Mail mode against the real store.** The connector was tested with a fake mail server only: TLS, sign-in, the limits of about 20 MB and ten attachments per mail and how the store reads the attachments were not checked against the vendor's service.
 - **Several folder sites end to end.** Only one site was run with a desktop.
 - **Other final states.** The final log of a real day held only `FileDeletedOrMoved`, `JobDeletedOrMoved`, `JobCreationFailed` and `JobProtocolEntriesSuccess`; the state log, which the connector does not read, showed `Undefined`, `WaitForUpload`, `Uploading`, `UploadSucceeded`, `FileDeletedOrMoved`, `JobCreating`, `JobCreated`, `JobFinalizing`, `JobFinalized` and `JobGetStatusSucceeded`. No other failure than `JobCreationFailed` has been seen.
