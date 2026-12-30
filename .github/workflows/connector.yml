@@ -1,0 +1,153 @@
+name: Connector
+
+# Tests the connector on the JVM, builds the native image for both platforms and the executable jar,
+# and starts each with the smoke test. Nothing is pushed or published.
+on:
+  push:
+    branches: [main]
+    paths:
+      - connector/**
+      - .github/scripts/connector-smoke-test.sh
+      - .github/workflows/connector.yml
+  pull_request:
+    paths:
+      - connector/**
+      - .github/scripts/connector-smoke-test.sh
+      - .github/workflows/connector.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connector-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jvm:
+    name: JVM tests, format and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: connector
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # setup-gradle checks the wrapper against the checksums Gradle publishes.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Run the tests, the format check and the coverage gate
+        run: ./gradlew --no-daemon check
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: connector-test-reports
+          path: |
+            connector/build/reports/tests/test
+            connector/build/reports/jacoco/test
+          if-no-files-found: ignore
+          retention-days: 14
+
+  image:
+    name: Native image and program (${{ matrix.arch }})
+    # A native image is built for the platform it runs on; each platform builds on a runner of its
+    # own, without emulation.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      LOCAL_TAG: kanzleibote-connector:ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the native image and the container
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: connector
+          file: connector/Containerfile
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            REVISION=${{ github.sha }}
+          provenance: false
+          # Loaded into the local engine only; nothing is pushed.
+          outputs: type=docker,name=${{ env.LOCAL_TAG }}
+
+      - name: Start the hardened image and hand a file to it
+        run: .github/scripts/connector-smoke-test.sh "$LOCAL_TAG"
+
+      - name: Take the native program out of the tested image
+        run: |
+          container=$(docker create "$LOCAL_TAG")
+          docker cp "$container:/kanzleibote-connector" "$RUNNER_TEMP/kanzleibote-connector"
+          docker rm "$container" > /dev/null
+          ls -l "$RUNNER_TEMP/kanzleibote-connector"
+
+      - name: Start the native program outside a container and hand a file to it
+        run: .github/scripts/connector-smoke-test.sh --program "$RUNNER_TEMP/kanzleibote-connector"
+
+  jar:
+    name: Executable jar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: Build the executable jar
+        working-directory: connector
+        run: |
+          ./gradlew --no-daemon bootJar
+          jars=(build/libs/*.jar)
+          if [[ ${#jars[@]} != 1 ]]; then
+            echo "::error::build/libs holds ${#jars[@]} jars instead of the one executable jar."
+            exit 1
+          fi
+          cp "${jars[0]}" "$RUNNER_TEMP/kanzleibote-connector.jar"
+
+      # The jar runs on the runtime alone, as an operator would start it; the JDK only builds it.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          java-package: jre
+
+      - name: Start the jar with the Java 25 runtime and hand a file to it
+        run: |
+          java -version
+          .github/scripts/connector-smoke-test.sh --program "$RUNNER_TEMP/kanzleibote-connector.jar"
