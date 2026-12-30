@@ -234,6 +234,35 @@ class ItemApiTest {
   }
 
   @Test
+  void describesTheConnectorItsInterfaceAndItsTargetsWithoutPaths() throws Exception {
+    assertThat(get("/v1", null).statusCode()).isEqualTo(401);
+    HttpResponse<String> response = get("/v1", TOKEN);
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    JsonNode description = JSON.readTree(response.body());
+    assertThat(description.path("name").asString()).isEqualTo("Kanzleibote Connector");
+    assertThat(description.path("version").asString()).isNotBlank();
+    assertThat(description.path("interface").asInt()).isEqualTo(1);
+    assertThat(description.path("states").toString())
+        .isEqualTo("[\"not_placed\",\"failed\",\"waiting\",\"gone\",\"uploaded\"]");
+    assertThat(description.path("limits").path("max_file_bytes").asInt()).isEqualTo(20971520);
+    JsonNode targets = description.path("targets");
+    assertThat(targets.size()).isEqualTo(5);
+    JsonNode invoiceIn = targets.get(0);
+    assertThat(invoiceIn.path("name").asString()).isEqualTo("invoice-in");
+    assertThat(invoiceIn.path("ready").asBoolean()).isTrue();
+    assertThat(invoiceIn.path("accepts").toString()).contains("\"pdf\"", "\"zip\"");
+    assertThat(invoiceIn.path("zip").asString()).isEqualTo("unpacked");
+    JsonNode cash = targets.get(2);
+    assertThat(cash.path("name").asString()).isEqualTo("cash");
+    assertThat(cash.path("ready").asBoolean()).isFalse();
+    JsonNode xml = targets.get(4);
+    assertThat(xml.path("accepts").toString()).isEqualTo("[\"zip\"]");
+    assertThat(xml.path("zip").asString()).isEqualTo("placed unopened, with document.xml at its root");
+    assertThat(response.body()).doesNotContain("belege", "1001-1", ROOT.toString());
+  }
+
+  @Test
   void anItemTheProgramRefusedShowsTheReasonAndTheCode() throws Exception {
     HttpResponse<String> created = post("invoice-in", "refused.pdf", Samples.PDF, "log-1", TOKEN);
     String id = JSON.readTree(created.body()).path("id").asString();
