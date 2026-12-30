@@ -191,6 +191,7 @@ class StarAroundThePartyTest(TestCase):
 				Row(D("19.00"), "S", "1577", "1787"),
 			],
 		)
+		self.assertEqual(result.warnings, [])
 		result = rows(*entries, settings=changed(reverse_charge_pairs={}))
 		self.assertEqual(
 			result.rows,
@@ -412,10 +413,14 @@ class WithoutPartyTest(TestCase):
 		)
 		self.assertIn("pair them in order", result.warnings[0])
 
-	def test_two_parties_without_clearing_account_give_one_row_between_them(self):
-		"""The format package warns about a personal account against a personal account."""
+	def test_two_parties_without_clearing_account_are_refused(self):
+		"""Neither may be the centre: the other's own invoice reference would be lost."""
 		entries = (party("GL1", "10001", credit="100.00"), party("GL2", "70001", debit="100.00"))
-		self.assertEqual(rows(*entries).rows, [Row(D("100.00"), "S", "70001", "10001")])
+		for settings in (SETTINGS, changed(pairing_fallback="greedy")):
+			result = rows(*entries, settings=settings)
+			self.assertEqual(result.rows, [])
+			self.assertIn("two parties", result.problems[0])
+			self.assertIn("clearing_account", result.problems[0])
 
 	def test_two_parties_go_through_the_clearing_account_with_both_references(self):
 		bill = ("Purchase Invoice", "ACC-PINV-2026-00001")
