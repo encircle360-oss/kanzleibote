@@ -16,8 +16,14 @@ Until there is a screen, a hand-over can be built in `bench --site <site> consol
 ```python
 from kanzleibote import reading
 
-settings = {"adviser_number": 1001, "client_number": 1, "account_length": 4, "chart": "SKR03",
-            "automatic_accounts": ["8400"], "tax_accounts": ["1571", "1576", "1771", "1776"]}
+settings = {
+	"adviser_number": 1001,
+	"client_number": 1,
+	"account_length": 4,
+	"chart": "SKR03",
+	"automatic_accounts": ["8400"],
+	"tax_accounts": ["1571", "1576", "1771", "1776"],
+}
 result = reading.read("Muster GmbH", "2026-11-01", "2026-11-30", settings)  # the input and the notes
 handover = reading.build("Muster GmbH", "2026-11-01", "2026-11-30", settings, document_ids=None)
 handover.names(), handover.warnings, handover.document_ids.to_state()

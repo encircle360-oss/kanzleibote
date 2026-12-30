@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 122fc145818948e15809af87e408bf28a7cc16b2f9d0d86d33334e8692ec930d -->
+<!-- translated from docs/en/erpnext.md sha256 c71217e58d5f73936094e50cb286343cae6734d84487d9bb695fe4f6c3435db2 -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -17,8 +17,14 @@ Solange es keine Oberfläche gibt, lässt sich eine Übergabe in `bench --site <
 ```python
 from kanzleibote import reading
 
-settings = {"adviser_number": 1001, "client_number": 1, "account_length": 4, "chart": "SKR03",
-            "automatic_accounts": ["8400"], "tax_accounts": ["1571", "1576", "1771", "1776"]}
+settings = {
+	"adviser_number": 1001,
+	"client_number": 1,
+	"account_length": 4,
+	"chart": "SKR03",
+	"automatic_accounts": ["8400"],
+	"tax_accounts": ["1571", "1576", "1771", "1776"],
+}
 result = reading.read("Muster GmbH", "2026-11-01", "2026-11-30", settings)  # the input and the notes
 handover = reading.build("Muster GmbH", "2026-11-01", "2026-11-30", settings, document_ids=None)
 handover.names(), handover.warnings, handover.document_ids.to_state()
