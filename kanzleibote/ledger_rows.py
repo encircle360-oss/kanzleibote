@@ -195,17 +195,22 @@ def _tax_pairs(
 	used: set[int] = set()
 	for paid in debit:
 		for owed in credit:
-			if id(owed) in used or owed.amount != -paid.amount:
-				continue
-			if settings.reverse_charge_pairs.get(paid.ledger_number) == owed.ledger_number:
+			if (
+				id(owed) not in used
+				and owed.amount == -paid.amount
+				and settings.reverse_charge_pairs.get(paid.ledger_number) == owed.ledger_number
+			):
 				used |= {id(paid), id(owed)}
 				rows.append(_row(paid.amount, paid, owed.ledger_number))
 				break
-			warnings.append(
-				f"tax entries on {paid.ledger_number} and {owed.ledger_number} offset each other; they are booked "
-				"against the centre, since reverse_charge_pairs in the settings does not name them as a reverse "
-				"charge pair"
-			)
+	for paid in (group for group in debit if id(group) not in used):
+		for owed in (group for group in credit if id(group) not in used):
+			if owed.amount == -paid.amount:
+				warnings.append(
+					f"tax entries on {paid.ledger_number} and {owed.ledger_number} offset each other; they are booked "
+					"against the centre, since reverse_charge_pairs in the settings does not name them as a reverse "
+					"charge pair"
+				)
 	return rows, [group for group in groups if id(group) not in used]
 
 
@@ -213,13 +218,14 @@ def _centre(groups: list[_Group], settings: Settings) -> _Group | str | None:
 	parties = [group for group in groups if group.is_party and group.items]
 	if len(parties) == 1:
 		return parties[0]
-	if len(parties) > 1 and settings.clearing_account:
-		return settings.clearing_account
 	debit = [group for group in groups if group.amount > 0]
 	credit = [group for group in groups if group.amount < 0]
 	alone = [side[0] for side in (credit, debit) if len(side) == 1]
 	money = [group for group in alone if group.is_money]
-	if not parties and money:
+	if len(parties) > 1:
+		# A party may not be the centre of another party: one of the two invoice references would be lost.
+		return settings.clearing_account or (money[0] if money else None)
+	if money:
 		return money[0]
 	if alone:
 		return alone[0]
@@ -317,6 +323,12 @@ def _star(groups: list[_Group], settings: Settings, problems: list[str], warning
 			)
 		return []
 	centre = _centre(groups, settings)
+	if centre is None and len([group for group in groups if group.is_party and group.items]) > 1:
+		problems.append(
+			"its entries are on two parties; neither may be the centre, since the other's invoice reference would be "
+			"lost. Give a clearing_account in the settings, through which each party keeps its own reference"
+		)
+		return []
 	if centre is None:
 		if settings.pairing_fallback != GREEDY:
 			problems.append(
