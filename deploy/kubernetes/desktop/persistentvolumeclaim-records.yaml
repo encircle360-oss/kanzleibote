@@ -1,0 +1,13 @@
+# The connector's records: item records, keys and indexes (KANZLEIBOTE_RECORDS), readable only by the connector's
+# user and mounted into the connector only, never into a desktop.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kanzleibote-records
+  labels:
+    app.kubernetes.io/name: kanzleibote
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi

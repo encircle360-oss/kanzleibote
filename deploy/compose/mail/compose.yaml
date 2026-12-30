@@ -26,9 +26,10 @@ services:
       # The companies, kinds and upload addresses, from kanzleibote.yaml (/config/application.yaml).
       SPRING_CONFIG_ADDITIONAL_LOCATION: file:/config/
       TZ: ${KANZLEIBOTE_TIME_ZONE:-Europe/Berlin}
-    # The connector's records and its mail outbox (KANZLEIBOTE_ROOT, /data/docs): writable and persistent.
+    # The connector's records and its mail outbox (KANZLEIBOTE_RECORDS): its own volume, writable and persistent.
+    # Mail mode alone places no file in a folder, so it needs no documents volume.
     volumes:
-      - kanzleibote-mail-documents:/data/docs
+      - kanzleibote-mail-records:/data/records
       - ./kanzleibote.yaml:/config/application.yaml:ro
     ports:
       - "127.0.0.1:8090:8090"
@@ -41,5 +42,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  kanzleibote-mail-documents:
-    name: kanzleibote-mail-documents
+  kanzleibote-mail-records:
+    name: kanzleibote-mail-records

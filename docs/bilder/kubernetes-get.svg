@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="771" height="242" viewBox="0 0 771 242">
-<rect width="771" height="242" rx="8" fill="#1e2127"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="771" height="260" viewBox="0 0 771 260">
+<rect width="771" height="260" rx="8" fill="#1e2127"/>
 <rect width="771" height="30" rx="8" fill="#2c313a"/>
 <rect y="22" width="771" height="8" fill="#2c313a"/>
 <circle cx="18" cy="15.0" r="6" fill="#e06c75"/>
@@ -12,7 +12,8 @@
 <text x="16.0" y="96" fill="#dcdfe4">pod/kanzleibote-7d9c6b5f4-x2k8q     2/2     Running   0          3m</text>
 <text x="16.0" y="132" fill="#dcdfe4">NAME                                              STATUS   CAPACITY   STORAGECLASS   AGE</text>
 <text x="16.0" y="150" fill="#dcdfe4">persistentvolumeclaim/kanzleibote-documents       Bound    10Gi       encrypted      3m</text>
-<text x="16.0" y="168" fill="#dcdfe4">persistentvolumeclaim/kanzleibote-wine            Bound    5Gi        encrypted      3m</text>
-<text x="16.0" y="204" fill="#dcdfe4">NAME                                TYPE        CLUSTER-IP     PORT(S)    AGE</text>
-<text x="16.0" y="222" fill="#dcdfe4">service/kanzleibote-connector       ClusterIP   10.43.18.204   8090/TCP   3m</text>
+<text x="16.0" y="168" fill="#dcdfe4">persistentvolumeclaim/kanzleibote-records         Bound    1Gi        encrypted      3m</text>
+<text x="16.0" y="186" fill="#dcdfe4">persistentvolumeclaim/kanzleibote-wine            Bound    5Gi        encrypted      3m</text>
+<text x="16.0" y="222" fill="#dcdfe4">NAME                                TYPE        CLUSTER-IP     PORT(S)    AGE</text>
+<text x="16.0" y="240" fill="#dcdfe4">service/kanzleibote-connector       ClusterIP   10.43.18.204   8090/TCP   3m</text>
 </g></svg>

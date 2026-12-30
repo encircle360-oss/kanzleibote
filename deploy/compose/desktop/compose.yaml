@@ -67,6 +67,8 @@ services:
     volumes:
       - kanzleibote-documents:/data/docs
       - kanzleibote-status:/watch/status:ro
+      # The connector's own records (KANZLEIBOTE_RECORDS), never mounted into a desktop.
+      - kanzleibote-records:/data/records
     ports:
       - "127.0.0.1:8090:8090"
     # Its own user id, in the desktop's group: it reads the status and writes the documents through the group, and
@@ -87,6 +89,8 @@ volumes:
     name: kanzleibote-documents
   kanzleibote-status:
     name: kanzleibote-status
+  kanzleibote-records:
+    name: kanzleibote-records
 
 networks:
   kanzleibote:

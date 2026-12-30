@@ -1,8 +1,8 @@
-# The connector's records and its mail outbox (KANZLEIBOTE_ROOT): writable and persistent.
+# The connector's records and its mail outbox (KANZLEIBOTE_RECORDS): readable only by the connector's user.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: kanzleibote-mail-documents
+  name: kanzleibote-mail-records
   labels:
     app.kubernetes.io/name: kanzleibote-mail
 spec:

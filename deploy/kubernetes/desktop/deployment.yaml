@@ -133,6 +133,8 @@ spec:
             - name: status
               mountPath: /watch/status
               readOnly: true
+            - name: records
+              mountPath: /data/records
             - name: tmp
               mountPath: /tmp
           livenessProbe:
@@ -183,6 +185,10 @@ spec:
             items:
               - key: desktop-view-password
                 path: password
+        # The connector's own records (KANZLEIBOTE_RECORDS), never mounted into the desktop.
+        - name: records
+          persistentVolumeClaim:
+            claimName: kanzleibote-records
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi

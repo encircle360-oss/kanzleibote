@@ -71,8 +71,8 @@ spec:
             - name: http
               containerPort: 8090
           volumeMounts:
-            - name: documents
-              mountPath: /data/docs
+            - name: records
+              mountPath: /data/records
             - name: config
               mountPath: /config
               readOnly: true
@@ -104,10 +104,11 @@ spec:
             capabilities:
               drop: [ALL]
       volumes:
-        # The connector's records and its mail outbox (KANZLEIBOTE_ROOT, /data/docs): writable and persistent.
-        - name: documents
+        # The connector's records and its mail outbox (KANZLEIBOTE_RECORDS): its own claim, writable and persistent.
+        # Mail mode alone places no file in a folder, so it needs no documents claim.
+        - name: records
           persistentVolumeClaim:
-            claimName: kanzleibote-mail-documents
+            claimName: kanzleibote-mail-records
         - name: config
           configMap:
             name: kanzleibote-mail
