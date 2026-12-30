@@ -433,7 +433,9 @@ class ShapesTest(TestCase):
 		self.assertNotIn("pid", connector)
 		self.assertEqual(connector["environment"]["KANZLEIBOTE_MODES_MAIL_ENABLED"], "true")
 		self.assertEqual(connector["environment"]["KANZLEIBOTE_MODES_FOLDER_ENABLED"], "false")
-		self.assertTrue(connector["environment"]["KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD"].startswith("${"))
+		# A user name that is set, even empty, makes the connector sign in: both are passed only when set in .env.
+		self.assertIsNone(connector["environment"]["KANZLEIBOTE_MODES_MAIL_SMTP_USERNAME"])
+		self.assertIsNone(connector["environment"]["KANZLEIBOTE_MODES_MAIL_SMTP_PASSWORD"])
 		self.assertFalse(
 			[volume for volume in named_volumes(connector) if "wine" in volume or "status" in volume]
 		)
