@@ -161,16 +161,7 @@ public class ItemController {
       HttpServletRequest request)
       throws IOException {
     Company allowed = companies.allowed(company);
-    companies.folder(allowed, kind);
-    if (!links.problems(allowed.key()).isEmpty()) {
-      throw new Refusal(
-          503,
-          "folder_not_usable",
-          "company "
-              + allowed.key()
-              + " has folders no file can be linked into: "
-              + links.problems(allowed.key()));
-    }
+    String folder = companies.folder(allowed, kind).getFileName().toString();
     Kind resolved = Kind.ofKey(kind).orElseThrow();
     if (!IDEMPOTENCY_KEY.matcher(key).matches()) {
       throw new Refusal(
@@ -182,7 +173,21 @@ public class ItemController {
     byte[] body = body(request);
     List<Document> documents = DocumentCheck.documents(resolved, filename, body, maxExpanded);
     Placed placed =
-        store.place(key, allowed, resolved, documents, digest(allowed.key(), kind, filename, body));
+        store.place(
+            key,
+            allowed,
+            resolved,
+            documents,
+            digest(allowed.key(), kind, filename, body),
+            () -> {
+              String problem = links.problems(allowed.key()).get(folder);
+              if (problem != null) {
+                throw new Refusal(
+                    503,
+                    "folder_not_usable",
+                    "no file can be linked into the folder " + folder + ": " + problem);
+              }
+            });
     return ResponseEntity.status(placed.created() ? 201 : 200).body(visible(placed.item()));
   }
 

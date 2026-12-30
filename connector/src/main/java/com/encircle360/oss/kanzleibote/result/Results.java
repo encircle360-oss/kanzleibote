@@ -38,6 +38,21 @@ public final class Results {
       Instant since,
       Instant until,
       boolean movedCounts) {
+    return latest(client, file, folder, since, until, movedCounts, null);
+  }
+
+  /**
+   * Like {@link #latest(String, String, String, Instant, Instant, boolean)}, leaving out refusals
+   * stamped before {@code refusalsFrom}.
+   */
+  public Optional<ResultEntry> latest(
+      String client,
+      String file,
+      String folder,
+      Instant since,
+      Instant until,
+      boolean movedCounts,
+      Instant refusalsFrom) {
     String name = file.toLowerCase(Locale.ROOT);
     List<Integer> matching =
         IntStream.range(0, entries.size())
@@ -51,6 +66,9 @@ public final class Results {
                   && !entry.time().isBefore(since)
                   && (until == null || entry.time().isBefore(until))
                   && entry.outcome() != Outcome.PROBLEM
+                  && !(entry.outcome() == Outcome.REFUSED
+                      && refusalsFrom != null
+                      && entry.time().isBefore(refusalsFrom))
                   && (movedCounts || entry.outcome().decisive());
             })
             .boxed()

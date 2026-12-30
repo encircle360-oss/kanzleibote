@@ -21,6 +21,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -70,6 +71,9 @@ public class ItemStore {
   private static final String RESULT_AT = "result_at";
   private static final String UNTIL = "until";
   private static final String FOLLOWS = "follows_earlier";
+
+  /** How long a moved package waits for the program's protocol line before it counts as gone. */
+  static final Duration PROTOCOL_WAIT = Duration.ofMinutes(1);
 
   /** The suffix of a staged file after it was linked into its folder. */
   static final String LINKED = ".linked";
@@ -150,23 +154,23 @@ public class ItemStore {
     // Which staged files were linked into a watched folder (a link count of two) is read before the
     // staging folders go: a file that was linked may have been uploaded since.
     Map<String, Set<String>> linked = new HashMap<>();
-    try (Stream<Path> stages = Files.list(staging)) {
-      for (Path stage : stages.toList()) {
-        Set<String> names = new HashSet<>();
-        try (Stream<Path> children = Files.list(stage)) {
-          for (Path child : children.toList()) {
-            String name = child.getFileName().toString();
-            if (name.endsWith(LINKED)) {
-              names.add(name.substring(0, name.length() - LINKED.length()));
-            } else if (((Number) Files.getAttribute(child, "unix:nlink")).intValue() > 1) {
-              names.add(name);
-            }
-            Files.delete(child);
+    List<Path> stages;
+    try (Stream<Path> listed = Files.list(staging)) {
+      stages = listed.toList();
+    }
+    for (Path stage : stages) {
+      Set<String> names = new HashSet<>();
+      try (Stream<Path> children = Files.list(stage)) {
+        for (Path child : children.toList()) {
+          String name = child.getFileName().toString();
+          if (name.endsWith(LINKED)) {
+            names.add(name.substring(0, name.length() - LINKED.length()));
+          } else if (((Number) Files.getAttribute(child, "unix:nlink")).intValue() > 1) {
+            names.add(name);
           }
         }
-        Files.delete(stage);
-        linked.put(stage.getFileName().toString(), names);
       }
+      linked.put(stage.getFileName().toString(), names);
     }
     try (Stream<Path> records = Files.list(items)) {
       for (Path path : records.filter(p -> p.toString().endsWith(".json")).toList()) {
@@ -177,14 +181,29 @@ public class ItemStore {
         }
       }
     }
+    // Only after every item is settled: a stop during this start finds the same staging again.
+    // Staging folders no record names, left by a stop before the record was written, go too.
+    for (Path stage : stages) {
+      removeStage(stage);
+    }
+  }
+
+  private static void removeStage(Path stage) throws IOException {
+    try (Stream<Path> children = Files.list(stage)) {
+      for (Path child : children.toList()) {
+        Files.delete(child);
+      }
+    }
+    Files.delete(stage);
   }
 
   /**
    * Settles an item a stop left while it was being placed. A file still in its folder is waiting; a
    * file that was linked but is gone may have been uploaded and is gone, so the item and its key
    * stay; a file that was never linked is not placed. Only when no file was linked is the item not
-   * placed, and its key free again. Without its staging folder it is not known what was linked, so
-   * every file counts as linked. Nothing is removed from a watched folder.
+   * placed, and its key free again. The staging folder is made before the record is written and
+   * removed only after every file was linked, so an item without one had all its files linked.
+   * Nothing is removed from a watched folder.
    */
   private void settle(ObjectNode item, Set<String> linked) {
     Path folder = root.resolve(item.path("folder").asString());
@@ -220,6 +239,21 @@ public class ItemStore {
       Kind kind,
       List<Document> documents,
       String requestDigest) {
+    return place(idempotencyKey, company, kind, documents, requestDigest, () -> {});
+  }
+
+  /**
+   * Places like {@link #place(String, Company, Kind, List, String)}, running {@code beforeNew} only
+   * when the key leads to no item, so that a retry of a placed item is answered even when the check
+   * would refuse a new one.
+   */
+  public Placed place(
+      String idempotencyKey,
+      Company company,
+      Kind kind,
+      List<Document> documents,
+      String requestDigest,
+      Runnable beforeNew) {
     Path keyFile =
         keys.resolve(
             Digests.sha256Hex(
@@ -234,6 +268,7 @@ public class ItemStore {
         }
         return new Placed(refresh(before.get(), results.read()), false);
       }
+      beforeNew.run();
       Path folder = company.kinds().get(kind);
       for (Document document : documents) {
         if (Files.exists(folder.resolve(document.name()))) {
@@ -259,12 +294,15 @@ public class ItemStore {
       }
       // The record and the key are on disk before anything is linked, so that a stop in between
       // leaves an item the next start can settle, and the key leads to it.
+      Path stage = staging.resolve(id);
+      Files.createDirectory(stage);
+      shareDirectory(stage);
       setAll(item, FileState.PLACING);
       save(item);
       index(item);
       writePrivately(keyFile, id);
       bound(item);
-      write(id, folder, documents, item);
+      write(stage, folder, documents, item);
       setAll(item, FileState.WAITING);
       save(item);
       return new Placed(item, true);
@@ -304,11 +342,13 @@ public class ItemStore {
     }
   }
 
-  private void write(String id, Path folder, List<Document> documents, ObjectNode item)
+  /**
+   * Writes and links the files; the staging folder is removed after every file was linked or the
+   * write failed, and is left for the next start when the connector stops in between.
+   */
+  private void write(Path stage, Path folder, List<Document> documents, ObjectNode item)
       throws IOException {
-    Path stage = staging.resolve(id);
-    Files.createDirectory(stage);
-    shareDirectory(stage);
+    String id = item.path("id").asString();
     List<Path> placed = new ArrayList<>();
     try {
       for (Document document : documents) {
@@ -354,13 +394,16 @@ public class ItemStore {
       save(item);
       throw new Refusal(500, "write_failed", "item " + id + " could not be written", e);
     } finally {
-      try (Stream<Path> children = Files.list(stage)) {
-        for (Path child : children.toList()) {
-          Files.delete(child);
-        }
+      if (!stopped(placed, documents, item)) {
+        removeStage(stage);
       }
-      Files.delete(stage);
     }
+  }
+
+  /** Whether the write ended neither with every file linked nor with the item marked not placed. */
+  private static boolean stopped(List<Path> placed, List<Document> documents, ObjectNode item) {
+    return placed.size() < documents.size()
+        && !FileState.NOT_PLACED.json().equals(item.path(STATE).asString());
   }
 
   /**
@@ -473,13 +516,17 @@ public class ItemStore {
         continue;
       }
       Optional<ResultEntry> entry =
-          read.latest(client, name, folderName, since, until(file), movedCounts)
+          read.latest(
+                  client,
+                  name,
+                  folderName,
+                  since,
+                  until(file),
+                  movedCounts,
+                  refusalsFrom(item, file))
               .filter(e -> replacesStoredResult(file, e));
       entry.ifPresent(e -> record(file, e));
-      if (entry.isPresent()
-          && entry.get().outcome() == Outcome.REFUSED
-          && !(file.path(FOLLOWS).asBoolean()
-              && entry.get().time().isBefore(placed(item).plus(LOG_TOLERANCE)))) {
+      if (entry.isPresent() && entry.get().outcome() == Outcome.REFUSED) {
         takeBackRefused(folder.resolve(name), file);
       }
       Optional<ResultEntry> problem =
@@ -499,7 +546,11 @@ public class ItemStore {
       FileState state =
           file.has(RESULT_AT)
               ? FileState.ofJson(file.path(STATE).asString())
-              : matches(folder.resolve(name), file) ? FileState.WAITING : FileState.GONE;
+              : matches(folder.resolve(name), file)
+                      || !movedCounts
+                          && protocolDue(read, client, name, folderName, since, item, file)
+                  ? FileState.WAITING
+                  : FileState.GONE;
       if (entry.isPresent() || !state.json().equals(file.path(STATE).asString())) {
         file.put(STATE, state.json());
         file.put("observed_at", now());
@@ -523,6 +574,32 @@ public class ItemStore {
     return e instanceof FileSystemException failure
         && failure.getReason() != null
         && failure.getReason().contains("cross-device");
+  }
+
+  /**
+   * For a file that follows an earlier file of the same name, a refusal stamped within the
+   * tolerance after its placement may be the earlier file's; it is neither shown nor acted on.
+   */
+  private static Instant refusalsFrom(ObjectNode item, ObjectNode file) {
+    return file.path(FOLLOWS).asBoolean() ? placed(item).plus(LOG_TOLERANCE) : null;
+  }
+
+  /**
+   * Whether a package the program moved waits for its protocol line: up to {@link #PROTOCOL_WAIT}
+   * after the move it is still waiting, not gone.
+   */
+  private boolean protocolDue(
+      Results read,
+      String client,
+      String name,
+      String folderName,
+      Instant since,
+      ObjectNode item,
+      ObjectNode file) {
+    // A decisive line would have been recorded as the file's result, so the line found is a move.
+    return read.latest(client, name, folderName, since, until(file), true, refusalsFrom(item, file))
+        .filter(e -> clock.instant().isBefore(e.time().plus(PROTOCOL_WAIT)))
+        .isPresent();
   }
 
   private static Instant placed(ObjectNode item) {
