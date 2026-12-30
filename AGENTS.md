@@ -24,7 +24,7 @@ Coding agents may work on this project, for maintainers and contributors alike. 
 8. **Pinned dependencies.** Whatever is added is pinned exactly and justified; actions by commit SHA with the version as a comment.
 9. **New DocTypes and custom fields only with the maintainer's approval.**
 10. **No mention of AI tools.** Code, documentation, commits and pull requests do not name AI tools, coding agents or assistants as authors of or contributors to a change, not even in trailers or footers.
-11. **Name only what the app builds on.** Frappe and ERPNext, the apps of this family and, only as a functional description, the vendor's programs and formats may be named; other products are not.
+11. **Name only what the app builds on.** Frappe and ERPNext, the apps of this family and, only as a functional description, the vendor's programs and formats may be named; other products are not, except the tools the deployment itself runs on.
 12. **The documentation describes what exists.** Planned behaviour is not described as if it were built.
 13. **No import of another app of the family.** Other apps are read by name at call time and through declared hooks, and every such interface is documented.
 
