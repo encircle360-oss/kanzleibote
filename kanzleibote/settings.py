@@ -180,5 +180,6 @@ def from_record(values: Mapping, purpose: str) -> dict:
 		),
 		"cost_centers": dict(values.get("cost_centers") or {}),
 		"intra_community_accounts": sorted(values.get("intra_community_accounts") or []),
+		"reverse_charge_pairs": dict(values.get("reverse_charge_pairs") or {}),
 	}
 	return {key: value for key, value in raw.items() if value is not None}

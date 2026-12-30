@@ -26,6 +26,7 @@
   "clearing_account",
   "pairing_fallback",
   "intra_community_accounts",
+  "reverse_charge_pairs",
   "cost_centres_section",
   "cost_centres",
   "routes_section",
@@ -170,7 +171,7 @@
    "fieldtype": "Link",
    "label": "Clearing Account",
    "options": "Account",
-   "description": "A voucher without a party, bank or cash account is booked through this account."
+   "description": "A voucher whose entries have no single centre (two parties, or several entries on both sides) is booked through this account; without it such a voucher is refused. Choose it before the first hand-over."
   },
   {
    "fieldname": "pairing_fallback",
@@ -187,6 +188,13 @@
    "label": "Intra-Community Supply Accounts",
    "options": "Tax Adviser Account",
    "description": "The rows of a sales invoice on these accounts carry the customer's VAT id."
+  },
+  {
+   "fieldname": "reverse_charge_pairs",
+   "fieldtype": "Table",
+   "label": "Reverse Charge Pairs",
+   "options": "Tax Adviser Account Pair",
+   "description": "Each input tax account with the output tax account it offsets in a reverse charge purchase or an intra-community acquisition; such entries form one row of their own."
   },
   {
    "fieldname": "cost_centres_section",

@@ -34,6 +34,8 @@ class TaxAdviserSettings(Document):
 
 	def linked_accounts(self) -> list[str]:
 		names = [row.account for table in ACCOUNT_TABLES for row in self.get(table) or [] if row.account]
+		for pair in self.reverse_charge_pairs or []:
+			names += [account for account in (pair.input_tax_account, pair.output_tax_account) if account]
 		return [*names, self.clearing_account] if self.clearing_account else names
 
 	def check_accounts(self) -> None:
@@ -106,6 +108,10 @@ class TaxAdviserSettings(Document):
 				"pairing_fallback": self.pairing_fallback,
 				"intra_community_accounts": listed("intra_community_accounts"),
 				"cost_centers": {row.cost_center: row.code for row in self.cost_centres or []},
+				"reverse_charge_pairs": {
+					numbers.get(pair.input_tax_account) or "": numbers.get(pair.output_tax_account) or ""
+					for pair in self.reverse_charge_pairs or []
+				},
 			},
 			purpose,
 		)

@@ -9,6 +9,8 @@ frappe.ui.form.on("Tax Adviser Settings", {
 			frm.set_query("account", table, accounts);
 		}
 		frm.set_query("clearing_account", accounts);
+		frm.set_query("input_tax_account", "reverse_charge_pairs", accounts);
+		frm.set_query("output_tax_account", "reverse_charge_pairs", accounts);
 		frm.set_query("cost_center", "cost_centres", () => ({
 			filters: { company: frm.doc.company, is_group: 0 },
 		}));

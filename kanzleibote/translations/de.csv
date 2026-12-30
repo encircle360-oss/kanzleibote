@@ -22,7 +22,6 @@ A document id of the vendor's document store: issued once for one voucher of one
 "A file of a submitted hand-over: the booking batch, a document package or a plain document.","Eine Datei einer gebuchten Übergabe: der Buchungsstapel, ein Belegpaket oder ein einzelner Beleg."
 A later change goes out as a correction hand-over; leave the voucher to the hand-over it is in.,"Eine spätere Änderung geht als Korrektur-Übergabe hinaus; lassen Sie den Beleg in der Übergabe, in der er ist."
 "A voucher of a hand-over, or one that waits for a release before the hand-over can be built.","Ein Beleg einer Übergabe oder einer, der auf eine Freigabe wartet, bevor die Übergabe erstellt werden kann."
-"A voucher without a party, bank or cash account is booked through this account.","Ein Beleg ohne Partei, Bank- oder Kassenkonto wird über dieses Konto gebucht."
 Account,Konto
 Account Length,Sachkontenlänge
 Account {0} belongs to another company than {1}.,Konto {0} gehört zu einem anderen Unternehmen als {1}.
@@ -301,3 +300,13 @@ Voucher Type,Belegart,Document Store ID
 Voucher Type,Belegart,Handover Voucher
 Voucher Without Centre,Beleg ohne Mittelpunkt,Tax Adviser Settings
 Vouchers,Belege,Handover
+"A voucher whose entries have no single centre (two parties, or several entries on both sides) is booked through this account; without it such a voucher is refused. Choose it before the first hand-over.","Ein Beleg, dessen Buchungen keinen einzigen Mittelpunkt haben (zwei Parteien oder mehrere Buchungen auf beiden Seiten), wird über dieses Konto gebucht; ohne es wird ein solcher Beleg abgelehnt. Wählen Sie es vor der ersten Übergabe."
+An input tax account and the output tax account whose entries of a reverse charge purchase form one row.,"Ein Vorsteuerkonto und das Umsatzsteuerkonto, deren Buchungen eines Einkaufs mit Steuerschuldumkehr eine Zeile bilden."
+Each input tax account with the output tax account it offsets in a reverse charge purchase or an intra-community acquisition; such entries form one row of their own.,"Jedes Vorsteuerkonto mit dem Umsatzsteuerkonto, das es bei einem Einkauf mit Steuerschuldumkehr oder einem innergemeinschaftlichen Erwerb ausgleicht; solche Buchungen bilden eine eigene Zeile."
+Input Tax Account,Vorsteuerkonto
+Output Tax Account,Umsatzsteuerkonto
+Reverse Charge Pairs,Paare der Steuerschuldumkehr
+Tax Adviser Account Pair,Kontenpaar Steuerkanzlei
+Input Tax Account,Vorsteuerkonto,Tax Adviser Account Pair
+Output Tax Account,Umsatzsteuerkonto,Tax Adviser Account Pair
+Reverse Charge Pairs,Paare der Steuerschuldumkehr,Tax Adviser Settings

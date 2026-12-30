@@ -27,6 +27,7 @@ ROLES = (MANAGER_ROLE, USER_ROLE)
 DOCTYPES = (
 	"Tax Adviser Settings",
 	"Tax Adviser Account",
+	"Tax Adviser Account Pair",
 	"Tax Adviser Cost Centre",
 	"Handover",
 	"Handover Voucher",
