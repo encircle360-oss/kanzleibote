@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks a built desktop image without accepting the vendor's terms: it holds no file of another vendor, and
 # started without the acceptance switch and without a network it downloads nothing, says what is missing, keeps
-# its status writer running and waits.
+# its status writer running and waits. A process with the connector's user id and group, in the desktop's PID
+# namespace, reads the status and shares the documents, but cannot open the desktop's files or environment.
 # Usage: check-desktop.sh <image>
 set -euo pipefail
 
@@ -68,4 +69,22 @@ sys.exit(0 if ok else 1)
 docker exec "$name" ps -eo args | grep -q "write-status.py" || failed "the status writer does not run"
 others=$(docker exec "$name" ps -eo comm= | grep -vxE "docker-init|python3|ps" || true)
 [ -z "$others" ] || failed "the waiting desktop runs more than its status writer: $others"
-echo "The desktop waits without the acceptance switch, downloads nothing and writes its status."
+# A folder as the program would create it, under the umask its processes get.
+docker exec "$name" bash -c 'umask 007; mkdir -p /data/docs/belege/client/invoices'
+writer=$(docker exec "$name" pgrep -f write-status.py)
+docker run --rm --network none --pid "container:$name" --user 1001:1000 --cap-drop ALL \
+  --security-opt no-new-privileges:true --read-only --tmpfs /tmp \
+  -v kanzleibote-ci-documents:/data/docs -v kanzleibote-ci-status:/watch/status:ro \
+  -e WRITER="$writer" --entrypoint bash "$image" -c '
+  set -euo pipefail
+  if ls "/proc/$WRITER/root/data/wine" > /dev/null 2>&1; then echo "reads the Wine prefix through /proc"; exit 1; fi
+  if cat "/proc/$WRITER/environ" > /dev/null 2>&1; then echo "reads the desktop environment"; exit 1; fi
+  python3 -I -c "import json; json.load(open(\"/watch/status/session.json\"))"
+  printf "invented\n" > /data/docs/belege/client/invoices/placed.pdf
+  [ "$(cat /data/docs/belege/client/invoices/placed.pdf)" = invented ]
+' || failed "the connector's user id reaches too much or too little"
+docker exec "$name" rm /data/docs/belege/client/invoices/placed.pdf \
+  || failed "the desktop cannot delete a file the connector placed"
+
+echo "The desktop waits without the acceptance switch, downloads nothing and writes its status;"
+echo "the connector's user id reads the status and shares the documents, but not the desktop's files or environment."
