@@ -29,6 +29,6 @@
 <text x="16.0" y="402" fill="#dcdfe4">      &quot;folder&quot;: &quot;ohne Belegtyp&quot;</text>
 <text x="16.0" y="420" fill="#dcdfe4">    }</text>
 <text x="16.0" y="438" fill="#dcdfe4">  ],</text>
-<text x="16.0" y="456" fill="#dcdfe4">  &quot;unknownFolders&quot;: []</text>
+<text x="16.0" y="456" fill="#dcdfe4">  &quot;unknown_folders&quot;: []</text>
 <text x="16.0" y="474" fill="#dcdfe4">}</text>
 </g></svg>

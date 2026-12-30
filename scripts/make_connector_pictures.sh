@@ -42,7 +42,7 @@ printf '{"credentialEntries": 2, "credentialWrittenAt": "2026-12-28T08:15:00Z", 
   > "$work/status/session.json"
 printf '%%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%%%EOF\n' > "$work/ER-2026-0041.pdf"
 
-KANZLEIBOTE_API_TOKEN=$token SERVER_PORT=$port KANZLEIBOTE_ROOT=$docs \
+KANZLEIBOTE_API_TOKEN=$token SERVER_PORT=$port KANZLEIBOTE_ROOT=$docs KANZLEIBOTE_RECORDS=$work/records \
   KANZLEIBOTE_COMPANIES_ALLOWED=1001-1,29098-55003 \
   KANZLEIBOTE_WATCHER_STATUS=$work/status KANZLEIBOTE_WATCHER_LOG_DIRECTORY=$work/status/log \
   KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=UTC KANZLEIBOTE_WATCHER_PROC=$work/proc \
