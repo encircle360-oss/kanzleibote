@@ -14,7 +14,10 @@
 # description under GET /v1, that a PDF lands complete in the mapped folder of a temporary
 # documents root with the mode 0660 and the group of the connector, that a repeated call creates no second copy, that a refusal in
 # the result log (written in Windows-1252) shows as failed with its code, that the token never
-# appears in the log, and that the connector refuses to start without a token.
+# appears in the log, and that the connector refuses to start without a token. Then it starts the
+# connector once more in mail mode alone, without desktop, status folder or watched folder, against
+# a small SMTP server of its own on loopback (no mail leaves the machine), and checks that it is
+# healthy, that a PDF is mailed once and accepted, and that no upload address appears in the log.
 set -euo pipefail
 
 port=18090
@@ -22,6 +25,7 @@ token="smoke-$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 work=$(mktemp -d)
 container=kanzleibote-connector-smoke-$$
 pid=""
+smtp_pid=""
 
 fail() {
   echo "::error::smoke test failed: $1"
@@ -44,6 +48,10 @@ cleanup() {
   elif [[ -n $pid ]]; then
     kill "$pid" 2> /dev/null || true
     wait "$pid" 2> /dev/null || true
+  fi
+  if [[ -n $smtp_pid ]]; then
+    kill "$smtp_pid" 2> /dev/null || true
+    wait "$smtp_pid" 2> /dev/null || true
   fi
   rm -rf "$work" 2> /dev/null || true
 }
@@ -102,7 +110,7 @@ done
 description=$(curl --silent --fail -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1")
 grep -q '"name":"Kanzleibote Connector"' <<< "$description" || fail "GET /v1 answered $description"
 grep -q '"interface":1' <<< "$description" || fail "GET /v1 names no interface 1: $description"
-grep -q '"company":"1001-1","kinds":\["invoice-in","package"\]' <<< "$description" ||
+grep -q '"company":"1001-1","kinds":\[{"kind":"invoice-in","mode":"folder"}\]' <<< "$description" ||
   fail "GET /v1 does not offer the allowed company: $description"
 if grep -q '1001-2' <<< "$description"; then fail "GET /v1 shows a company that is not allowed"; fi
 status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $token" \
@@ -166,4 +174,105 @@ grep -q 'KANZLEIBOTE_API_TOKEN or KANZLEIBOTE_API_TOKEN_FILE must be set' "$work
   cat "$work/empty.log"
   fail "the start without a token did not name the variables"
 }
+# --- mail mode alone ---------------------------------------------------------------------------
+
+if [[ $mode == image ]]; then docker rm -f "$container" > /dev/null 2>&1 || true; fi
+smtp_port=18025
+mkdir -p "$work/mails" "$work/mail-records" "$work/config"
+cat > "$work/smtp.py" << 'PYTHON'
+import pathlib, socketserver, sys
+
+class Session(socketserver.StreamRequestHandler):
+    def reply(self, line):
+        self.wfile.write((line + "\r\n").encode())
+
+    def handle(self):
+        self.reply("220 smoke.invalid ESMTP")
+        while line := self.rfile.readline():
+            command = line[:4].decode(errors="replace").upper()
+            if command == "DATA":
+                self.reply("354 go ahead")
+                body = b""
+                while (data := self.rfile.readline()) not in (b".\r\n", b""):
+                    body += data
+                count = len(list(pathlib.Path(sys.argv[2]).iterdir()))
+                (pathlib.Path(sys.argv[2]) / f"{count}.eml").write_bytes(body)
+                self.reply("250 2.0.0 queued")
+            elif command == "QUIT":
+                self.reply("221 bye")
+                return
+            else:
+                self.reply("250 ok")
+
+socketserver.TCPServer.allow_reuse_address = True
+socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), Session).serve_forever()
+PYTHON
+python3 "$work/smtp.py" "$smtp_port" "$work/mails" &
+smtp_pid=$!
+# The upload addresses go in a configuration file: their map keys cannot be written as variables.
+cat > "$work/config/application.yaml" << 'YAML'
+kanzleibote:
+  modes:
+    mail:
+      companies:
+        "[1001-1]":
+          kinds:
+            invoice-in: invoices-smoke@upload.invalid
+YAML
+chmod -R a+rwX "$work/mails" "$work/mail-records" "$work/config"
+mail_env=(
+  KANZLEIBOTE_MODES_FOLDER_ENABLED=false KANZLEIBOTE_MODES_MAIL_ENABLED=true
+  KANZLEIBOTE_MODES_MAIL_SMTP_HOST=127.0.0.1 "KANZLEIBOTE_MODES_MAIL_SMTP_PORT=$smtp_port"
+  KANZLEIBOTE_MODES_MAIL_SMTP_TLS=none KANZLEIBOTE_MODES_MAIL_SMTP_ALLOW_PLAIN=true
+  KANZLEIBOTE_MODES_MAIL_SMTP_FROM=connector@smoke.invalid KANZLEIBOTE_MODES_MAIL_POLL_INTERVAL=1s
+  KANZLEIBOTE_COMPANIES_ALLOWED=1001-1 "SERVER_PORT=$port"
+)
+if [[ $mode == image ]]; then
+  env_args=()
+  for variable in "${mail_env[@]}"; do env_args+=(--env "$variable"); done
+  docker run --detach --name "$container" --network host --read-only --tmpfs /tmp \
+    --cap-drop ALL --security-opt no-new-privileges --user "1001:$group" "${env_args[@]}" \
+    --env KANZLEIBOTE_API_TOKEN_FILE=/run/secrets/token \
+    --env SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/ \
+    --volume "$work/mail-records:/data/docs" --volume "$work/config:/config:ro" \
+    --volume "$work/secrets:/run/secrets:ro" "$image" > /dev/null
+else
+  env "${mail_env[@]}" KANZLEIBOTE_API_TOKEN="$token" KANZLEIBOTE_ROOT="$work/mail-records" \
+    SPRING_CONFIG_ADDITIONAL_LOCATION="file:$work/config/" \
+    "${command[@]}" > "$work/service.log" 2>&1 &
+  pid=$!
+fi
+if ! curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors \
+  "http://127.0.0.1:$port/actuator/health/readiness" > /dev/null; then
+  logs | tail -n 40
+  fail "the connector in mail mode did not become ready"
+fi
+health=$(curl --silent -H "Authorization: Bearer $token" "http://127.0.0.1:$port/actuator/health")
+grep -q '"status":"UP"' <<< "$health" || fail "the connector in mail mode is not healthy: $health"
+grep -q '"watcher":{"details":{"folder":"off"}' <<< "$health" || fail "mail mode alone shows a desktop: $health"
+grep -q '"modes":\["mail"\]' <<< "$health" || fail "the health names no mail mode: $health"
+mail_call() {
+  curl --silent -H "Authorization: Bearer $token" -H 'Idempotency-Key: smoke-mail' \
+    --data-binary @"$work/invoice.pdf" \
+    "http://127.0.0.1:$port/v1/companies/1001-1/items/invoice-in?filename=invoice.pdf"
+}
+answer=$(mail_call)
+grep -q '"mode" *: *"mail"' <<< "$answer" || fail "the item is no mail item: $answer"
+id=$(grep -o '"id" *: *"[0-9a-f]*"' <<< "$answer" | grep -o '[0-9a-f]\{32\}')
+item=""
+for _ in $(seq 1 30); do
+  item=$(curl --silent -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1/companies/1001-1/items/$id")
+  if ! grep -q '"state" *: *"sending"' <<< "$item"; then
+    break
+  fi
+  sleep 1
+done
+grep -q '"state" *: *"accepted"' <<< "$item" || fail "the mail was not accepted: $item"
+mail_call > /dev/null
+sleep 3
+[[ $(find "$work/mails" -type f | wc -l) == 1 ]] || fail "not exactly one mail reached the SMTP server"
+grep -q 'filename=invoice.pdf' "$work"/mails/*.eml || fail "the mail carries no attachment invoice.pdf"
+log=$(logs)
+if grep -q 'invoices-smoke@upload.invalid' <<< "$log"; then fail "the log shows the upload address"; fi
+if grep -q "$token" <<< "$log"; then fail "the log shows the token"; fi
 echo "smoke test passed ($mode)"
