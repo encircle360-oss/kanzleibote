@@ -85,6 +85,7 @@ def transcripts(work: Path) -> dict[str, str]:
 			"new-store",
 			"--state",
 			"document-ids-new-store.json",
+			"--new-state",
 		],
 		"out",
 	)

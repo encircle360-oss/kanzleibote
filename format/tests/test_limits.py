@@ -101,11 +101,11 @@ def test_a_failed_write_leaves_no_file_behind(write_input, tmp_path, monkeypatch
 def test_a_broken_list_of_written_files_is_ignored(write_input, tmp_path):
 	out = tmp_path / "o"
 	out.mkdir()
-	(out / handover.MANIFEST).write_text("[1, 2]", encoding="utf-8")
+	handover.manifest_path(out).write_text("[1, 2]", encoding="utf-8")
 	(out / "other.pdf").write_bytes(b"%PDF-1.4")
 	build(write_input(lambda d: None), out, tmp_path / "s.json", created_at=CREATED_AT)
 	assert (out / "other.pdf").exists()
-	(out / handover.MANIFEST).write_text("{", encoding="utf-8")
+	handover.manifest_path(out).write_text("{", encoding="utf-8")
 	build(write_input(lambda d: None), out, tmp_path / "s.json", created_at=CREATED_AT)
 	assert (out / "other.pdf").exists()
 

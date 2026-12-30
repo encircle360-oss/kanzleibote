@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from kanzleibote_format import accounting, batch, document_files, document_package, plain_files, schema
-from kanzleibote_format.document_ids import DocumentIds
+from kanzleibote_format.document_ids import DocumentIds, locked
 from kanzleibote_format.errors import HandoverRefused
 from kanzleibote_format.model import Period
 
@@ -30,9 +30,10 @@ NEW_STORE_NOTE = (
 	"with #DCO01301). The batch carries no document links and no document ids were issued. Each document file is "
 	"named by its invoice number, by which a person can search for it in the store; it is not linked to its booking."
 )
-# The list of the files each write put into a folder, by period, so that the next write of the same period removes
-# only what the earlier one wrote.
-MANIFEST = ".kanzleibote-files.json"
+# Beside each output folder: the data set and the state of document ids its files were written with, and the files
+# each write put into it, by period, so that the next write of the same period removes only what the earlier one
+# wrote. It lives beside the folder, not in it, since the folder may be one an upload program watches.
+MANIFEST_SUFFIX = ".kanzleibote-files.json"
 MANIFEST_FORMAT = "kanzleibote-files/1"
 
 
@@ -57,6 +58,8 @@ class Handover:
 	warnings: list[str] = field(default_factory=list)
 	documents: int = 0
 	bookings: int = 0
+	client: str = ""
+	purpose: str = "real"
 
 	def names(self) -> list[str]:
 		return [file.name for file in self.files]
@@ -108,7 +111,15 @@ def build_package(
 	warnings += batch_warnings
 	files.append(HandoverFile(batch.file_name(period.label), content))
 	return Handover(
-		period.label, PACKAGE, tuple(files), issued, warnings, len(documents), len(period.bookings)
+		period.label,
+		PACKAGE,
+		tuple(files),
+		issued,
+		warnings,
+		len(documents),
+		len(period.bookings),
+		period.company.client,
+		period.purpose,
 	)
 
 
@@ -134,7 +145,17 @@ def _unlinked(period: Period, created_at: datetime, issued: DocumentIds, warning
 	files.append(HandoverFile(batch.file_name(period.label), content))
 	documents = sum(1 for voucher in period.vouchers if voucher.files)
 	warnings = [*warnings, NEW_STORE_NOTE, *batch_warnings]
-	return Handover(period.label, PLAIN, tuple(files), issued, warnings, documents, len(period.bookings))
+	return Handover(
+		period.label,
+		PLAIN,
+		tuple(files),
+		issued,
+		warnings,
+		documents,
+		len(period.bookings),
+		period.company.client,
+		period.purpose,
+	)
 
 
 def build_plain(period: Period, extended_types: bool = False) -> Handover:
@@ -142,57 +163,103 @@ def build_plain(period: Period, extended_types: bool = False) -> Handover:
 	document_files.check(period, extended_types)
 	files = tuple(HandoverFile(name, source=path) for name, path in plain_files.collect(period))
 	documents = sum(1 for voucher in period.vouchers if voucher.files)
-	return Handover(period.label, PLAIN, files, None, list(period.warnings), documents, 0)
+	return Handover(
+		period.label,
+		PLAIN,
+		files,
+		None,
+		list(period.warnings),
+		documents,
+		0,
+		period.company.client,
+		period.purpose,
+	)
 
 
 def _package_part(label: str, name: str) -> bool:
 	return re.fullmatch(rf"package-{re.escape(label)}(-part\d{{2}})?\.zip", name) is not None
 
 
-def _read_manifest(directory: Path) -> dict[str, list[str]]:
+def manifest_path(directory: Path) -> Path:
+	"""The list of a folder's files, beside the folder: `.<folder>.kanzleibote-files.json`."""
+	directory = Path(directory).resolve()
+	return directory.parent / f".{directory.name}{MANIFEST_SUFFIX}"
+
+
+def _read_manifest(directory: Path) -> dict:
 	try:
-		data = json.loads((directory / MANIFEST).read_text(encoding="utf-8"))
+		data = json.loads(manifest_path(directory).read_text(encoding="utf-8"))
 	except OSError, ValueError:
 		return {}
 	if not isinstance(data, dict) or data.get("format") != MANIFEST_FORMAT:
 		return {}
-	return {label: list(names) for label, names in (data.get("periods") or {}).items()}
+	return data
 
 
-def write(handover: Handover, directory: Path) -> list[Path]:
-	"""Write the files into directory, all of them or none: they are written into a hidden folder beside them first
-	and moved into place once every one is there. A write removes only files that an earlier write of the same period
-	put into the folder (listed in .kanzleibote-files.json) and that this one no longer has; without that list, only
-	package parts of the same period, by their exact names. Nothing else in the folder is touched."""
+def _check_manifest(manifest: dict, handover: Handover, directory: Path, state: Path | None) -> None:
+	problems = []
+	known = (manifest.get("client"), manifest.get("purpose"))
+	if manifest and known != (handover.client, handover.purpose):
+		problems.append(
+			f"{directory} holds the files of data set {known[0]} ({known[1]}); write the hand-over of "
+			f"{handover.client} ({handover.purpose}) into a folder of its own"
+		)
+	if manifest.get("state") and state is not None and Path(manifest["state"]) != Path(state).resolve():
+		problems.append(
+			f"the files in {directory} were written with the state of document ids {manifest['state']}, this build "
+			f"uses {Path(state).resolve()}. Build with --state {manifest['state']}; if that state is lost, restore it "
+			"from a backup first, since a new state issues new document ids and every document would arrive twice"
+		)
+	if problems:
+		raise HandoverRefused(problems)
+
+
+def write(handover: Handover, directory: Path, state: Path | None = None) -> list[Path]:
+	"""Write the files into directory. They are written into a hidden folder beside it first, on the same file system,
+	and moved in one by one once every one is there, so that a failure while writing leaves nothing in the folder; a
+	failure while moving, which is rare, can leave a part. A write removes only files that an earlier write of the same
+	period put into the folder and that this one no longer has; without that list, only package parts of the same
+	period, by their exact names. Nothing else in the folder is touched. The list beside the folder records the data
+	set and the state of document ids; a write of another data set, or with another state, is refused. Two writers
+	into one folder take turns on the lock of that list."""
 	directory = Path(directory)
 	directory.mkdir(parents=True, exist_ok=True)
 	names = handover.names()
-	manifest = _read_manifest(directory)
-	if handover.label in manifest:
-		earlier = manifest[handover.label]
-	else:
-		earlier = [path.name for path in directory.iterdir() if _package_part(handover.label, path.name)]
-	stale = [directory / name for name in earlier if name not in names and "/" not in name]
-	staging = Path(tempfile.mkdtemp(prefix=".kanzleibote-", dir=directory))
-	try:
-		for file in handover.files:
-			if file.source is not None:
-				shutil.copyfile(file.source, staging / file.name)
-			else:
-				(staging / file.name).write_bytes(file.data())
-		manifest[handover.label] = names
-		(staging / MANIFEST).write_text(
-			json.dumps({"format": MANIFEST_FORMAT, "periods": dict(sorted(manifest.items()))}, indent=2)
-			+ "\n",
-			encoding="utf-8",
+	listing = manifest_path(directory)
+	with locked(listing):
+		manifest = _read_manifest(directory)
+		_check_manifest(manifest, handover, directory, state)
+		periods = {label: list(files) for label, files in (manifest.get("periods") or {}).items()}
+		if handover.label in periods:
+			earlier = periods[handover.label]
+		else:
+			earlier = [path.name for path in directory.iterdir() if _package_part(handover.label, path.name)]
+		stale = [directory / name for name in earlier if name not in names and "/" not in name]
+		staging = Path(
+			tempfile.mkdtemp(prefix=f".{directory.resolve().name}.kanzleibote-", dir=listing.parent)
 		)
-		written = []
-		for name in names:
-			os.replace(staging / name, directory / name)
-			written.append(directory / name)
-		os.replace(staging / MANIFEST, directory / MANIFEST)
-	finally:
-		shutil.rmtree(staging, ignore_errors=True)
-	for path in stale:
-		path.unlink(missing_ok=True)
+		try:
+			for file in handover.files:
+				if file.source is not None:
+					shutil.copyfile(file.source, staging / file.name)
+				else:
+					(staging / file.name).write_bytes(file.data())
+			periods[handover.label] = names
+			recorded = {
+				"format": MANIFEST_FORMAT,
+				"client": handover.client,
+				"purpose": handover.purpose,
+				"state": str(Path(state).resolve()) if state is not None else manifest.get("state"),
+				"periods": dict(sorted(periods.items())),
+			}
+			(staging / "manifest.json").write_text(json.dumps(recorded, indent=2) + "\n", encoding="utf-8")
+			written = []
+			for name in names:
+				os.replace(staging / name, directory / name)
+				written.append(directory / name)
+			os.replace(staging / "manifest.json", listing)
+		finally:
+			shutil.rmtree(staging, ignore_errors=True)
+		for path in stale:
+			path.unlink(missing_ok=True)
 	return written
