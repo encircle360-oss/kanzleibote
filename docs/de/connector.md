@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 232caee158e4fb4176f1eeb66cfa621dca3df849d11ac3ec9740bedde7a7247b -->
+<!-- translated from docs/en/connector.md sha256 3a08ac68e567354d37381be4d69759c95dad1e54be1f549843248c33d5994f5f -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -237,7 +237,7 @@ Der Connector liest sie tolerant:
 
 ## Health
 
-`/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen nicht vom Upload-Programm ab. Zur Bereitschaft gehört auch die Komponente `links`: Beim Start und danach höchstens einmal je Minute verlinkt der Connector eine Probedatei aus seinem Staging-Ordner fest in jeden Ordner jedes erlaubten Unternehmens und entfernt sie wieder. Schlägt das fehl, weil Staging-Ordner und ein Unternehmensordner auf verschiedenen Dateisystemen oder Mounts liegen oder ein Ordner nicht beschreibbar ist, ist die Bereitschaft unten; `/actuator/health` nennt unter `links` jeden Ordner und den Grund, und der Start schreibt sie ins Log.
+`/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen nicht vom Upload-Programm ab. Zur Bereitschaft gehört auch die Komponente `links`: Beim Start und danach höchstens einmal je Minute prüft der Connector, ohne etwas in den überwachten Ordnern anzulegen, dass jeder Ordner jedes erlaubten Unternehmens auf demselben Gerät liegt wie sein Staging-Ordner, sodass eine Datei dorthin fest verlinkt werden kann, und dass er für den Connector beschreibbar ist. Fällt ein Ordner durch, ist die Bereitschaft unten; `/actuator/health` nennt unter `links` jeden Ordner und den Grund, und der Start schreibt sie ins Log.
 
 `/actuator/health` braucht das Token. Seine Komponente `watcher` ist oben, solange das Upload-Programm läuft, und zeigt den Prozess des Programms, die Anmeldung, wie der Desktop sie in `session.json` meldet (nie eine Zugangsinformation), den Einrichtungszustand des Desktops, die erlaubten Unternehmen mit Ordner mit ihren Arten und Ordnernamen und unter `missingCompanies` die erlaubten Unternehmen ohne Ordner:
 

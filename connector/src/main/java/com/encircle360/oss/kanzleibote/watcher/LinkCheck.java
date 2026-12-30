@@ -22,18 +22,18 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
 
 /**
- * The health component {@code links}, part of readiness: whether a file in the staging folder can
- * be hard-linked into every folder of every allowed company. Placement depends on it; when the
- * staging folder and a company folder are on different file systems or mounts, the connector is not
- * ready, and the component names each folder and the reason. It is checked at start, with the
- * result in the log, and then at most once a minute.
+ * The health component {@code links}, part of readiness: whether a file in the staging folder could
+ * be hard-linked into every folder of every allowed company, judged without creating anything in
+ * those folders: same device and writable. Placement depends on it; when the staging folder and a
+ * company folder are on different file systems or mounts, the connector is not ready, and the
+ * component names each folder and the reason. It is checked at start, with the result in the log,
+ * and then at most once a minute.
  */
 @Component("links")
 public class LinkCheck implements HealthIndicator, ApplicationRunner {
 
   private static final Logger LOG = LoggerFactory.getLogger(LinkCheck.class);
   static final Duration CACHE = Duration.ofMinutes(1);
-  static final String PROBE = ".kanzleibote-link-check";
 
   private final Companies companies;
   private final ItemStore store;
@@ -89,21 +89,29 @@ public class LinkCheck implements HealthIndicator, ApplicationRunner {
     return last;
   }
 
-  /** Why a file in staging cannot be linked into the folder; null when it can. */
+  /**
+   * Why a file in staging could not be linked into the folder; null when it could. Nothing is
+   * created in the folder, which the upload program watches: the staging folder and the folder must
+   * be on the same device, and the folder must be writable for the connector.
+   */
   static String problem(Path staging, Path folder) {
-    Path source = staging.resolve(PROBE);
-    Path target = folder.resolve(PROBE);
+    return problem(staging, folder, path -> Files.getAttribute(path, "unix:dev"));
+  }
+
+  /** The device a path lies on. */
+  @FunctionalInterface
+  interface Device {
+    Object of(Path path) throws IOException;
+  }
+
+  static String problem(Path staging, Path folder, Device device) {
     try {
-      Files.deleteIfExists(source);
-      Files.createFile(source);
-      Files.deleteIfExists(target);
-      Files.createLink(target, source);
-      return null;
+      if (!device.of(staging).equals(device.of(folder))) {
+        return "not on the file system of the staging folder";
+      }
     } catch (IOException e) {
       return e.getClass().getSimpleName();
-    } finally {
-      target.toFile().delete();
-      source.toFile().delete();
     }
+    return Files.isWritable(folder) ? null : "not writable for the connector";
   }
 }

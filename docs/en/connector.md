@@ -236,7 +236,7 @@ The connector reads them tolerantly:
 
 ## Health
 
-`/actuator/health/liveness` and `/actuator/health/readiness` need no token and answer `{"status":"UP"}`; they do not depend on the upload program. Readiness also includes the component `links`: at start and then at most once a minute, the connector hard-links a probe file from its staging folder into every folder of every allowed company and removes it again. When that fails, because the staging folder and a company folder are on different file systems or mounts, or a folder is not writable, readiness is down; `/actuator/health` names each folder and the reason under `links`, and the start writes them to the log.
+`/actuator/health/liveness` and `/actuator/health/readiness` need no token and answer `{"status":"UP"}`; they do not depend on the upload program. Readiness also includes the component `links`: at start and then at most once a minute, the connector checks, without creating anything in the watched folders, that every folder of every allowed company is on the same device as its staging folder, so that a file can be hard-linked there, and that it is writable for the connector. When a folder fails, readiness is down; `/actuator/health` names each folder and the reason under `links`, and the start writes them to the log.
 
 `/actuator/health` needs the token. Its component `watcher` is up while the upload program runs and shows the program's process, the sign-in as the desktop reports it in `session.json` (never a credential), the desktop's setup state, the allowed companies that have a folder with their kinds and folder names, and under `missingCompanies` the allowed companies without a folder:
 
