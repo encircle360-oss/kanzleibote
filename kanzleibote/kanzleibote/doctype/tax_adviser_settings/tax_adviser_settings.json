@@ -32,6 +32,7 @@
   "routes_section",
   "route_batch",
   "route_package",
+  "connector_company",
   "column_break_routes",
   "route_outgoing_invoices",
   "outgoing_invoices_elsewhere_confirmed",
@@ -227,10 +228,17 @@
    "fieldname": "route_package",
    "fieldtype": "Select",
    "label": "Document Package",
-   "options": "Download",
+   "options": "Download\nConnector",
    "default": "Download",
    "reqd": 1,
    "description": "How the document package reaches the document store."
+  },
+  {
+   "fieldname": "connector_company",
+   "fieldtype": "Data",
+   "label": "Company at the Connector",
+   "read_only": 1,
+   "description": "Adviser number and client number joined by a hyphen, as the connector names the company."
   },
   {
    "fieldname": "column_break_routes",
@@ -240,7 +248,7 @@
    "fieldname": "route_outgoing_invoices",
    "fieldtype": "Select",
    "label": "Outgoing Invoices",
-   "options": "Download\nDelivered Elsewhere",
+   "options": "Download\nConnector\nDelivered Elsewhere",
    "default": "Download",
    "reqd": 1,
    "description": "How the documents of these vouchers reach the document store."
@@ -257,7 +265,7 @@
    "fieldname": "route_incoming_invoices",
    "fieldtype": "Select",
    "label": "Incoming Invoices",
-   "options": "Download\nDelivered Elsewhere",
+   "options": "Download\nConnector\nDelivered Elsewhere",
    "default": "Download",
    "reqd": 1,
    "description": "How the documents of these vouchers reach the document store."
@@ -274,7 +282,7 @@
    "fieldname": "route_other_documents",
    "fieldtype": "Select",
    "label": "Other Documents",
-   "options": "Download\nDelivered Elsewhere",
+   "options": "Download\nConnector\nDelivered Elsewhere",
    "default": "Download",
    "reqd": 1,
    "description": "How the documents of these vouchers reach the document store."

@@ -1,0 +1,47 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "connector_url",
+  "connector_token"
+ ],
+ "fields": [
+  {
+   "fieldname": "connector_url",
+   "fieldtype": "Data",
+   "label": "Connector Address",
+   "description": "The address of the Kanzleibote Connector, such as http://127.0.0.1:8090; one connector serves every company of the site. Plain http belongs on the same machine or a private network only. A new address clears the token, so that it never goes to an address it was not given for."
+  },
+  {
+   "fieldname": "connector_token",
+   "fieldtype": "Password",
+   "label": "Connector Token",
+   "description": "The bearer token of the connector; it is stored encrypted and shown nowhere."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kanzleibote",
+ "name": "Kanzleibote Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "permlevel": 0,
+   "role": "System Manager",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "description": "The address and token of the Kanzleibote Connector of the site.",
+ "issingle": 1,
+ "track_changes": 1
+}

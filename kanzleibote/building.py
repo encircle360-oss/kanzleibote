@@ -20,7 +20,7 @@ from frappe.utils import now_datetime
 from kanzleibote_format import batch, schema
 from kanzleibote_format.errors import HandoverRefused
 
-from kanzleibote import findings, handover_rules, ledger_rows, messages, reading, registry
+from kanzleibote import delivery, findings, handover_rules, ledger_rows, messages, reading, registry
 from kanzleibote.commands import SCHEMA_FOLDER
 from kanzleibote.kanzleibote.doctype.handover.handover import BUILT, NOT_BUILT, REFUSED
 from kanzleibote.kanzleibote.doctype.tax_adviser_settings.tax_adviser_settings import for_company
@@ -294,6 +294,10 @@ def build(name: str, company: str) -> None:
 		built = reading.assemble(
 			data, result.notes, result.files, state, now_datetime(), require_schema=schema_required()
 		)
+		problems, warnings = delivery.guard_for_build(settings_doc, built)
+		if problems:
+			raise HandoverRefused(problems)
+		built.findings.extend(findings.table(warnings=warnings))
 	except HandoverRefused as refused:
 		refuse(doc, findings.table(refused.problems))
 		return
@@ -469,6 +473,15 @@ def submit(name: str, company: str) -> None:
 				"state",
 				registry.HANDED_OVER,
 			)
+	if any(row.route == handover_rules.CONNECTOR for row in doc.files):
+		frappe.enqueue(
+			"kanzleibote.delivery.run",
+			queue="long",
+			job_id=f"kanzleibote-delivery-{name}",
+			deduplicate=True,
+			enqueue_after_commit=True,
+			name=name,
+		)
 
 
 def store_files(doc, built: reading.Built, data: dict, routes: dict) -> None:

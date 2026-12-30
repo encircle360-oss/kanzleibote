@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 d6c9fa8f59cb9391762c840544e730ab88d93e8cb1811070e0e0ecd7c3904a84 -->
+<!-- translated from docs/en/user-guide.md sha256 d10d8d3104aee39640ce64ea62d413592d7fce393658d97b3c28e8c9b5730933 -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -23,7 +23,7 @@ Kanzleibote > Steuerkanzlei: ein Datensatz je Unternehmen, nach ihm benannt. Ein
 - **Buchungsstapel:** ob das Programm der Kanzlei die importierten Buchungen festschreibt, und wo ein gelieferter Beleg landet (Posteingang oder abgelegt).
 - **Konten:** die Steuerkonten, die Automatikkonten des Kontenrahmens der Kanzlei, was mit einer Zeile auf einem Automatikkonto geschieht, das Verrechnungskonto, die Konten innergemeinschaftlicher Lieferungen und die Paare der Steuerschuldumkehr (Vorsteuerkonto zu Umsatzsteuerkonto). Jedes ist eine Verknüpfung zu einem Konto des Unternehmens mit Kontonummer; das Formular bietet nur solche an. **Wählen Sie das Verrechnungskonto vor der ersten Übergabe**: Ein Beleg mit zwei Parteien oder mit mehreren Buchungen auf beiden Seiten wird darüber gebucht und ohne es abgewiesen.
 - **Kostenstellen:** die Kennung (KOST1) jeder Kostenstelle bei der Kanzlei; ohne Zeilen geht keine Kostenstelle hinaus.
-- **Wege:** wie der Stapel, das Belegpaket und die Belege von Ausgangsrechnungen, Eingangsrechnungen und sonstigen Belegen die Kanzlei erreichen. Heute ist der Weg *Herunterladen*; die Belege einer Art können auch *Anderweitig geliefert* sein, wenn ein anderes System sie schon in die Belegablage bringt: Kreuzen Sie die Bestätigung an, dann lässt die Übergabe diese Belegbilder aus, vergibt für sie keine Kennung, und ihre Zeilen tragen keinen Link.
+- **Wege:** wie der Stapel, das Belegpaket und die Belege von Ausgangsrechnungen, Eingangsrechnungen und sonstigen Belegen die Kanzlei erreichen. Der Stapel ist ein *Download*. Das Paket und die Belege jeder Art werden *heruntergeladen* oder gehen an den *Connector* ([Lieferung über den Connector](#lieferung-über-den-connector)); die Belege einer Art können auch *Anderweitig geliefert* sein, wenn ein anderes System sie schon in die Belegablage bringt: Kreuzen Sie die Bestätigung an, dann lässt die Übergabe diese Belegbilder aus, vergibt für sie keine Kennung, und ihre Zeilen tragen keinen Link. *Unternehmen beim Connector* zeigt das Unternehmen, wie der Connector es nennt, Berater- und Mandantennummer durch einen Bindestrich verbunden.
 
 ## Eine Übergabe Schritt für Schritt
 
@@ -77,6 +77,21 @@ Eine gebuchte Übergabe listet ihre Dateien mit je einer Schaltfläche **Herunte
 ### Stornieren
 
 Ein Kanzleibote Manager kann eine gebuchte Übergabe stornieren. Ihre Belegkennungen bleiben: Die Belegablage nimmt eine Kennung nur einmal an, darum gibt die nächste Übergabe derselben Belege ihnen dieselben Kennungen (die Änderung sagt *Wiederholt*). Eine stornierte Übergabe bleibt als Nachweis dessen, was hinausging, und lässt sich nicht löschen. Ein Beleg einer gebuchten regulären Übergabe kommt nie in eine andere reguläre.
+
+### Lieferung über den Connector
+
+Kanzleibote > Connector enthält Adresse und Token des Kanzleibote Connectors, einmal je Site; ein Connector bedient jedes Unternehmen ([Kanzleibote Connector](connector.md)). Das Token wird verschlüsselt gespeichert und nirgends angezeigt, weder in einer Zeile noch in einer Meldung oder einem Protokoll. Nur ein System Manager liest oder ändert diesen Datensatz, da ein Token jedem Unternehmen des Connectors dient, und eine neue Adresse löscht das Token, damit es nie an eine Adresse geht, für die es nicht gegeben wurde; geben Sie das Token mit der neuen Adresse erneut ein. Einfaches `http` gehört nur auf denselben Rechner oder in ein privates Netz. Die App folgt keiner Weiterleitung: Eine Adresse, die mit einer antwortet, erhält nichts, und die Datei bleibt bereit.
+
+- **Bevor etwas hinausgeht**, muss die Beschreibung des Connectors die Schnittstelle 1 nennen und das Unternehmen mit der Art jeder Datei erlauben (das Paket als `package`, einzelne Belege als `invoice-out`, `invoice-in` oder `other`); ein Paket wird nie gemailt, und eine Art, deren Ordner beim Connector keine Datei aufnehmen kann, wird abgewiesen. Sonst wird die Erstellung mit dem Satz abgewiesen, und eine Datei einer gebuchten Übergabe ist damit *Abgelehnt*. Ein nicht erreichbarer Connector hält eine Erstellung nicht auf: Sie geht mit einer Warnung durch, und die Dateien gehen hinaus, sobald der Connector antwortet.
+- **Nach dem Buchen** gehen die Dateien, deren Weg *Connector* ist, im Hintergrund an den Connector. Jede Datei geht mit einem Idempotenzschlüssel hinein, der aus der Datei der Übergabe und ihrem Versuch abgeleitet ist, so dass ein wiederholter Aufruf denselben Vorgang zurückgibt und die Datei nie zweimal einreicht.
+- **Die Status** kommen vom Connector: Der Lauf alle fünf Minuten und die Schaltfläche **Lieferung prüfen** holen sie für jede Datei, die sich noch ändern kann (*Wird abgelegt*, *Wartet*, *Wird gesendet*, *Verschwunden*), und schreiben sie mit der Zeit der Prüfung an die Datei. Eine Datei endet *Hochgeladen* oder *Angenommen*, oder *Fehlgeschlagen*, *Nicht abgelegt*, *Nicht gesendet* oder *Unterbrochen* mit dem Grund und Code, den der Connector meldet.
+- **Was zurückkommt**, steht mit Grund, Code und Ausweg in der Tabelle der Dateien, zusammen mit dem, was der Connector ergänzt: dass er eine abgelehnte Datei wieder aus dem überwachten Ordner genommen hat, und ein weiteres Problem, das das Upload-Programm protokolliert hat.
+  - *Nicht abgelegt*: Der Connector konnte die Datei nicht ablegen und hat ihren Schlüssel freigegeben; der Lauf reicht sie mit demselben Schlüssel erneut ein.
+  - *Fehlgeschlagen*, *Nicht gesendet*, *Unterbrochen*: Das Upload-Programm oder der Mailserver hat die Datei abgelehnt, oder der Connector hat beim Senden angehalten; der Connector hält den Schlüssel an diesen Vorgang gebunden. Ist die Ursache behoben, reicht **An den Connector liefern** die Datei mit einem neuen Schlüssel erneut ein (der Versuch zählt hoch), nie von selbst; der frühere Vorgang und sein Ergebnis bleiben im Verlauf der Datei.
+  - Eine Ablehnung des Connectors selbst (*Abgelehnt*), etwa ein Unternehmen oder eine Art, die er nicht bedient, wartet ebenso auf eine Person.
+  - Eine vorübergehende Ablehnung (ein Ordner, der keine Datei aufnehmen kann, eine Datei desselben Namens im Ordner, ein Schreibfehler, ein Fehler des Connectors, ein Token, das er nicht annimmt) und ein nicht erreichbarer Connector lassen die Datei *Bereit*: Der Lauf versucht es nach einer Pause erneut, die mit jedem Versuch wächst, und hört nach zwei Tagen mit einem Satz auf, der das sagt.
+  - *Verschwunden*, oder ein Vorgang, den der Connector nicht mehr kennt, ohne Ergebnis nach sieben Tagen: Der Lauf fragt nicht mehr nach und sagt das; fragen Sie bei der Kanzlei nach, ob der Beleg angekommen ist.
+- **Eine Übergabe, die nach dem Einreichen ihrer Dateien storniert wird**, lässt diese Dateien dort: Beim Connector und in der Belegablage lässt sich nichts zurückziehen.
 
 ## Die Belegkennungen
 

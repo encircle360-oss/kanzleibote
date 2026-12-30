@@ -37,6 +37,16 @@ UNINSTALL_REFUSED = (
 	"This site holds {0} hand-overs. Removing Kanzleibote deletes them and their document ids; set "
 	"kanzleibote_remove_handovers in the site configuration to remove it anyway."
 )
+CONNECTOR_NOT_SET = "the address or the token of the connector is not set in Kanzleibote Settings"
+CONNECTOR_REFUSES = "connector: {0}"
+CONNECTOR_UNREACHABLE = "connector: {0}; the files go to the connector once it answers"
+DELIVERY_GAVE_UP = "the sweep tried for two days and stopped; Deliver to the Connector tries again"
+DELIVERY_NO_RESULT = (
+	"the connector names no result for this file after seven days and is not asked any more; check at the tax office "
+	"whether the document arrived"
+)
+DELIVERY_FAILED = "Kanzleibote: the delivery of hand-over {0} stopped"
+DELIVERY_QUEUED = "The files of hand-over {0} go to the connector in the background."
 ID_CHANGE_REFUSED = (
 	"Document id {0} keeps what it was issued for; only its state moves from Issued to Handed Over."
 )
@@ -74,6 +84,10 @@ WAY_OUT_IN_REGULAR = (
 WAY_OUT_CHANGED = "Build again; the result of the last build is no longer current."
 WAY_OUT_ID_AGAIN = "No file of the earlier attempt left the system; nothing needs to be checked."
 WAY_OUT_SETTINGS = "Correct the Tax Adviser Settings of the company, then build again."
+WAY_OUT_CONNECTOR = (
+	"Check the address and token in Kanzleibote Settings and the companies and kinds the connector allows, or choose "
+	"another route in the Tax Adviser Settings; then build again."
+)
 WAY_OUT_FAILED = "The Error Log of the site holds the details; build again once the cause is removed."
 
 # Refusals of the app itself, in English like the reasons of the read side.
@@ -121,6 +135,8 @@ TEXTS = (
 	ACCOUNTING_PERIOD_EXISTS,
 	ACCOUNTING_PERIOD_CREATED,
 	UNINSTALL_REFUSED,
+	DELIVERY_FAILED,
+	DELIVERY_QUEUED,
 	ID_CHANGE_REFUSED,
 	FILE_CHANGED,
 	VOUCHER_IN_HANDOVER,
@@ -143,6 +159,7 @@ TEXTS = (
 	WAY_OUT_ID_AGAIN,
 	WAY_OUT_SETTINGS,
 	WAY_OUT_FAILED,
+	WAY_OUT_CONNECTOR,
 	CONNECTIONS_LABEL,
 	LEVEL_REFUSAL,
 	LEVEL_WARNING,

@@ -34,6 +34,7 @@ CODES = (
 	("changed", r"changed since the last build", messages.WAY_OUT_CHANGED),
 	("id_again", r"written by a build that did not confirm its files", messages.WAY_OUT_ID_AGAIN),
 	("settings", r"^settings: ", messages.WAY_OUT_SETTINGS),
+	("connector", r"^connector: ", messages.WAY_OUT_CONNECTOR),
 	("failed", re.escape(messages.BUILD_FAILED), messages.WAY_OUT_FAILED),
 	("correction", r"^correction hand-overs are not built yet", ""),
 	("no_stored_pdf", r"no stored PDF", ""),

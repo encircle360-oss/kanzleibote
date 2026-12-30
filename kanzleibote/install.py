@@ -6,8 +6,8 @@ into the bench's sites folder when it is not there yet; a server that cannot rea
 fetch it later. Removing the app is refused while hand-overs exist, unless the site configuration says so: a
 hand-over and its document ids are records a company may have to keep. It then takes away what the app made: Frappe
 drops the tables of its DocTypes and removes the module with its workspace and sidebar; this module removes the rail
-entry, the block, the files stored on hand-overs, the history and timeline entries of the app's DocTypes and the roles
-with every assignment and permission of them. The schema folder serves every site of the bench and stays."""
+entry, the block, the files stored on hand-overs, the history and timeline entries of the app's DocTypes, the encrypted
+token of the connector, the scheduled sweep and the roles with every assignment and permission of them. The schema folder serves every site of the bench and stays."""
 
 import os
 
@@ -33,6 +33,7 @@ DOCTYPES = (
 	"Handover Voucher",
 	"Handover File",
 	"Document Store ID",
+	"Kanzleibote Settings",
 )
 # The key of the site configuration that allows removing the app while hand-overs exist.
 REMOVE_HANDOVERS = "kanzleibote_remove_handovers"
@@ -124,6 +125,12 @@ def after_uninstall():
 	for doctype in DOCTYPES:
 		frappe.db.delete("Version", {"ref_doctype": doctype})
 		frappe.db.delete("Comment", {"reference_doctype": doctype})
+		# Frappe keeps the values of password fields in __Auth and those of a single DocType in Singles.
+		frappe.db.delete("__Auth", {"doctype": doctype})
+		frappe.db.delete("Singles", {"doctype": doctype})
+	for job in frappe.get_all("Scheduled Job Type", filters={"method": ["like", f"{APP}.%"]}, pluck="name"):
+		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": job})
+		frappe.delete_doc("Scheduled Job Type", job, ignore_permissions=True, force=True)
 	for role in ROLES:
 		frappe.db.delete("Has Role", {"role": role})
 		frappe.db.delete("Custom DocPerm", {"role": role})

@@ -77,6 +77,25 @@ def submit(handover: str) -> None:
 	)
 
 
+@frappe.whitelist(methods=["POST"])
+def deliver(handover: str, check_only: bool = False) -> str:
+	"""Hand the files of a submitted hand-over to the connector again, refused ones too, or only check their
+	states."""
+	doc = guard(handover, "submit")
+	if doc.docstatus != 1:
+		frappe.throw(_(messages.NOT_SUBMITTED).format(doc.name))
+	frappe.enqueue(
+		"kanzleibote.delivery.run",
+		queue="long",
+		job_id=job_id("delivery", doc.name),
+		deduplicate=True,
+		enqueue_after_commit=True,
+		name=doc.name,
+		retry_refused=not frappe.utils.cint(check_only),
+	)
+	return _(messages.DELIVERY_QUEUED).format(doc.name)
+
+
 def downloadable(doc, row: str | None) -> list:
 	if doc.docstatus != 1:
 		frappe.throw(_(messages.NOT_SUBMITTED).format(doc.name))

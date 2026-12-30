@@ -78,6 +78,7 @@ testpaths = [
     "kanzleibote/tests/test_registry.py",
     "kanzleibote/tests/test_handover_rules.py",
     "kanzleibote/tests/test_desktop.py",
+    "kanzleibote/tests/test_connector.py",
 ]
 addopts = "--strict-markers"
 
@@ -93,6 +94,7 @@ source = [
     "kanzleibote.findings",
     "kanzleibote.registry",
     "kanzleibote.handover_rules",
+    "kanzleibote.connector",
 ]
 branch = true
 
