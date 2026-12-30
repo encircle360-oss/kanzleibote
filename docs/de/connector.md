@@ -1,4 +1,4 @@
-<!-- translated from docs/en/connector.md sha256 54160a259e3bc0ddbcc0e07ff7291a85dce8f2ff28b054eaf82d61f2d948bbb0 -->
+<!-- translated from docs/en/connector.md sha256 b232cc1607fa43d2b2a81f715d596b6841767dfe0b1345a499eec9351b7347c8 -->
 # Kanzleibote Connector
 
 [English](../en/connector.md)
@@ -330,7 +330,7 @@ Der Connector liest sie tolerant:
 
 ## Health
 
-`/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen nicht vom Upload-Programm ab. Zur Bereitschaft gehört auch die Komponente `links`: Beim Start und danach höchstens einmal je Minute verlinkt der Connector eine Probedatei aus seinem Staging-Ordner fest in jeden Ordner jedes erlaubten Unternehmens und entfernt sie wieder. Schlägt das fehl, weil Staging-Ordner und ein Unternehmensordner auf verschiedenen Dateisystemen oder Mounts liegen oder ein Ordner nicht beschreibbar ist, ist die Bereitschaft unten; `/actuator/health` nennt unter `links` jeden Ordner und den Grund, und der Start schreibt sie ins Log.
+`/actuator/health/liveness` und `/actuator/health/readiness` brauchen kein Token und antworten `{"status":"UP"}`; sie hängen nicht vom Upload-Programm ab. Zur Bereitschaft gehört auch die Komponente `links`: Beim Start und danach höchstens einmal je Minute prüft der Connector, ohne etwas in den überwachten Ordnern anzulegen, dass jeder Ordner jedes erlaubten Unternehmens auf demselben Gerät liegt wie sein Staging-Ordner, sodass eine Datei dorthin fest verlinkt werden kann, und dass er für den Connector beschreibbar ist. Fällt ein Ordner durch, ist die Bereitschaft unten; `/actuator/health` nennt unter `links` jeden Ordner und den Grund, und der Start schreibt sie ins Log.
 
 `/actuator/health` braucht das Token. Es hat zwei eigene Komponenten:
 
