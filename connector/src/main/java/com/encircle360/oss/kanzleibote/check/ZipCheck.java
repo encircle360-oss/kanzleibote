@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 
 /**
@@ -32,6 +31,10 @@ public final class ZipCheck {
 
   /** Returns the documents of the archive. */
   public static List<Document> check(byte[] data, boolean requireDocumentXml) {
+    return check(data, requireDocumentXml, Limits.MAX_ZIP_UNCOMPRESSED_BYTES);
+  }
+
+  static List<Document> check(byte[] data, boolean requireDocumentXml, long maxUncompressed) {
     if (data.length > Limits.MAX_FILE_BYTES) {
       throw new Refusal(413, "too_large", "ZIP exceeds 20 MB");
     }
@@ -66,14 +69,12 @@ public final class ZipCheck {
         }
         byte[] content = readBounded(zip, name);
         total += content.length;
-        if (total > Limits.MAX_ZIP_UNCOMPRESSED_BYTES) {
+        if (total > maxUncompressed) {
           throw new Refusal(413, "too_large", "ZIP expands beyond the allowed size");
         }
         DocumentCheck.checkSingle(name, content);
         documents.add(new Document(name, content));
       }
-    } catch (ZipException e) {
-      throw new Refusal(415, "bad_zip", "ZIP cannot be read", e);
     } catch (IOException e) {
       throw new Refusal(415, "bad_zip", "ZIP cannot be read", e);
     }

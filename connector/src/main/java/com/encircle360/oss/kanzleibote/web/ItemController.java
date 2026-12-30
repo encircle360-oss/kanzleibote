@@ -150,7 +150,7 @@ public class ItemController {
   }
 
   /** Reads the body within the limit; the length must be declared, chunked bodies are refused. */
-  private static byte[] body(HttpServletRequest request) throws IOException {
+  static byte[] body(HttpServletRequest request) throws IOException {
     long length = request.getContentLengthLong();
     if (length < 0) {
       throw new Refusal(411, "length_required", "send the body with Content-Length");

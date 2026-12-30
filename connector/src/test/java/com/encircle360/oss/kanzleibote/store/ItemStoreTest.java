@@ -9,6 +9,7 @@ import com.encircle360.oss.kanzleibote.result.ResultLog;
 import com.encircle360.oss.kanzleibote.testing.ResultLines;
 import com.encircle360.oss.kanzleibote.testing.Samples;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -330,6 +331,116 @@ class ItemStoreTest {
         .isEqualTo(FileState.GONE);
     assertThat(ItemStore.aggregate(List.of(FileState.UPLOADED, FileState.UPLOADED)))
         .isEqualTo(FileState.UPLOADED);
+  }
+
+  @Test
+  void aRootThatIsNoFolderStopsTheStart() throws IOException {
+    Path file = Files.writeString(temp.resolve("file"), "x");
+
+    assertThatThrownBy(
+            () -> new ItemStore(file, file, new ResultLog(null, BERLIN), Clock.systemUTC()))
+        .isInstanceOf(UncheckedIOException.class);
+  }
+
+  @Test
+  void twoFilesOfTheSameNameInOneRequestAreRefused() {
+    assertThatThrownBy(() ->
+            store.place(
+                "dup",
+                Target.INVOICE_IN,
+                List.of(new Document("a.pdf", Samples.PDF), new Document("a.pdf", Samples.PDF)),
+                "dup"))
+        .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.code()).isEqualTo("name_in_use"));
+    assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).doesNotExist();
+  }
+
+  @Test
+  void aNameThatAppearsDuringThePlacementTakesBackTheFilesAlreadyLinked() throws IOException {
+    Files.createSymbolicLink(root.resolve(FOLDER_A).resolve("b.pdf"), temp.resolve("nowhere"));
+
+    assertThatThrownBy(() ->
+            store.place(
+                "race",
+                Target.INVOICE_IN,
+                List.of(new Document("a.pdf", Samples.PDF), new Document("b.pdf", Samples.PDF)),
+                "race"))
+        .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.code()).isEqualTo("name_in_use"));
+    assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).doesNotExist();
+  }
+
+  @Test
+  void aFolderTheConnectorCannotWriteLeavesTheItemNotPlacedAndTheKeyFree() throws IOException {
+    root.resolve(FOLDER_A).toFile().setWritable(false);
+    try {
+      assertThatThrownBy(() -> place("k1", "a.pdf", Samples.PDF))
+          .isInstanceOfSatisfying(
+              Refusal.class,
+              r -> {
+                assertThat(r.status()).isEqualTo(500);
+                assertThat(r.code()).isEqualTo("write_failed");
+              });
+    } finally {
+      root.resolve(FOLDER_A).toFile().setWritable(true);
+    }
+    ObjectNode item = store.list(10).get(0);
+    assertThat(item.path("state").asString()).isEqualTo("not_placed");
+    assertThat(item.path("files").get(0).path("state").asString()).isEqualTo("not_placed");
+    assertThat(item.path("error").asString()).isEqualTo("AccessDeniedException");
+    assertThat(store.get(item.path("id").asString()).orElseThrow().path("state").asString())
+        .isEqualTo("not_placed");
+    assertThat(place("k1", "a.pdf", Samples.PDF).created()).isTrue();
+  }
+
+  @Test
+  void aKeyThatCannotBeStoredIsAnError() {
+    Path keys = root.resolve(".kanzleibote/keys");
+    keys.toFile().setWritable(false);
+    try {
+      assertThatThrownBy(() -> place("k1", "a.pdf", Samples.PDF))
+          .isInstanceOf(UncheckedIOException.class);
+    } finally {
+      keys.toFile().setWritable(true);
+    }
+  }
+
+  @Test
+  void aRecordThatCannotBeReadOrWrittenIsAnError() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    Path items = root.resolve(".kanzleibote/items");
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    items.toFile().setWritable(false);
+    try {
+      assertThatThrownBy(() -> read(placed)).isInstanceOf(UncheckedIOException.class);
+    } finally {
+      items.toFile().setWritable(true);
+    }
+    items.toFile().setReadable(false);
+    try {
+      assertThatThrownBy(() -> store.list(10)).isInstanceOf(UncheckedIOException.class);
+    } finally {
+      items.toFile().setReadable(true);
+    }
+    Files.delete(items.resolve(placed.item().path("id").asString() + ".json"));
+    assertThatThrownBy(() -> place("k1", "a.pdf", Samples.PDF))
+        .isInstanceOf(UncheckedIOException.class);
+  }
+
+  @Test
+  void aFileOfTheSameNameButOtherContentOrUnreadableIsNotTheWaitingFile() throws IOException {
+    Placed changed = place("k1", "a.pdf", Samples.PDF);
+    Placed unreadable = place("k2", "b.pdf", Samples.PDF);
+    Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
+    Files.writeString(root.resolve(FOLDER_A).resolve("a.pdf"), "%PDF-1.7 other content");
+    root.resolve(FOLDER_A).resolve("b.pdf").toFile().setReadable(false);
+    Placed sameSize = place("k3", "c.pdf", Samples.PDF);
+    byte[] other = Samples.PDF.clone();
+    other[other.length - 2] = 'X';
+    Files.delete(root.resolve(FOLDER_A).resolve("c.pdf"));
+    Files.write(root.resolve(FOLDER_A).resolve("c.pdf"), other);
+
+    assertThat(state(changed)).isEqualTo("gone");
+    assertThat(state(unreadable)).isEqualTo("gone");
+    assertThat(state(sameSize)).isEqualTo("gone");
   }
 
   @Test

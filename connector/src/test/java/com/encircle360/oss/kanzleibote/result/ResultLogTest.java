@@ -260,6 +260,23 @@ class ResultLogTest {
     }
   }
 
+  @Test
+  void aLogFolderItMayNotListGivesNoEntries() throws IOException {
+    write("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", "1001-1", "a.pdf"), 1);
+    log.toFile().setReadable(false);
+    try {
+      assertThat(new ResultLog(log, BERLIN).read().latest("1001-1", "a.pdf", BEFORE)).isEmpty();
+    } finally {
+      log.toFile().setReadable(true);
+    }
+  }
+
+  @Test
+  void decodesFilesShorterThanAByteOrderMark() {
+    assertThat(ResultLog.decode(new byte[] {'x'})).isEqualTo("x");
+    assertThat(ResultLog.decode(new byte[0])).isEmpty();
+  }
+
   private void write(String name, String content, int minute) throws IOException {
     Path file = log.resolve(name);
     Files.writeString(file, content);
