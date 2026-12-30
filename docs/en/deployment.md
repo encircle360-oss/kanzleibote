@@ -176,6 +176,8 @@ Everything about the desktop itself is under [Troubleshooting](desktop.md#troubl
 - One person's sign-in per desktop; a second person's sign-in gets a second desktop with its own volumes ([Several companies](#several-companies)).
 - In the mail shape, the SMTP password is the secret to keep: in `.env` or in a Secret, never in the repository.
 
+In one pod, the remote view on `127.0.0.1` is reachable from the connector container over the shared loopback, protected by its password only, without a limit on attempts. Choose a long password, and keep the view's port closed except while signing in; or run the desktop in a pod of its own, with the documents on a volume both pods mount, which needs ReadWriteMany storage, or ReadWriteOnce with both pods on one node. Observed on a signed-in, idle installation of version 5.51: the program itself listens on no port; during the sign-in it opens a port on localhost for the redirect for a short time.
+
 ## Not verified
 
 The desktop shape with compose was run with the program: sign-in, unattended uploads, restarts and re-creation of the containers ([Desktop](desktop.md#observed)). Not verified: the Kubernetes examples in a real cluster, the program without capabilities and without new privileges as both examples now start it, the second desktop, the mail shape against a real mail server, and forced updates of the program.

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/deployment.md sha256 c2d57885bdb61b79b8e5a36046479cb8613a28097d6bd95a772ea8835f809b88 -->
+<!-- translated from docs/en/deployment.md sha256 b39e61fc50c8f16bf46edfbb53ae57988059aecf73b05742804f19a21453d3d1 -->
 # Bereitstellung
 
 [English](../en/deployment.md)
@@ -176,6 +176,8 @@ Alles zum Desktop selbst steht unter [Fehlersuche](desktop.md#fehlersuche) auf d
 - Die Fernansicht und der Connector werden nie auf einer öffentlichen Adresse veröffentlicht.
 - Die Anmeldung einer Person je Desktop; die Anmeldung einer zweiten Person bekommt einen zweiten Desktop mit eigenen Volumes ([Mehrere Unternehmen](#mehrere-unternehmen)).
 - In der Mail-Form ist das SMTP-Passwort das Geheimnis, das zu schützen ist: in `.env` oder in einem Secret, nie im Repository.
+
+In einem Pod ist die Fernansicht auf `127.0.0.1` vom Connector-Container über das geteilte Loopback erreichbar, geschützt nur durch ihr Passwort, ohne Grenze für Versuche. Wählen Sie ein langes Passwort und halten Sie den Port der Fernansicht geschlossen, außer während der Anmeldung; oder betreiben Sie den Desktop in einem eigenen Pod, mit den Dokumenten auf einem Volume, das beide Pods einbinden, was ReadWriteMany-Speicher braucht oder ReadWriteOnce mit beiden Pods auf einem Node. Beobachtet an einer angemeldeten, ruhenden Installation der Version 5.51: Das Programm selbst lauscht auf keinem Port; während der Anmeldung öffnet es kurz einen Port auf localhost für die Weiterleitung.
 
 ## Nicht geprüft
 
