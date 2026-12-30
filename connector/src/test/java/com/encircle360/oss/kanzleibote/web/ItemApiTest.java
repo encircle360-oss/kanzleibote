@@ -2,6 +2,8 @@ package com.encircle360.oss.kanzleibote.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.encircle360.oss.kanzleibote.check.Refusal;
+import com.encircle360.oss.kanzleibote.testing.CompanyFolders;
 import com.encircle360.oss.kanzleibote.testing.ResultLines;
 import com.encircle360.oss.kanzleibote.testing.Samples;
 import java.io.BufferedReader;
@@ -20,6 +22,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,9 +36,10 @@ import tools.jackson.databind.json.JsonMapper;
 class ItemApiTest {
 
   private static final String TOKEN = "s".repeat(40);
-  private static final String FOLDER = "belege/1001-1 Muster/Rechnungseingang";
-  private static final String XML_FOLDER = "belege/1001-1 Muster/XML";
+  private static final String A = CompanyFolders.A;
+  private static final String B = CompanyFolders.B;
   private static final Path ROOT;
+  private static final Path BASE;
   private static final Path LOG;
   private static final Path PROC;
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -44,11 +48,11 @@ class ItemApiTest {
     try {
       Path temp = Files.createTempDirectory("kanzleibote-api");
       ROOT = temp.resolve("docs");
+      BASE = ROOT.resolve("belege");
       PROC = temp.resolve("proc");
       LOG = Files.createDirectories(temp.resolve("status/log"));
       Files.createDirectories(PROC.resolve("42"));
       Files.writeString(PROC.resolve("42/cmdline"), "C:\\app\\Program.exe\0");
-      Files.createDirectories(temp.resolve("status"));
       Files.writeString(
           temp.resolve("status/setup.json"), "{\"state\": \"installed\", \"message\": \"ok\"}");
       Files.writeString(
@@ -64,6 +68,7 @@ class ItemApiTest {
   static void properties(DynamicPropertyRegistry registry) {
     registry.add("kanzleibote.api-token", () -> TOKEN);
     registry.add("kanzleibote.root", ROOT::toString);
+    registry.add("kanzleibote.companies.allowed", () -> A + "," + B + ",7777-7");
     registry.add("kanzleibote.watcher.proc", PROC::toString);
     registry.add("kanzleibote.watcher.process-name", () -> "Program.exe");
     registry.add("kanzleibote.watcher.status", () -> ROOT.getParent().resolve("status").toString());
@@ -78,24 +83,18 @@ class ItemApiTest {
 
   @BeforeEach
   void folders() throws IOException {
-    for (String folder : new String[] {FOLDER, XML_FOLDER, "archiv", "../status/log"}) {
-      Files.createDirectories(ROOT.resolve(folder));
-      try (var files = Files.list(ROOT.resolve(folder))) {
-        for (Path file : files.toList()) {
+    CompanyFolders.create(BASE);
+    for (Path folder : new Path[] {BASE, LOG}) {
+      try (Stream<Path> files = Files.walk(folder)) {
+        for (Path file : files.filter(Files::isRegularFile).toList()) {
           Files.delete(file);
         }
       }
     }
-    Files.writeString(
-        ROOT.resolve(".kanzleibote/targets.json"),
-        """
-        {
-          "invoice-in": {"folder": "%s", "client": "1001-1"},
-          "xml": {"folder": "%s", "client": "1001-1"},
-          "cash": {"folder": "%s"}
-        }
-        """
-            .formatted(FOLDER, XML_FOLDER, FOLDER));
+  }
+
+  private static String items(String company) {
+    return "/v1/companies/" + company + "/items";
   }
 
   @Test
@@ -103,31 +102,63 @@ class ItemApiTest {
     assertThat(get("/actuator/health/liveness", null).statusCode()).isEqualTo(200);
     assertThat(get("/actuator/health/readiness", null).statusCode()).isEqualTo(200);
     assertThat(get("/actuator/health", null).statusCode()).isEqualTo(401);
-    assertThat(get("/v1/items", "wrong").statusCode()).isEqualTo(401);
-    assertThat(post("invoice-in", "a.pdf", Samples.PDF, "k", null).statusCode()).isEqualTo(401);
+    assertThat(get("/v1", null).statusCode()).isEqualTo(401);
+    assertThat(get("/v1/companies", "wrong").statusCode()).isEqualTo(401);
+    assertThat(post(A, "invoice-in", "a.pdf", Samples.PDF, "k", null).statusCode())
+        .isEqualTo(401);
   }
 
   @Test
   void placeReplayAndState() throws Exception {
-    HttpResponse<String> created = post("invoice-in", "a.pdf", Samples.PDF, "api-1", TOKEN);
+    HttpResponse<String> created = post(A, "invoice-in", "a.pdf", Samples.PDF, "api-1", TOKEN);
     assertThat(created.statusCode()).isEqualTo(201);
     JsonNode item = JSON.readTree(created.body());
     assertThat(item.path("state").asString()).isEqualTo("waiting");
+    assertThat(item.path("company").asString()).isEqualTo(A);
+    assertThat(item.path("kind").asString()).isEqualTo("invoice-in");
     assertThat(item.has("request_digest")).isFalse();
-    assertThat(Files.readAllBytes(ROOT.resolve(FOLDER).resolve("a.pdf"))).isEqualTo(Samples.PDF);
+    assertThat(Files.readAllBytes(BASE.resolve(A).resolve("Rechnungseingang/a.pdf")))
+        .isEqualTo(Samples.PDF);
 
-    HttpResponse<String> again = post("invoice-in", "a.pdf", Samples.PDF, "api-1", TOKEN);
+    HttpResponse<String> again = post(A, "invoice-in", "a.pdf", Samples.PDF, "api-1", TOKEN);
     assertThat(again.statusCode()).isEqualTo(200);
     assertThat(JSON.readTree(again.body()).path("id")).isEqualTo(item.path("id"));
 
     String id = item.path("id").asString();
-    assertThat(JSON.readTree(get("/v1/items/" + id, TOKEN).body()).path("state").asString())
+    assertThat(JSON.readTree(get(items(A) + "/" + id, TOKEN).body()).path("state").asString())
         .isEqualTo("waiting");
-    assertThat(get("/v1/items/" + "0".repeat(32), TOKEN).statusCode()).isEqualTo(404);
-    assertThat(JSON.readTree(get("/v1/items", TOKEN).body()).path("items").size()).isPositive();
+    assertThat(get(items(B) + "/" + id, TOKEN).statusCode()).isEqualTo(404);
+    assertThat(get(items(A) + "/" + "0".repeat(32), TOKEN).statusCode()).isEqualTo(404);
+    assertThat(JSON.readTree(get(items(A), TOKEN).body()).path("items").size()).isPositive();
+    assertThat(JSON.readTree(get(items(B), TOKEN).body()).path("items").size()).isZero();
 
-    HttpResponse<String> conflict = post("invoice-in", "b.pdf", Samples.PDF, "api-1", TOKEN);
+    HttpResponse<String> conflict = post(A, "invoice-in", "b.pdf", Samples.PDF, "api-1", TOKEN);
     assertThat(conflict.statusCode()).isEqualTo(409);
+  }
+
+  @Test
+  void refusesUnknownNotAllowedCompaniesAndKindsNotOffered() throws Exception {
+    Object[][] cases = {
+      {"4242-42", "invoice-in", 404, "unknown_company"},
+      {"7777-7", "invoice-in", 404, "unknown_company"},
+      {"Muster GmbH", "invoice-in", 404, "unknown_company"},
+      {CompanyFolders.NOT_ALLOWED, "invoice-in", 403, "company_not_allowed"},
+      {A, "credit-note-in", 404, "kind_not_offered"},
+      {B, "bank-statement", 404, "kind_not_offered"},
+      {A, "Rechnungseingang", 404, "kind_not_offered"},
+    };
+    int index = 0;
+    for (Object[] c : cases) {
+      HttpResponse<String> response =
+          post((String) c[0], (String) c[1], "x.pdf", Samples.PDF, "company-" + index++, TOKEN);
+      assertThat(response.statusCode()).as("%s %s", c[0], c[1]).isEqualTo((int) c[2]);
+      assertThat(JSON.readTree(response.body()).path("error").asString()).isEqualTo(c[3]);
+    }
+    assertThat(get(items(CompanyFolders.NOT_ALLOWED), TOKEN).statusCode()).isEqualTo(403);
+    assertThat(get(items("4242-42") + "/" + "0".repeat(32), TOKEN).statusCode()).isEqualTo(404);
+    try (Stream<Path> files = Files.walk(BASE)) {
+      assertThat(files.filter(Files::isRegularFile)).isEmpty();
+    }
   }
 
   @Test
@@ -136,21 +167,20 @@ class ItemApiTest {
       {"invoice-in", "../x.pdf", Samples.PDF, 400},
       {"invoice-in", "x.exe", Samples.PDF, 415},
       {"invoice-in", "x.pdf", Samples.PNG, 415},
-      {"nowhere", "x.pdf", Samples.PDF, 404},
-      {"cash", "x.pdf", Samples.PDF, 503},
       {"invoice-in", "x.zip", Samples.encrypted(Map.of("a.pdf", Samples.PDF)), 415},
-      {"xml", "x.pdf", Samples.PDF, 415},
-      {"xml", "x.zip", Samples.zip(Map.of("a.pdf", Samples.PDF)), 400},
+      {"package", "x.pdf", Samples.PDF, 415},
+      {"package", "x.zip", Samples.zip(Map.of("a.pdf", Samples.PDF)), 400},
     };
     int index = 0;
     for (Object[] c : cases) {
       HttpResponse<String> response =
-          post((String) c[0], (String) c[1], (byte[]) c[2], "refused-" + index++, TOKEN);
+          post(A, (String) c[0], (String) c[1], (byte[]) c[2], "refused-" + index++, TOKEN);
       assertThat(response.statusCode()).as("%s %s", c[0], c[1]).isEqualTo((int) c[3]);
     }
-    assertThat(post("invoice-in", "a.pdf", Samples.PDF, "", TOKEN).statusCode()).isEqualTo(400);
-    try (var files = Files.list(ROOT.resolve(FOLDER))) {
-      assertThat(files).isEmpty();
+    assertThat(post(A, "invoice-in", "a.pdf", Samples.PDF, "", TOKEN).statusCode())
+        .isEqualTo(400);
+    try (Stream<Path> files = Files.walk(BASE)) {
+      assertThat(files.filter(Files::isRegularFile)).isEmpty();
     }
   }
 
@@ -160,7 +190,9 @@ class ItemApiTest {
     try (Socket socket = new Socket("127.0.0.1", port)) {
       socket.setSoTimeout(10_000);
       String request =
-          "POST /v1/items/invoice-in?filename=big.pdf HTTP/1.1\r\n"
+          "POST "
+              + items(A)
+              + "/invoice-in?filename=big.pdf HTTP/1.1\r\n"
               + "Host: 127.0.0.1\r\n"
               + "Authorization: Bearer "
               + TOKEN
@@ -182,7 +214,7 @@ class ItemApiTest {
   @Test
   void aBodySentAsFormIsStillTakenAsTheFile() throws Exception {
     HttpRequest request =
-        HttpRequest.newBuilder(URI.create(base() + "/v1/items/invoice-in?filename=form%20case.pdf"))
+        HttpRequest.newBuilder(URI.create(base() + items(A) + "/invoice-in?filename=form%20case.pdf"))
             .header("Authorization", "Bearer " + TOKEN)
             .header("Idempotency-Key", "form-1")
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -190,33 +222,58 @@ class ItemApiTest {
             .build();
     assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
         .isEqualTo(201);
-    assertThat(Files.readAllBytes(ROOT.resolve(FOLDER).resolve("form case.pdf")))
+    assertThat(Files.readAllBytes(BASE.resolve(A).resolve("Rechnungseingang/form case.pdf")))
         .isEqualTo(Samples.PDF);
   }
 
   @Test
-  void aBrokenlyEncodedNameIsRefused() throws Exception {
+  void aBrokenlyEncodedNameIsRefused() {
     assertThat(ItemController.filename(null)).isEmpty();
     assertThat(ItemController.filename("other=1")).isEmpty();
-    org.assertj.core.api.Assertions.assertThatThrownBy(
-            () -> ItemController.filename("filename=%zz"))
-        .isInstanceOf(com.encircle360.oss.kanzleibote.check.Refusal.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> ItemController.filename("filename=%zz"))
+        .isInstanceOf(Refusal.class);
   }
 
   @Test
-  void zipsAreUnpackedForDocumentFoldersAndKeptForTheXmlInterface() throws Exception {
+  void zipsAreUnpackedForDocumentKindsAndKeptAsAPackageInTheCompanyFolder() throws Exception {
     byte[] batch = Samples.zip(Map.of("c.pdf", Samples.PDF));
-    assertThat(post("invoice-in", "batch.zip", batch, "zip-1", TOKEN).statusCode()).isEqualTo(201);
-    assertThat(ROOT.resolve(FOLDER).resolve("c.pdf")).exists();
+    assertThat(post(B, "credit-note-in", "batch.zip", batch, "zip-1", TOKEN).statusCode())
+        .isEqualTo(201);
+    assertThat(BASE.resolve(B).resolve("Gutschriftseingang/c.pdf")).exists();
 
     byte[] export = Samples.zip(Map.of("document.xml", Samples.XML, "d.pdf", Samples.PDF));
-    assertThat(post("xml", "export.zip", export, "zip-2", TOKEN).statusCode()).isEqualTo(201);
-    assertThat(Files.readAllBytes(ROOT.resolve("belege/1001-1 Muster/XML/export.zip")))
-        .isEqualTo(export);
+    assertThat(post(B, "package", "export.zip", export, "zip-2", TOKEN).statusCode())
+        .isEqualTo(201);
+    assertThat(Files.readAllBytes(BASE.resolve(B).resolve("export.zip"))).isEqualTo(export);
   }
 
   @Test
-  void healthShowsTheProgramTheSetupAndTheTargets() throws Exception {
+  void listsTheDiscoveredCompaniesWithTheirKindsAndWhetherTheyAreAllowed() throws Exception {
+    JsonNode companies = JSON.readTree(get("/v1/companies", TOKEN).body()).path("companies");
+
+    assertThat(companies.size()).isEqualTo(3);
+    JsonNode a = companies.get(0);
+    assertThat(a.path("company").asString()).isEqualTo(A);
+    assertThat(a.path("allowed").asBoolean()).isTrue();
+    assertThat(a.path("kinds").get(0).path("kind").asString()).isEqualTo("invoice-in");
+    assertThat(a.path("kinds").get(0).path("folder").asString()).isEqualTo("Rechnungseingang");
+    assertThat(a.path("kinds").get(1).path("kind").asString()).isEqualTo("bank-statement");
+    assertThat(a.path("kinds").get(3).path("kind").asString()).isEqualTo("package");
+    assertThat(a.path("kinds").get(3).path("folder").asString()).isEqualTo(A);
+    assertThat(a.path("unknownFolders").toString()).isEqualTo("[\"Sonderordner\"]");
+    assertThat(companies.get(1).path("company").asString()).isEqualTo(CompanyFolders.NOT_ALLOWED);
+    assertThat(companies.get(1).path("allowed").asBoolean()).isFalse();
+
+    JsonNode one = JSON.readTree(get("/v1/companies/0029098-55003", TOKEN).body());
+    assertThat(one.path("company").asString()).isEqualTo(B);
+    assertThat(one.path("kinds").get(1).path("kind").asString()).isEqualTo("credit-note-in");
+    assertThat(get("/v1/companies/4242-42", TOKEN).statusCode()).isEqualTo(404);
+    assertThat(get("/v1/companies/" + CompanyFolders.NOT_ALLOWED, TOKEN).statusCode())
+        .isEqualTo(200);
+  }
+
+  @Test
+  void healthShowsTheProgramTheSetupAndTheAllowedCompanies() throws Exception {
     HttpResponse<String> response = get("/actuator/health", TOKEN);
     JsonNode watcher = JSON.readTree(response.body()).path("components").path("watcher");
     assertThat(watcher.path("status").asString()).isEqualTo("UP");
@@ -226,16 +283,17 @@ class ItemApiTest {
     assertThat(session.path("estimatedSessionEnd").asString()).isEqualTo("2027-01-29T12:00:00Z");
     assertThat(watcher.path("details").path("setup").path("state").asString())
         .isEqualTo("installed");
-    JsonNode target = watcher.path("details").path("targets").path("invoice-in");
-    assertThat(target.path("folder").asString()).isEqualTo(FOLDER);
-    assertThat(target.path("client").asString()).isEqualTo("1001-1");
-    assertThat(watcher.path("details").path("refusedTargets").path("cash").asString())
-        .isEqualTo("names no client");
+    JsonNode companies = watcher.path("details").path("companies");
+    assertThat(companies.path(A).path("bank-statement").asString()).isEqualTo("Kontoauszug");
+    assertThat(companies.path(B).path("credit-note-in").asString())
+        .isEqualTo("Gutschriftseingang");
+    assertThat(companies.has(CompanyFolders.NOT_ALLOWED)).isFalse();
+    assertThat(watcher.path("details").path("missingCompanies").toString())
+        .isEqualTo("[\"7777-7\"]");
   }
 
   @Test
-  void describesTheConnectorItsInterfaceAndItsTargetsWithoutPaths() throws Exception {
-    assertThat(get("/v1", null).statusCode()).isEqualTo(401);
+  void describesTheConnectorItsInterfaceKindsAndAllowedCompaniesWithoutPaths() throws Exception {
     HttpResponse<String> response = get("/v1", TOKEN);
 
     assertThat(response.statusCode()).isEqualTo(200);
@@ -246,36 +304,31 @@ class ItemApiTest {
     assertThat(description.path("states").toString())
         .isEqualTo("[\"not_placed\",\"failed\",\"waiting\",\"gone\",\"uploaded\"]");
     assertThat(description.path("limits").path("max_file_bytes").asInt()).isEqualTo(20971520);
-    JsonNode targets = description.path("targets");
-    assertThat(targets.size()).isEqualTo(5);
-    JsonNode invoiceIn = targets.get(0);
-    assertThat(invoiceIn.path("name").asString()).isEqualTo("invoice-in");
-    assertThat(invoiceIn.path("ready").asBoolean()).isTrue();
-    assertThat(invoiceIn.path("accepts").toString()).contains("\"pdf\"", "\"zip\"");
-    assertThat(invoiceIn.path("zip").asString()).isEqualTo("unpacked");
-    JsonNode cash = targets.get(2);
-    assertThat(cash.path("name").asString()).isEqualTo("cash");
-    assertThat(cash.path("ready").asBoolean()).isFalse();
-    JsonNode xml = targets.get(4);
-    assertThat(xml.path("accepts").toString()).isEqualTo("[\"zip\"]");
-    assertThat(xml.path("zip").asString())
-        .isEqualTo("placed unopened, with document.xml at its root");
-    assertThat(response.body()).doesNotContain("belege", "1001-1", ROOT.toString());
+    JsonNode kinds = description.path("kinds");
+    assertThat(kinds.size()).isEqualTo(8);
+    assertThat(kinds.get(0).path("kind").asString()).isEqualTo("invoice-in");
+    assertThat(kinds.get(0).path("accepts").toString()).contains("\"pdf\"", "\"zip\"");
+    assertThat(kinds.get(0).path("zip").asString()).isEqualTo("unpacked");
+    assertThat(kinds.get(7).path("kind").asString()).isEqualTo("package");
+    assertThat(kinds.get(7).path("accepts").toString()).isEqualTo("[\"zip\"]");
+    JsonNode companies = description.path("companies");
+    assertThat(companies.size()).isEqualTo(2);
+    assertThat(companies.get(0).path("company").asString()).isEqualTo(A);
+    assertThat(companies.get(0).path("kinds").toString())
+        .isEqualTo("[\"invoice-in\",\"bank-statement\",\"no-type\",\"package\"]");
+    assertThat(response.body())
+        .doesNotContain("belege", "Rechnungseingang", CompanyFolders.NOT_ALLOWED, ROOT.toString());
   }
 
   @Test
   void anItemTheProgramRefusedShowsTheReasonAndTheCode() throws Exception {
-    HttpResponse<String> created = post("invoice-in", "refused.pdf", Samples.PDF, "log-1", TOKEN);
+    HttpResponse<String> created = post(A, "invoice-in", "refused.pdf", Samples.PDF, "log-1", TOKEN);
     String id = JSON.readTree(created.body()).path("id").asString();
     String later =
-        OffsetDateTime.now(ZoneOffset.UTC)
-            .plusMinutes(1)
-            .truncatedTo(ChronoUnit.SECONDS)
-            .toString();
-    Files.writeString(
-        LOG.resolve("upload.log"), ResultLines.refused(later, "1001-1", "refused.pdf") + "\n");
+        OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1).truncatedTo(ChronoUnit.SECONDS).toString();
+    Files.writeString(LOG.resolve("upload.log"), ResultLines.refused(later, A, "refused.pdf") + "\n");
 
-    JsonNode item = JSON.readTree(get("/v1/items/" + id, TOKEN).body());
+    JsonNode item = JSON.readTree(get(items(A) + "/" + id, TOKEN).body());
 
     assertThat(item.path("state").asString()).isEqualTo("failed");
     assertThat(item.path("files").get(0).path("reason").asString()).isEqualTo(ResultLines.REASON);
@@ -283,7 +336,8 @@ class ItemApiTest {
   }
 
   private HttpResponse<String> get(String path, String token) throws Exception {
-    HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base() + path));
+    HttpRequest.Builder request =
+        HttpRequest.newBuilder(URI.create(base() + path.replace(" ", "%20")));
     if (token != null) {
       request.header("Authorization", "Bearer " + token);
     }
@@ -291,13 +345,15 @@ class ItemApiTest {
   }
 
   private HttpResponse<String> post(
-      String target, String name, byte[] body, String key, String token) throws Exception {
+      String company, String kind, String name, byte[] body, String key, String token)
+      throws Exception {
     HttpRequest.Builder request =
         HttpRequest.newBuilder(
                 URI.create(
                     base()
-                        + "/v1/items/"
-                        + target
+                        + items(company.replace(" ", "%20"))
+                        + "/"
+                        + kind
                         + "?filename="
                         + URLEncoder.encode(name, StandardCharsets.UTF_8)))
             .POST(HttpRequest.BodyPublishers.ofByteArray(body));

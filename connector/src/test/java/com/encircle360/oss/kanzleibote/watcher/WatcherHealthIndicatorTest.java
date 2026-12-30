@@ -2,15 +2,13 @@ package com.encircle360.oss.kanzleibote.watcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.encircle360.oss.kanzleibote.company.Companies;
 import com.encircle360.oss.kanzleibote.config.KanzleiboteProperties;
-import com.encircle360.oss.kanzleibote.result.ResultLog;
-import com.encircle360.oss.kanzleibote.store.ItemStore;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
-import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.health.contributor.Health;
@@ -25,15 +23,12 @@ class WatcherHealthIndicatorTest {
         new KanzleiboteProperties(
             temp.resolve("docs"),
             null,
+            null,
             new KanzleiboteProperties.Watcher(
                 "Program.exe", temp.resolve("proc"), status, null, "UTC", 30));
-    ItemStore store =
-        new ItemStore(
-            properties.root(),
-            properties.archive(),
-            new ResultLog(null, ZoneOffset.UTC),
-            Clock.systemUTC());
-    return new WatcherHealthIndicator(properties, store).health();
+    return new WatcherHealthIndicator(
+            properties, new Companies(properties.companies().base(), Set.of()))
+        .health();
   }
 
   @SuppressWarnings("unchecked")

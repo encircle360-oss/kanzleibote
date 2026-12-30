@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.encircle360.oss.kanzleibote.check.Document;
 import com.encircle360.oss.kanzleibote.check.Refusal;
+import com.encircle360.oss.kanzleibote.company.Companies;
+import com.encircle360.oss.kanzleibote.company.Company;
+import com.encircle360.oss.kanzleibote.company.Kind;
 import com.encircle360.oss.kanzleibote.result.ResultLog;
 import com.encircle360.oss.kanzleibote.testing.ResultLines;
 import com.encircle360.oss.kanzleibote.testing.Samples;
@@ -18,6 +21,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,8 +33,8 @@ class ItemStoreTest {
   private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
   // 14:00:00.250 in Berlin; the log lines of the tests name Berlin's local time.
   private static final Instant PLACED = Instant.parse("2026-12-30T13:00:00.250Z");
-  private static final String FOLDER_A = "belege/1001-1 Muster/Rechnungseingang";
-  private static final String FOLDER_B = "belege/29098-55003 Beispiel/Rechnungseingang";
+  private static final String FOLDER_A = "belege/1001-1/Rechnungseingang";
+  private static final String FOLDER_B = "belege/29098-55003/Rechnungseingang";
   private static final String CLIENT_A = "1001-1";
   private static final String CLIENT_B = "29098-55003";
 
@@ -38,6 +42,8 @@ class ItemStoreTest {
   private Path root;
   private Path log;
   private ItemStore store;
+  private Company a;
+  private Company b;
 
   @BeforeEach
   void setUp() throws IOException {
@@ -53,23 +59,18 @@ class ItemStoreTest {
             root.resolve("archiv"),
             new ResultLog(log, BERLIN),
             Clock.fixed(PLACED, ZoneOffset.UTC));
-    Files.writeString(
-        store.targetsFile(),
-        """
-        {
-          "invoice-in": {"folder": "%s", "client": "%s"},
-          "invoice-out": {"folder": "%s", "client": "%s"}
-        }
-        """
-            .formatted(FOLDER_A, CLIENT_A, FOLDER_B, CLIENT_B));
+    Companies companies = new Companies(root.resolve("belege"), Set.of(CLIENT_A, CLIENT_B));
+    a = companies.allowed(CLIENT_A);
+    b = companies.allowed(CLIENT_B);
   }
 
   private Placed place(String key, String name, byte[] data) {
-    return place(key, Target.INVOICE_IN, name, data);
+    return place(key, a, name, data);
   }
 
-  private Placed place(String key, Target target, String name, byte[] data) {
-    return store.place(key, target, List.of(new Document(name, data)), key + name);
+  private Placed place(String key, Company company, String name, byte[] data) {
+    return store.place(
+        key, company, Kind.INVOICE_IN, List.of(new Document(name, data)), key + name);
   }
 
   private void logLines(String name, String... lines) throws IOException {
@@ -77,7 +78,9 @@ class ItemStoreTest {
   }
 
   private ObjectNode read(Placed placed) {
-    return store.get(placed.item().path("id").asString()).orElseThrow();
+    return store
+        .get(placed.item().path("company").asString(), placed.item().path("id").asString())
+        .orElseThrow();
   }
 
   private String state(Placed placed) {
@@ -91,7 +94,8 @@ class ItemStoreTest {
     assertThat(placed.created()).isTrue();
     assertThat(Files.readAllBytes(root.resolve(FOLDER_A).resolve("a.pdf"))).isEqualTo(Samples.PDF);
     assertThat(placed.item().path("state").asString()).isEqualTo("waiting");
-    assertThat(placed.item().path("client").asString()).isEqualTo(CLIENT_A);
+    assertThat(placed.item().path("company").asString()).isEqualTo(CLIENT_A);
+    assertThat(placed.item().path("kind").asString()).isEqualTo("invoice-in");
     assertThat(placed.item().path("created_at").asString()).isEqualTo("2026-12-30T13:00:00.250Z");
     try (var staging = Files.list(root.resolve(".kanzleibote/staging"))) {
       assertThat(staging).isEmpty();
@@ -166,32 +170,6 @@ class ItemStoreTest {
   }
 
   @Test
-  void aTargetWithoutAClientTakesNoFile() throws IOException {
-    Files.writeString(store.targetsFile(), "{\"invoice-in\": {\"folder\": \"" + FOLDER_A + "\"}}");
-
-    assertThatThrownBy(() -> place("k1", "a.pdf", Samples.PDF))
-        .isInstanceOfSatisfying(
-            Refusal.class,
-            r -> {
-              assertThat(r.status()).isEqualTo(503);
-              assertThat(r.code()).isEqualTo("target_not_configured");
-              assertThat(r.getMessage()).contains("client");
-            });
-    assertThat(root.resolve(FOLDER_A).resolve("a.pdf")).doesNotExist();
-  }
-
-  @Test
-  void anUnmappedTargetTakesNoFile() {
-    assertThatThrownBy(() -> place("k1", Target.CASH, "a.pdf", Samples.PDF))
-        .isInstanceOfSatisfying(
-            Refusal.class,
-            r -> {
-              assertThat(r.status()).isEqualTo(503);
-              assertThat(r.getMessage()).isEqualTo("target cash has no watched folder yet");
-            });
-  }
-
-  @Test
   void waitingWhileTheFileIsInItsFolder() {
     Placed placed = place("k1", "a.pdf", Samples.PDF);
 
@@ -224,8 +202,8 @@ class ItemStoreTest {
 
   @Test
   void failedForOneClientAlthoughTheSameContentWasArchivedForAnother() throws IOException {
-    Placed forB = place("kb", Target.INVOICE_OUT, "a.pdf", Samples.PDF);
-    Placed forA = place("ka", Target.INVOICE_IN, "a.pdf", Samples.PDF);
+    Placed forB = place("kb", b, "a.pdf", Samples.PDF);
+    Placed forA = place("ka", a, "a.pdf", Samples.PDF);
     Path archived = Files.createDirectories(root.resolve("archiv/29098-55003 Beispiel/261230"));
     Files.move(root.resolve(FOLDER_B).resolve("a.pdf"), archived.resolve("a.pdf"));
     Files.delete(root.resolve(FOLDER_A).resolve("a.pdf"));
@@ -292,8 +270,8 @@ class ItemStoreTest {
 
   @Test
   void theSameFileNameInTwoClientsIsResolvedPerClient() throws IOException {
-    Placed forA = place("ka", Target.INVOICE_IN, "a.pdf", Samples.PDF);
-    Placed forB = place("kb", Target.INVOICE_OUT, "a.pdf", Samples.PNG);
+    Placed forA = place("ka", a, "a.pdf", Samples.PDF);
+    Placed forB = place("kb", b, "a.pdf", Samples.PNG);
     logLines("upload.log", ResultLines.refused("2026-12-30 14:05:12", CLIENT_B, "a.pdf"));
 
     assertThat(state(forA)).isEqualTo("waiting");
@@ -343,7 +321,8 @@ class ItemStoreTest {
     Placed placed =
         store.place(
             "multi",
-            Target.INVOICE_IN,
+            a,
+            Kind.INVOICE_IN,
             List.of(new Document("a.pdf", Samples.PDF), new Document("b.png", Samples.PNG)),
             "multi");
     logLines("upload.log", ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"));
@@ -357,7 +336,7 @@ class ItemStoreTest {
         ResultLines.succeeded("2026-12-30 14:05:12", CLIENT_A, "a.pdf"),
         ResultLines.succeeded("2026-12-30 14:05:13", CLIENT_A, "b.png"));
     assertThat(state(placed)).isEqualTo("uploaded");
-    assertThat(store.list(10)).hasSize(1);
+    assertThat(store.list(CLIENT_A, 10)).hasSize(1);
   }
 
   @Test
@@ -386,7 +365,8 @@ class ItemStoreTest {
     assertThatThrownBy(() ->
             store.place(
                 "dup",
-                Target.INVOICE_IN,
+                a,
+                Kind.INVOICE_IN,
                 List.of(new Document("a.pdf", Samples.PDF), new Document("a.pdf", Samples.PDF)),
                 "dup"))
         .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.code()).isEqualTo("name_in_use"));
@@ -400,7 +380,8 @@ class ItemStoreTest {
     assertThatThrownBy(() ->
             store.place(
                 "race",
-                Target.INVOICE_IN,
+                a,
+                Kind.INVOICE_IN,
                 List.of(new Document("a.pdf", Samples.PDF), new Document("b.pdf", Samples.PDF)),
                 "race"))
         .isInstanceOfSatisfying(Refusal.class, r -> assertThat(r.code()).isEqualTo("name_in_use"));
@@ -421,11 +402,11 @@ class ItemStoreTest {
     } finally {
       root.resolve(FOLDER_A).toFile().setWritable(true);
     }
-    ObjectNode item = store.list(10).get(0);
+    ObjectNode item = store.list(CLIENT_A, 10).get(0);
     assertThat(item.path("state").asString()).isEqualTo("not_placed");
     assertThat(item.path("files").get(0).path("state").asString()).isEqualTo("not_placed");
     assertThat(item.path("error").asString()).isEqualTo("AccessDeniedException");
-    assertThat(store.get(item.path("id").asString()).orElseThrow().path("state").asString())
+    assertThat(store.get(CLIENT_A, item.path("id").asString()).orElseThrow().path("state").asString())
         .isEqualTo("not_placed");
     assertThat(place("k1", "a.pdf", Samples.PDF).created()).isTrue();
   }
@@ -455,7 +436,7 @@ class ItemStoreTest {
     }
     items.toFile().setReadable(false);
     try {
-      assertThatThrownBy(() -> store.list(10)).isInstanceOf(UncheckedIOException.class);
+      assertThatThrownBy(() -> store.list(CLIENT_A, 10)).isInstanceOf(UncheckedIOException.class);
     } finally {
       items.toFile().setReadable(true);
     }
@@ -484,7 +465,23 @@ class ItemStoreTest {
 
   @Test
   void unknownOrMalformedIdsFindNothing() {
-    assertThat(store.get("../../etc/passwd")).isEmpty();
-    assertThat(store.get("0".repeat(32))).isEmpty();
+    assertThat(store.get(CLIENT_A, "../../etc/passwd")).isEmpty();
+    assertThat(store.get(CLIENT_A, "0".repeat(32))).isEmpty();
+  }
+
+  @Test
+  void anItemIsFoundOnlyForItsOwnCompany() {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    String id = placed.item().path("id").asString();
+
+    assertThat(store.get(CLIENT_B, id)).isEmpty();
+    assertThat(store.list(CLIENT_B, 10)).isEmpty();
+    assertThat(store.get(CLIENT_A, id)).isPresent();
+  }
+
+  @Test
+  void theSameKeyMayBeUsedByTwoCompanies() {
+    assertThat(place("k1", a, "a.pdf", Samples.PDF).created()).isTrue();
+    assertThat(place("k1", b, "a.pdf", Samples.PDF).created()).isTrue();
   }
 }

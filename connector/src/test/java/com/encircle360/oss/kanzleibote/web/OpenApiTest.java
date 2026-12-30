@@ -2,8 +2,8 @@ package com.encircle360.oss.kanzleibote.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.encircle360.oss.kanzleibote.company.Kind;
 import com.encircle360.oss.kanzleibote.store.FileState;
-import com.encircle360.oss.kanzleibote.store.Target;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -62,11 +62,11 @@ class OpenApiTest {
   }
 
   @Test
-  void namesTheStatesAndTargetsOfTheCode() {
+  void namesTheStatesKindsAndRefusalsOfTheCode() {
     assertThat(map(api, "components", "schemas", "State").get("enum"))
         .isEqualTo(Arrays.stream(FileState.values()).map(FileState::json).toList());
-    assertThat(map(api, "components", "schemas", "TargetName").get("enum"))
-        .isEqualTo(Arrays.stream(Target.values()).map(Target::key).toList());
+    assertThat(map(api, "components", "schemas", "Kind").get("enum"))
+        .isEqualTo(Arrays.stream(Kind.values()).map(Kind::key).toList());
   }
 
   @Test
