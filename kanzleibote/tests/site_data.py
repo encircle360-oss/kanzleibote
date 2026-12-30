@@ -49,6 +49,7 @@ SETTINGS = {
 	"chart": "SKR03",
 	"automatic_accounts": ["8400"],
 	"tax_accounts": ["1571", "1576", "1577", "1771", "1776", "1787"],
+	"reverse_charge_pairs": {"1577": "1787"},
 }
 PDF = minimal_pdf("An invented supplier invoice")
 

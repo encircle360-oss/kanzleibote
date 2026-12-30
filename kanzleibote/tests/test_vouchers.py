@@ -137,9 +137,10 @@ class SettingsTest(TestCase):
 					"pairing_fallback": "guess",
 					"cost_centers": {"Vertrieb": "KST 100"},
 					"intra_community_accounts": "8125",
+					"reverse_charge_pairs": {"1577": 1787},
 				}
 			)
-		self.assertEqual(len(refused.exception.problems), 15)
+		self.assertEqual(len(refused.exception.problems), 16)
 
 	def test_settings_must_be_a_mapping(self):
 		with self.assertRaises(HandoverRefused):
@@ -157,6 +158,7 @@ class InputTest(TestCase):
 				"source": "Sales Invoice ACC-SINV-2026-00001",
 				"kind": "outgoing_invoice",
 				"number": "ACC-SINV-2026-00001",
+				"document_number": "ACC-SINV-2026-00001",
 				"date": "2026-11-18",
 				"partner_name": "Muster Kunde AG",
 				"partner_account": "10001",

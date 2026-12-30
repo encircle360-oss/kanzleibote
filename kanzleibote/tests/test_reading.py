@@ -479,6 +479,33 @@ class RefusalsTest(SiteTestCase):
 		result = reading.read(site_data.COMPANY, first, day, SETTINGS, state, settled_cancellations=[ref])
 		self.assertTrue(any("settled outside the hand-over" in note for note in result.notes))
 
+	def test_a_handed_over_period_rebuilt_after_a_later_cancellation_names_its_original_entries(self):
+		earlier = add_days(get_first_day(today()), -20)
+		invoice = site_data.simple_sales_invoice(str(earlier))
+		invoice.reload()
+		invoice.cancel()
+		ref = f"Sales Invoice {invoice.name}"
+		state = {
+			"format": "kanzleibote-document-ids/2",
+			"client": "1001/1",
+			"purpose": "real",
+			"vouchers": {f"source:{ref}": {"guid": None, "sha256": [], "issued": "x", "period": "earlier"}},
+		}
+		first, last = str(get_first_day(earlier)), str(frappe.utils.get_last_day(earlier))
+		with self.assertRaises(HandoverRefused) as refused:
+			reading.read(site_data.COMPANY, first, last, SETTINGS, state)
+		self.assertIn("this period holds its original entries", refused.exception.problems[0])
+		self.assertNotIn("its reversal is in this period", refused.exception.problems[0])
+
+	def test_a_state_key_without_source_is_not_used_when_a_voucher_of_the_same_kind_has_the_name(self):
+		from unittest.mock import patch
+
+		state = {"documents": {"other|ACC-JV-2026-00001": {"guid": "X", "period": "2026-11"}}}
+		with patch.object(frappe.db, "exists", return_value=False):
+			self.assertEqual(reading._state_entry(state, "Journal Entry", "ACC-JV-2026-00001")["guid"], "X")
+		with patch.object(frappe.db, "exists", return_value=True):
+			self.assertIsNone(reading._state_entry(state, "Journal Entry", "ACC-JV-2026-00001"))
+
 	def test_a_voucher_cancelled_in_a_later_period_is_refused_in_its_own(self):
 		earlier = add_days(get_first_day(today()), -20)
 		invoice = site_data.simple_sales_invoice(str(earlier))
