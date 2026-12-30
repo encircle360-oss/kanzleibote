@@ -2,16 +2,20 @@
 # Checks a built desktop image without accepting the vendor's terms: it holds no file of another vendor, and
 # started without the acceptance switch and without a network it downloads nothing, says what is missing, keeps
 # its status writer running and waits. A process with the connector's user id and group, in the desktop's PID
-# namespace, reads the status and shares the documents, but cannot open the desktop's files or environment.
+# namespace, reads the status and shares the documents, but cannot open the desktop's files or environment. With
+# the display and the remote view running, a process with the connector's user id in the desktop's network or PID
+# namespace reaches neither the X server nor VNC.
 # Usage: check-desktop.sh <image>
 set -euo pipefail
 
 image="$1"
 name="kanzleibote-ci-desktop"
-volumes=(kanzleibote-ci-wine kanzleibote-ci-documents kanzleibote-ci-status)
+running="kanzleibote-ci-running"
+volumes=(kanzleibote-ci-wine kanzleibote-ci-documents kanzleibote-ci-status
+  kanzleibote-ci-running-wine kanzleibote-ci-running-documents kanzleibote-ci-running-status)
 
 cleanup() {
-  docker rm -f "$name" > /dev/null 2>&1 || true
+  docker rm -f "$name" "$running" > /dev/null 2>&1 || true
   docker volume rm "${volumes[@]}" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -34,6 +38,20 @@ docker run --rm --user 0 --network none --entrypoint bash "$image" -c '
   done < /tmp/found
   if [ -n "$(find /data -type f)" ]; then echo "files in /data"; find /data -type f; exit 1; fi
 ' || failed "the image holds a file that no Debian or WineHQ package installed"
+
+echo "No tool that drives windows is installed:"
+docker run --rm --network none --entrypoint bash "$image" -c '
+  set -uo pipefail
+  found=0
+  for tool in xdotool wmctrl xte ydotool ydotoold autokey autokey-gtk autokey-qt xmacroplay xautomation sikulix; do
+    if command -v "$tool" > /dev/null; then echo "installed: $tool"; found=1; fi
+  done
+  if dpkg-query -W -f "\${Package}\n" 2> /dev/null | grep -E "^(xdotool|wmctrl|xautomation|ydotool|autokey|python3-pyautogui|python3-xlib|xmacro)"; then found=1; fi
+  for module in pyautogui pynput Xlib; do
+    if python3 -I -c "import $module" 2> /dev/null; then echo "importable: $module"; found=1; fi
+  done
+  exit "$found"
+' || failed "the image holds a tool that drives windows"
 
 for volume in "${volumes[@]}"; do docker volume create "$volume" > /dev/null; done
 docker run -d --name "$name" --init --network none --cap-drop ALL --security-opt no-new-privileges:true \
@@ -86,5 +104,82 @@ docker run --rm --network none --pid "container:$name" --user 1001:1000 --cap-dr
 docker exec "$name" rm /data/docs/belege/client/invoices/placed.pdf \
   || failed "the desktop cannot delete a file the connector placed"
 
+# The display and the remote view, as after an installation: the state file says installed, there is no program,
+# so supervisord starts everything but the program.
+docker run --rm --network none -v kanzleibote-ci-running-wine:/data/wine --entrypoint bash "$image" -c \
+  'mkdir -p "$WINEPREFIX" && printf "{\"state\": \"installed\"}\n" > "$WINEPREFIX/desktop-setup.json"'
+docker run -d --name "$running" --init --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  -e DESKTOP_VIEW_PASSWORD=ci-throwaway-password \
+  -v kanzleibote-ci-running-wine:/data/wine -v kanzleibote-ci-running-documents:/data/docs \
+  -v kanzleibote-ci-running-status:/data/status "$image" > /dev/null
+# supervisord starts the display and the remote view within seconds; give them up to 30.
+for _ in $(seq 30); do
+  if docker exec "$running" test -S /tmp/desktop/vnc/vnc.sock 2> /dev/null \
+    && docker exec "$running" supervisorctl -c /etc/desktop/supervisord.conf status remote-view 2> /dev/null | grep -q RUNNING; then
+    break
+  fi
+  sleep 1
+done
+
+docker exec "$running" bash -c '
+  set -euo pipefail
+  python3 -I -c "
+import socket
+client = socket.socket(socket.AF_UNIX)
+client.connect(\"/tmp/desktop/vnc/vnc.sock\")
+greeting = client.recv(12)
+assert greeting.startswith(b\"RFB \"), greeting
+"
+  python3 -I -c "
+import base64, urllib.error, urllib.request
+def status(credentials):
+    request = urllib.request.Request(\"http://127.0.0.1:6080/vnc.html\")
+    if credentials:
+        request.add_header(\"Authorization\", \"Basic \" + base64.b64encode(credentials.encode()).decode())
+    try:
+        return urllib.request.urlopen(request).status
+    except urllib.error.HTTPError as error:
+        return error.code
+assert status(None) == 401
+assert status(\"desktop:\" + \"ci-throwaway-password\") == 200
+"
+  ! tr "\0" "\n" < "/proc/$(pgrep -o -f websockify)/environ" | grep -q "^DESKTOP_VIEW_PASSWORD="
+  ! tr "\0" "\n" < "/proc/$(pgrep -o -f openbox)/environ" | grep -q "^DESKTOP_VIEW_PASSWORD="
+' || failed "the remote view does not serve VNC behind its password, or a program inherits the password"
+
+probe='
+import os, socket, sys
+reached = []
+def tries(family, address):
+    client = socket.socket(family)
+    client.settimeout(2)
+    try:
+        client.connect(address)
+        reached.append(repr(address))
+    except OSError:
+        pass
+    finally:
+        client.close()
+tries(socket.AF_UNIX, "\0/tmp/.X11-unix/X1")
+for path in sys.argv[1:]:
+    tries(socket.AF_UNIX, path)
+for port in (5900, 5901, 6000, 6001):
+    tries(socket.AF_INET, ("127.0.0.1", port))
+if reached:
+    print("reached:", ", ".join(reached))
+    sys.exit(1)
+'
+docker run --rm --network "container:$running" --user 1001:1000 --cap-drop ALL \
+  --security-opt no-new-privileges:true --read-only --entrypoint python3 "$image" -I -c "$probe" \
+  /tmp/.X11-unix/X1 /tmp/desktop/vnc/vnc.sock \
+  || failed "the connector's user id in the desktop's network namespace reaches the X server or VNC"
+xvfb=$(docker exec "$running" pgrep -o Xvfb)
+vnc=$(docker exec "$running" pgrep -o x11vnc)
+docker run --rm --network none --pid "container:$running" --user 1001:1000 --cap-drop ALL \
+  --security-opt no-new-privileges:true --read-only --entrypoint python3 "$image" -I -c "$probe" \
+  "/proc/$xvfb/root/tmp/.X11-unix/X1" "/proc/$vnc/root/tmp/desktop/vnc/vnc.sock" \
+  || failed "the connector's user id in the desktop's PID namespace reaches the X server or VNC"
+
 echo "The desktop waits without the acceptance switch, downloads nothing and writes its status;"
-echo "the connector's user id reads the status and shares the documents, but not the desktop's files or environment."
+echo "the connector's user id reads the status and shares the documents, but not the desktop's files or environment,"
+echo "and reaches neither the X server nor VNC; no tool that drives windows is installed."
