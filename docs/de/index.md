@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 b5e5bcd95a66a57e24a023929dbdf92e030a965476c9d243fd5fb644865e7ae0 -->
+<!-- translated from docs/en/index.md sha256 2c97faf9960cc44c601efaefb78790d68e86ea0f2d4d9d42522c8dfdd3053c0a -->
 # Dokumentation von Kanzleibote
 
 [English](../en/index.md)
@@ -33,5 +33,6 @@ Kanzleibote ist unabhängig von der DATEV eG und enthält keine Datei von DATEV:
 
 ## Seiten
 
+- [Kanzleibote Connector](connector.md): Dateien per HTTP an den überwachten Ordner übergeben, Ziele und Mandanten, Zustände und das Ergebnisprotokoll
 - [Entwicklung](entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung nach `main` kommt
 - [Haftungsausschluss](haftungsausschluss.md): keine Gewährleistung, keine Steuerberatung, die Bedingungen des Herstellers und die Verantwortung für jede Übergabe

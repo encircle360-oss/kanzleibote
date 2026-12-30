@@ -32,5 +32,6 @@ Kanzleibote is independent of DATEV eG and contains no file of DATEV: no program
 
 ## Pages
 
+- [Kanzleibote Connector](connector.md): sending files to the watched folder over HTTP, targets and clients, states and the result log
 - [Development](development.md): tests, linters, translations and how a change reaches `main`
 - [Disclaimer](disclaimer.md): no warranty, no tax advice, the vendor's terms and responsibility for every hand-over

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 680b4601c5c4f0bb97696d77f52d31934ab9f5fa6172d0529cd19ee67fad5fd4 -->
+<!-- translated from CHANGELOG.md sha256 d01ff681056820295c9c65e2fb33926cc3dcf52a30866203d77794b3c4557981 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,3 +10,4 @@ Alle nennenswerten Änderungen an Kanzleibote stehen in dieser Datei. Das Format
 ### Hinzugefügt
 
 - Das Repository mit seiner Lizenz, den READMEs auf Englisch und Deutsch mit dem, was Kanzleibote ist und was nicht, den Dokumentationsseiten Überblick, Entwicklung und Haftungsausschluss in beiden Sprachen, den Regeln für Beiträge, den Lintern und den Sicherheitsprüfungen.
+- Kanzleibote Connector in `connector/`: legt per HTTP übergebene Dateien atomar in den Ordner, den das Upload-Programm überwacht, liest das Ergebnisprotokoll des Programms je Mandant und zeigt eine Ablehnung als `failed` mit Grund und Code; `GET /v1` beschreibt den Connector und seine Ziele, `connector/openapi.yaml` seine Schnittstelle; Native Image und Jar werden in der CI gebaut und per Smoke-Test geprüft.
