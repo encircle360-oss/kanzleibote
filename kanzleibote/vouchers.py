@@ -61,6 +61,46 @@ def period_label(date_from: date, date_to: date) -> str:
 	return f"{date_from:%Y%m%d}-{date_to:%Y%m%d}"
 
 
+REVERSAL_TEXT = "Storno"
+# What a reversal leaves out of its original: the files it links instead, and the due date of an invoice it cancels.
+NOT_REVERSED = ("file", "attachments", "due_date", "document_missing_reason")
+
+
+def reversal_text(text: str) -> str:
+	"""The booking text of a reversed row names the cancellation; a test period's text keeps its prefix first."""
+	if text.upper().startswith(TEST_PREFIX):
+		text = f"{TEST_PREFIX} {REVERSAL_TEXT} {text[len(TEST_PREFIX) :].strip()}"
+	else:
+		text = f"{REVERSAL_TEXT} {text}"
+	return text[:BOOKING_TEXT_MAX]
+
+
+def _negated(amount: str) -> str:
+	value = -Decimal(amount)
+	return f"{value:.2f}" if value else "0.00"
+
+
+def reversal(original: Mapping, bookings: Iterable[Mapping], day: date) -> tuple[dict, list[dict]]:
+	"""A voucher handed over before and cancelled since, as the input of the period of its cancellation: the rows the
+	tax office has, turned around and dated on the day of the cancellation, with the original's Belegfeld 1; the
+	voucher with the opposite amounts, without file, marked as a reversal so that its rows link its document."""
+	voucher = {key: value for key, value in original.items() if key not in NOT_REVERSED}
+	voucher.update(date=day.isoformat(), reversal=True, gross_amount=_negated(original["gross_amount"]))
+	for key in ("net_amount", "tax_amount"):
+		if key in original:
+			voucher[key] = _negated(original[key])
+	rows = [
+		{
+			**{key: value for key, value in booking.items() if key != "due_date"},
+			"side": "H" if booking["side"] == "S" else "S",
+			"date": day.isoformat(),
+			"text": reversal_text(booking["text"]),
+		}
+		for booking in bookings
+	]
+	return voucher, rows
+
+
 def batch_description(label: str, purpose: str) -> str:
 	"""Header field 15; a test period's batch says so first, as the format package demands."""
 	description = f"Buchungsstapel {label}"
@@ -155,6 +195,7 @@ def handover_input(
 	notes: list[str] | None = None,
 	references: Mapping[tuple[str, str], str] | None = None,
 	releases: Mapping[str, str] | None = None,
+	reversals: Iterable[tuple[dict, list[dict]]] = (),
 ) -> dict:
 	"""The input of the format package; HandoverRefused with every problem of every voucher. references gives the
 	Belegfeld 1 of the invoices that payments settle, releases the reason for each voucher released without a
@@ -245,6 +286,9 @@ def handover_input(
 		]
 	if problems:
 		raise HandoverRefused(problems)
+	for voucher, rows in reversals:
+		voucher_inputs.append(voucher)
+		bookings += rows
 	label = period_label(date_from, date_to)
 	return {
 		"format": INPUT_FORMAT,

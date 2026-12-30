@@ -396,3 +396,4 @@ File of the Voucher,Datei des Belegs,Handover File
 Files Created At,Dateien erstellt am,Handover
 Kanzleibote: the mail about hand-over {0} could not be sent,Kanzleibote: Die E-Mail zur Übergabe {0} konnte nicht gesendet werden
 Lock on import set by {0} through the tax office page.,Festschreiben beim Import eingestellt von {0} über die Seite der Kanzlei.
+Reversal,Umkehrung

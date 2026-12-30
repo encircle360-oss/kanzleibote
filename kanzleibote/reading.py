@@ -26,7 +26,7 @@ from kanzleibote_format import document_files, handover, model
 from kanzleibote_format.document_ids import DocumentIds
 from kanzleibote_format.errors import HandoverRefused
 
-from kanzleibote import findings
+from kanzleibote import findings, vouchers
 from kanzleibote import settings as company_settings
 from kanzleibote.ledger_rows import Entry
 from kanzleibote.vouchers import INVOICES, KINDS, VoucherFacts, handover_input
@@ -50,6 +50,7 @@ STOCK = (
 )
 GL_FIELDS = (
 	"name",
+	"posting_date",
 	"voucher_type",
 	"voucher_no",
 	"account",
@@ -370,6 +371,7 @@ def read(
 	files = _files(names)
 	records = handed_over([key for key in by_voucher if key[0] in DOCTYPES]) if by_voucher else {}
 	found: list[VoucherFacts] = []
+	reversals: list[tuple[dict, list[dict]]] = []
 	for (doctype, name), rows in by_voucher.items():
 		if doctype not in DOCTYPES:
 			continue
@@ -378,6 +380,14 @@ def read(
 		record = records.get(ref)
 		if row.docstatus != 1:
 			original = date_from <= getdate(row.posting_date) <= date_to
+			if record and record.get("voucher") and not original and ref not in settled:
+				day = max(getdate(entry.posting_date) for entry in rows)
+				reversals.append(vouchers.reversal(record["voucher"], record.get("bookings") or [], day))
+				notes.append(
+					f"{ref}: cancelled after its hand-over in period {record.get('period')}; its rows go out reversed "
+					"on the day of the cancellation, linked to its document"
+				)
+				continue
 			problem = _cancelled(ref, record, rows, settled, notes, original)
 			if problem:
 				problems.append(problem)
@@ -415,6 +425,7 @@ def read(
 			notes,
 			references=_references(found),
 			releases=releases,
+			reversals=reversals,
 		)
 	except HandoverRefused as exc:
 		problems += exc.problems

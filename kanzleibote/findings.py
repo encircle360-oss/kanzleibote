@@ -20,6 +20,7 @@ FORMAT_PACKAGE = re.compile(r"^voucher (?P<voucher>.+?) \((?P<number>[^()]*)\): 
 # Code, pattern of the sentence, way out on the desk ("" where the sentence names it).
 CODES = (
 	("released", r"released with the reason", ""),
+	("reversed", r"its rows go out reversed|reverses the voucher handed over before", ""),
 	("no_document_link", r"carry no document link|has no booking row", ""),
 	("no_image", r"has no document image|an invoice without a document image", messages.WAY_OUT_NO_IMAGE),
 	("cancelled_after_handover", r"is cancelled since", messages.WAY_OUT_CANCELLED_AFTER_HANDOVER),

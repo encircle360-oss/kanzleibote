@@ -28,6 +28,7 @@ ID_PURPOSES = {REGULAR: REGULAR, CORRECTION: REGULAR, TEST: TEST}
 NEW = "New"
 REPEATED = "Repeated"
 LEFT_OUT = "Left Out"
+REVERSAL = "Reversal"
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,9 @@ class HandedOver:
 	period: str
 	content_hash: str
 	document_id: str = ""
+	# The voucher and its rows as the hand-over's stored input has them, what a later reversal turns around.
+	voucher: dict | None = None
+	bookings: tuple[dict, ...] = ()
 
 
 def ref(voucher_type: str, voucher_no: str) -> str:
@@ -99,6 +103,8 @@ def handed_over(records: Iterable[HandedOver]) -> dict[str, dict]:
 				"handover": record.handover,
 				"sha256": hashes(record.content_hash),
 				"document_id": record.document_id or None,
+				"voucher": record.voucher,
+				"bookings": list(record.bookings),
 			},
 		)
 	return found

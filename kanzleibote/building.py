@@ -78,7 +78,7 @@ def handed_over_lookup(company: str, purpose: str, exclude: str = "", purposes=N
 			return {}
 		handover = frappe.qb.DocType(HANDOVER)
 		row = frappe.qb.DocType("Handover Voucher")
-		records = (
+		found = (
 			frappe.qb.from_(row)
 			.join(handover)
 			.on(row.parent == handover.name)
@@ -96,21 +96,52 @@ def handed_over_lookup(company: str, purpose: str, exclude: str = "", purposes=N
 				& (handover.purpose.isin(purposes))
 				& (handover.name != exclude)
 				& (row.parenttype == HANDOVER)
-				& (row.change_kind != registry.LEFT_OUT)
+				& (row.change_kind.notin([registry.LEFT_OUT, registry.REVERSAL]))
 				& (row.voucher_no.isin(sorted({name for _, name in wanted})))
 			)
 			.orderby(handover.creation)
 			.run(as_dict=True)
 		)
+		found = [r for r in found if (r.voucher_type, r.voucher_no) in wanted]
+		inputs = stored_inputs({r.name for r in found})
 		return registry.handed_over(
 			registry.HandedOver(
-				r.voucher_type, r.voucher_no, r.name, r.period, r.content_hash or "", r.document_id or ""
+				r.voucher_type,
+				r.voucher_no,
+				r.name,
+				r.period,
+				r.content_hash or "",
+				r.document_id or "",
+				*inputs.get((r.name, registry.ref(r.voucher_type, r.voucher_no)), (None, ())),
 			)
-			for r in records
-			if (r.voucher_type, r.voucher_no) in wanted
+			for r in found
 		)
 
 	return lookup
+
+
+def stored_inputs(handovers: set[str]) -> dict[tuple[str, str], tuple[dict, tuple[dict, ...]]]:
+	"""Each voucher of the stored inputs of the hand-overs with its rows, by hand-over and voucher."""
+	found = {}
+	for name, text in frappe.get_all(
+		HANDOVER,
+		filters={"name": ["in", sorted(handovers) or [""]]},
+		fields=["name", "input_json"],
+		as_list=True,
+	):
+		data = json.loads(text or "{}")
+		for voucher in data.get("vouchers", []):
+			rows = tuple(
+				booking for booking in data.get("bookings", []) if booking["voucher"] == voucher["id"]
+			)
+			found[(name, voucher.get("source") or voucher["id"])] = (voucher, rows)
+	return found
+
+
+def regular_vouchers(data: dict) -> list[tuple[str, str]]:
+	"""The vouchers of an input that a regular hand-over hands over for the first time; a reversal was handed over
+	before, in another one."""
+	return [registry.split(voucher["source"]) for voucher in data["vouchers"] if not voucher.get("reversal")]
 
 
 def in_regular(company: str, vouchers, exclude: str) -> list[str]:
@@ -286,7 +317,9 @@ def build(name: str, company: str) -> None:
 		)
 		data = handover_rules.delivered_elsewhere(result.data, settings_doc.routes())
 		vouchers = [registry.split(voucher["source"]) for voucher in data["vouchers"]]
-		if doc.purpose == registry.REGULAR and (problems := in_regular(company, vouchers, name)):
+		if doc.purpose == registry.REGULAR and (
+			problems := in_regular(company, regular_vouchers(data), name)
+		):
 			raise HandoverRefused(problems)
 		progress(name, 50, messages.BUILD_TITLE, messages.STEP_BUILDING)
 		live = live_ids(company, doc.purpose, vouchers)
@@ -329,7 +362,9 @@ def store(doc, built: reading.Built, live: list[registry.LiveId], settings_doc) 
 				"content_hash": registry.content_hash(entry.get("sha256") or []),
 				"row_count": sum(1 for booking in data["bookings"] if booking["voucher"] == voucher["id"]),
 				"amount": voucher["gross_amount"],
-				"change_kind": registry.change_kind(registry.ref(voucher_type, voucher_no), live),
+				"change_kind": registry.REVERSAL
+				if voucher.get("reversal")
+				else registry.change_kind(registry.ref(voucher_type, voucher_no), live),
 				**_release(release),
 			}
 		)
@@ -398,7 +433,9 @@ def submit(name: str, company: str) -> None:
 			raise HandoverRefused([messages.CHANGED_SINCE_BUILD])
 		data = json.loads(doc.input_json)
 		vouchers = [registry.split(voucher["source"]) for voucher in data["vouchers"]]
-		if doc.purpose == registry.REGULAR and (problems := in_regular(company, vouchers, name)):
+		if doc.purpose == registry.REGULAR and (
+			problems := in_regular(company, regular_vouchers(data), name)
+		):
 			raise HandoverRefused(problems)
 		live = live_ids(company, doc.purpose, vouchers)
 		records = handed_over_lookup(company, doc.purpose)(vouchers)
@@ -449,7 +486,7 @@ def submit(name: str, company: str) -> None:
 	# The commit released the lock; another submit of the company may have finished in between.
 	lock_company(company)
 	doc = frappe.get_doc(HANDOVER, name)
-	if doc.purpose == registry.REGULAR and (problems := in_regular(company, vouchers, name)):
+	if doc.purpose == registry.REGULAR and (problems := in_regular(company, regular_vouchers(data), name)):
 		doc.update({"build_status": NOT_BUILT, "findings": json.dumps(findings.table(problems))})
 		doc.flags.from_build_job = True
 		doc.save()
