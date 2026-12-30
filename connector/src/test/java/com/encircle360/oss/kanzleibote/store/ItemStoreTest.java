@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -94,6 +95,44 @@ class ItemStoreTest {
     assertThat(placed.item().path("created_at").asString()).isEqualTo("2026-12-30T13:00:00.250Z");
     try (var staging = Files.list(root.resolve(".kanzleibote/staging"))) {
       assertThat(staging).isEmpty();
+    }
+  }
+
+  @Test
+  void everythingItCreatesIsReadableAndWritableForTheGroupOfTheUploadProgram() throws IOException {
+    Placed placed = place("k1", "a.pdf", Samples.PDF);
+    String id = placed.item().path("id").asString();
+
+    for (String folder :
+        List.of(
+            ".kanzleibote", ".kanzleibote/staging", ".kanzleibote/items", ".kanzleibote/keys")) {
+      assertThat(mode(root.resolve(folder))).as(folder).isEqualTo(02770);
+    }
+    assertThat(mode(root.resolve(FOLDER_A).resolve("a.pdf"))).isEqualTo(0660);
+    assertThat(mode(root.resolve(".kanzleibote/items").resolve(id + ".json"))).isEqualTo(0660);
+    try (var keys = Files.list(root.resolve(".kanzleibote/keys"))) {
+      assertThat(keys).allSatisfy(key -> assertThat(mode(key)).isEqualTo(0660));
+    }
+  }
+
+  @Test
+  void leavesTheModeOfFoldersItDidNotCreate() throws IOException {
+    Path other = temp.resolve("other");
+    Files.createDirectories(other.resolve(".kanzleibote"));
+    Files.setPosixFilePermissions(
+        other.resolve(".kanzleibote"), PosixFilePermissions.fromString("rwxr-x---"));
+
+    new ItemStore(other, other.resolve("archiv"), new ResultLog(null, BERLIN), Clock.systemUTC());
+
+    assertThat(mode(other.resolve(".kanzleibote"))).isEqualTo(0750);
+    assertThat(mode(other.resolve(".kanzleibote/items"))).isEqualTo(02770);
+  }
+
+  private static int mode(Path path) {
+    try {
+      return (Integer) Files.getAttribute(path, "unix:mode") & 07777;
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
     }
   }
 
