@@ -27,6 +27,8 @@ services:
     # The remote view, on the host's loopback only; reach it through an SSH tunnel.
     ports:
       - "127.0.0.1:6080:6080"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     shm_size: 512m
     mem_limit: 3g
     networks: [kanzleibote]
@@ -51,7 +53,9 @@ services:
       - kanzleibote-status:/watch/status:ro
     ports:
       - "127.0.0.1:8090:8090"
-    user: "1000:1000"
+    # Its own user id, in the desktop's group: it reads the status and writes the documents through the group, and
+    # it cannot reach the desktop's processes, their files or their environment.
+    user: "1001:1000"
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

@@ -22,7 +22,7 @@ for target in (path, "/data/status/setup.json"):
     tmp = target + ".tmp"
     with open(tmp, "w") as handle:
         json.dump(record, handle, indent=2)
-    os.chmod(tmp, 0o600 if target == path else 0o644)
+    os.chmod(tmp, 0o600 if target == path else 0o640)
     os.replace(tmp, target)
 EOF
 }

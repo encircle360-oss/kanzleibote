@@ -120,8 +120,10 @@ spec:
               memory: 64Mi
             limits:
               memory: 256Mi
+          # Its own user id, in the desktop's group: it reads the status and writes the documents through the group,
+          # and it cannot reach the desktop's processes, their files or their environment.
           securityContext:
-            runAsUser: 1000
+            runAsUser: 1001
             runAsGroup: 1000
             runAsNonRoot: true
             readOnlyRootFilesystem: true

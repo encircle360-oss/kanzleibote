@@ -2,7 +2,8 @@
 
 The connector never mounts the Wine prefix, where the user's sign-in to the upload program is stored (user.reg).
 This writer reads only the number and the write times of the credential entries there, never a value, and
-publishes them every 30 seconds as status/session.json. It also copies the program's newest log files to
+publishes them every 30 seconds as status/session.json, readable for the desktop's group, in which the
+connector runs under its own user id. It also copies the program's newest log files to
 status/log, from which the connector tells whether a file was taken or refused.
 
 Usage: write-status.py <wine prefix> <status folder>; APP_LOG_DIRECTORY is the program's log folder relative to
@@ -64,15 +65,15 @@ def write(path, content):
 	temporary = f"{path}.tmp"
 	with open(temporary, "w", encoding="utf-8") as handle:
 		json.dump(content, handle, indent=2)
-	os.chmod(temporary, 0o644)
+	os.chmod(temporary, 0o640)
 	os.replace(temporary, path)
 
 
 def copy_logs(source, target):
 	"""Mirrors the newest log files of the program from source into target, readable for the connector."""
 	os.makedirs(target, exist_ok=True)
-	# Nothing in the status folder is secret, and the connector reads it.
-	os.chmod(target, 0o755)  # noqa: S103
+	# The connector reads the status through the desktop's group.
+	os.chmod(target, 0o2750)  # noqa: S103
 	try:
 		logs = sorted(
 			(entry for entry in os.scandir(source) if entry.name.endswith(".log") and entry.is_file()),
@@ -86,7 +87,7 @@ def copy_logs(source, target):
 		copy = os.path.join(target, entry.name)
 		if not os.path.exists(copy) or os.stat(copy).st_mtime < entry.stat().st_mtime:
 			shutil.copy2(entry.path, f"{copy}.tmp")
-			os.chmod(f"{copy}.tmp", 0o644)
+			os.chmod(f"{copy}.tmp", 0o640)
 			os.replace(f"{copy}.tmp", copy)
 	for name in os.listdir(target):
 		if name not in keep:

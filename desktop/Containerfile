@@ -53,7 +53,9 @@ ENV HOME=/home/desktop \
     DISPLAY=:1
 
 # /data/wine holds the user's sign-in once the program runs: readable by the desktop's user only.
-RUN mkdir -p /data/wine /data/docs /data/status && chown -R desktop:desktop /data && chmod 700 /data/wine
+# The connector runs as uid 1001 in group 1000 and reaches the documents and the status through the group.
+RUN mkdir -p /data/wine /data/docs /data/status && chown -R desktop:desktop /data \
+ && chmod 700 /data/wine && chmod 2770 /data/docs && chmod 2750 /data/status
 
 # Defaults for version 5.51 of the upload program as published in October 2026; every value can be overridden.
 # APP_INSTALLER_SHA256 empty = accept any installer signed by APP_INSTALLER_SIGNER. The paths are relative to C:\.

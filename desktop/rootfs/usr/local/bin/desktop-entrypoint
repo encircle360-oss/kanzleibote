@@ -4,8 +4,8 @@
 # remote view, the program and the status writer run under supervisord.
 set -euo pipefail
 
-# The prefix holds the user's sign-in (user.reg): readable by this user only. The connector gets the status
-# volume instead, never the prefix.
+# The prefix holds the user's sign-in (user.reg): readable by this user only. The connector runs under its own
+# user id in this user's group: it gets the documents and the status through the group, never the prefix.
 umask 077
 mkdir -p "$WINEPREFIX" /data/docs /data/status
 # A volume root that Kubernetes created belongs to root and is shared through fsGroup; only what this user owns
@@ -13,7 +13,10 @@ mkdir -p "$WINEPREFIX" /data/docs /data/status
 volume_root="$(dirname "$WINEPREFIX")"
 if [ -O "$volume_root" ]; then chmod 700 "$volume_root"; fi
 chmod 700 "$WINEPREFIX"
-if [ -O /data/status ]; then chmod 755 /data/status; fi
+if [ -O /data/status ]; then chmod 2750 /data/status; fi
+# Group-writable folders without the sticky bit, so that the program may move and delete what the connector placed;
+# new folders inherit the group through the setgid bit.
+find /data/docs -type d -user "$(id -u)" -exec chmod 2770 {} +
 state_file="$WINEPREFIX/desktop-setup.json"
 
 installed() {
@@ -38,16 +41,17 @@ EOF
     for target in "$state_file" /data/status/setup.json; do
       printf '{"state": "not-accepted", "message": "DESKTOP_ACCEPT_VENDOR_TERMS is not yes"}\n' > "$target"
     done
-    chmod 644 /data/status/setup.json
+    chmod 640 /data/status/setup.json
     exec python3 -I /opt/desktop/write-status.py "$WINEPREFIX" /data/status
   fi
   /usr/local/bin/desktop-setup
 fi
 
 mkdir -p "$WINEPREFIX/desktop-logs"
-cp "$state_file" /data/status/setup.json && chmod 644 /data/status/setup.json
+cp "$state_file" /data/status/setup.json && chmod 640 /data/status/setup.json
 chmod 600 "$WINEPREFIX"/*.reg
-# umask 077 stays for everything started below: Wine rewrites user.reg with it (mode 600), and the connector
-# shares the documents volume under the same user id.
 ln -sfn /data/docs "$WINEPREFIX/dosdevices/d:"
+# The folders the program creates in the documents volume must be writable for the group. The prefix stays closed
+# by its own mode 700, whatever the program writes inside it.
+umask 007
 exec supervisord -c /etc/desktop/supervisord.conf
