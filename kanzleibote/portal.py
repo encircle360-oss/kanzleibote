@@ -135,16 +135,22 @@ def refused_attempt(handover: str, row: str) -> None:
 	refuse()
 
 
+def download_key() -> bytes:
+	"""The cache key that counts the downloads of the signed-in person in the current minute."""
+	return frappe.cache.make_key(f"kanzleibote:download:{frappe.session.user}")
+
+
 def per_user_limit(fn):
-	"""At most LIMIT calls a minute per signed-in person, counted in the cache, where Frappe offers no limit per
-	user."""
+	"""At most LIMIT calls a minute per signed-in person, counted atomically in the cache, where Frappe offers no
+	limit per user; the minute starts with the first call and is not extended by later ones."""
 
 	@functools.wraps(fn)
 	def wrapper(*args, **kwargs):
-		key = f"kanzleibote:download:{frappe.session.user}"
-		count = cint(frappe.cache.get_value(key)) + 1
-		frappe.cache.set_value(key, count, expires_in_sec=60)
-		if count > LIMIT:
+		key = download_key()
+		frappe.cache.set(
+			key, 0, ex=60, nx=True
+		)  # nosemgrep: frappe-cache-breaks-multitenancy -- the key is made per site
+		if frappe.cache.incrby(key, 1) > LIMIT:
 			frappe.throw(_(messages.PORTAL_TOO_MANY), frappe.TooManyRequestsError)
 		return fn(*args, **kwargs)
 

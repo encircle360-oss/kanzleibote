@@ -6,7 +6,8 @@ of each file; otherwise the files are refused with the sentence. Each file goes 
 from the hand-over file and the attempt, so that a repeated call returns the same item and never hands the file in
 twice. The states are fetched by the scheduled sweep and the button Check Delivery and written to the Handover File:
 
-- a file the connector never placed goes in again with the same key, which the connector has freed;
+- a file the connector never placed goes in again with the same key, which the connector has freed, after the same
+  growing pause as a temporary refusal and not after two days;
 - a file it refused (failed, not sent, interrupted) goes in again only when a person asks, with a new key, and the
   earlier item stays in the file's history;
 - a temporary refusal, or a connector that cannot be reached, leaves the file Ready for the sweep, which tries again
@@ -17,6 +18,7 @@ The token of the connector stays in its Password field: it is read only to build
 message, row or log."""
 
 import json
+import re
 from datetime import timedelta
 
 import frappe
@@ -42,6 +44,8 @@ FIRST_PAUSE = timedelta(minutes=5)
 LONGEST_PAUSE = timedelta(hours=6)
 LONGEST_RETRY = timedelta(days=2)
 LONGEST_WAIT = timedelta(days=7)
+HISTORY_LINES = 20
+DROPPED = re.compile(r"^(\d+) earlier lines dropped$")
 DONE_EVENT = "kanzleibote_handover_done"
 OPEN_LABELS = tuple(connector.STATES[state] for state in connector.OPEN_STATES)
 
@@ -86,25 +90,30 @@ def due(doc, asked: bool, now) -> list:
 	for row in doc.files:
 		if row.route != handover_rules.CONNECTOR:
 			continue
-		if row.state == READY and not row.connector_item_id:
-			waiting = (
-				row.retry_count
-				and row.checked_at
-				and get_datetime(row.checked_at) + pause(row.retry_count) > now
-			)
+		waiting = (
+			row.retry_count and row.checked_at and get_datetime(row.checked_at) + pause(row.retry_count) > now
+		)
+		if (row.state == READY and not row.connector_item_id) or row.state == NOT_PLACED:
 			if asked or not waiting:
 				found.append(row)
-		elif row.state == NOT_PLACED or (asked and row.state in (REFUSED, *REFUSED_LABELS)):
+		elif asked and row.state in (REFUSED, *REFUSED_LABELS):
 			found.append(row)
 	return found
 
 
 def remember(row) -> None:
-	"""The earlier item of a file with its outcome, one line in its history."""
+	"""The earlier item of a file with its outcome, one line in its history, which keeps the last HISTORY_LINES
+	lines and counts the ones it dropped."""
 	if not row.connector_item_id:
 		return
 	line = f"{now_datetime():%Y-%m-%d %H:%M} {row.connector_item_id} {row.state} {row.code or ''} {row.reason or ''}"
-	row.history = "\n".join(part for part in (row.history, " ".join(line.split())) if part)
+	lines = (row.history or "").splitlines()
+	dropped = int(found[1]) if lines and (found := DROPPED.match(lines[0])) else 0
+	lines = lines[1:] if dropped else lines
+	lines.append(" ".join(line.split()))
+	dropped += max(len(lines) - HISTORY_LINES, 0)
+	lines = lines[-HISTORY_LINES:]
+	row.history = "\n".join(([f"{dropped} earlier lines dropped"] if dropped else []) + lines)
 
 
 def note(rows, reason: str, code: str, state: str | None = None) -> None:
@@ -127,16 +136,24 @@ def trouble(row, reason: str, code: str) -> None:
 
 
 def take_item(row, item: connector.Item) -> None:
+	"""The item's state on the file. A file never placed counts as a trouble towards the pause and the two days, an
+	item still being placed keeps that count, and any other state ends it."""
 	found = item.file(row.file_hash) or (item.files[0] if item.files else None)
+	now = now_datetime()
 	if item.id != row.connector_item_id:
-		row.handed_in_at = now_datetime()
+		row.handed_in_at = now
+	state = found.state if found else item.state
 	row.connector_item_id = item.id
 	row.mode = item.mode
-	row.state = connector.state_label(found.state if found else item.state)
+	row.state = connector.state_label(state)
 	row.reason = (connector.file_reason(found) if found else "") or item.error
 	row.code = found.code if found else ""
-	row.checked_at = now_datetime()
-	row.retry_count, row.retry_since = 0, None
+	row.checked_at = now
+	if state == "not_placed":
+		row.retry_since = row.retry_since or now
+		row.retry_count = (row.retry_count or 0) + 1
+	elif state != "placing":
+		row.retry_count, row.retry_since = 0, None
 	row.db_update()
 
 
@@ -145,8 +162,13 @@ def describe_problems(api: connector.Connector, company: str, kinds: dict[str, s
 
 
 def gave_up(row, now) -> bool:
-	"""A file whose temporary trouble lasted two days stops, with a sentence that says so."""
-	if row.state == READY and row.retry_since and now - get_datetime(row.retry_since) > LONGEST_RETRY:
+	"""A file whose temporary trouble, or whose not being placed, lasted two days stops, with a sentence that says
+	so."""
+	if (
+		row.state in (READY, NOT_PLACED)
+		and row.retry_since
+		and now - get_datetime(row.retry_since) > LONGEST_RETRY
+	):
 		note([row], f"{row.reason}; {messages.DELIVERY_GAVE_UP}", row.code, REFUSED)
 		return True
 	return False
@@ -157,9 +179,21 @@ def deliver(name: str, retry_refused: bool = False) -> None:
 	if doc.docstatus != 1:
 		return
 	now = now_datetime()
-	rows = [row for row in due(doc, retry_refused, now) if not gave_up(row, now)]
+	if retry_refused:
+		rows = due(doc, True, now)
+		for row in rows:
+			row.retry_count, row.retry_since = 0, None
+	else:
+		rows = [row for row in due(doc, False, now) if not gave_up(row, now)]
 	if not rows:
 		return
+	for row in rows:
+		if row.state in REFUSED_LABELS:
+			remember(row)
+			row.attempt = (row.attempt or 0) + 1
+			row.connector_item_id = None
+		elif row.state in (NOT_PLACED, REFUSED):
+			remember(row)
 	settings = for_company(doc.company)
 	company = connector.company_key(settings.adviser_number, settings.client_number)
 	kinds = voucher_kinds(doc)
@@ -182,12 +216,6 @@ def deliver(name: str, retry_refused: bool = False) -> None:
 	if problems:
 		return note(rows, "; ".join(problems), DESCRIBE, REFUSED)
 	for row in rows:
-		if row.state in REFUSED_LABELS:
-			remember(row)
-			row.attempt = (row.attempt or 0) + 1
-			row.connector_item_id = None
-		elif row.state == NOT_PLACED:
-			remember(row)
 		key = connector.idempotency_key(doc.name, row.name, row.file_hash, row.attempt or 0)
 		row.idempotency_key = key
 		try:
