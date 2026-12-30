@@ -53,12 +53,7 @@ class ItemStoreTest {
     Files.createDirectories(root.resolve(FOLDER_B));
     Files.createDirectories(root.resolve("archiv"));
     Files.createDirectories(log);
-    store =
-        new ItemStore(
-            root,
-            root.resolve("archiv"),
-            new ResultLog(log, BERLIN),
-            Clock.fixed(PLACED, ZoneOffset.UTC));
+    store = new ItemStore(root, new ResultLog(log, BERLIN), Clock.fixed(PLACED, ZoneOffset.UTC));
     Companies companies = new Companies(root.resolve("belege"), Set.of(CLIENT_A, CLIENT_B));
     a = companies.allowed(CLIENT_A);
     b = companies.allowed(CLIENT_B);
@@ -126,7 +121,7 @@ class ItemStoreTest {
     Files.setPosixFilePermissions(
         other.resolve(".kanzleibote"), PosixFilePermissions.fromString("rwxr-x---"));
 
-    new ItemStore(other, other.resolve("archiv"), new ResultLog(null, BERLIN), Clock.systemUTC());
+    new ItemStore(other, new ResultLog(null, BERLIN), Clock.systemUTC());
 
     assertThat(mode(other.resolve(".kanzleibote"))).isEqualTo(0750);
     assertThat(mode(other.resolve(".kanzleibote/items"))).isEqualTo(02770);
@@ -355,8 +350,7 @@ class ItemStoreTest {
   void aRootThatIsNoFolderStopsTheStart() throws IOException {
     Path file = Files.writeString(temp.resolve("file"), "x");
 
-    assertThatThrownBy(
-            () -> new ItemStore(file, file, new ResultLog(null, BERLIN), Clock.systemUTC()))
+    assertThatThrownBy(() -> new ItemStore(file, new ResultLog(null, BERLIN), Clock.systemUTC()))
         .isInstanceOf(UncheckedIOException.class);
   }
 
@@ -406,7 +400,8 @@ class ItemStoreTest {
     assertThat(item.path("state").asString()).isEqualTo("not_placed");
     assertThat(item.path("files").get(0).path("state").asString()).isEqualTo("not_placed");
     assertThat(item.path("error").asString()).isEqualTo("AccessDeniedException");
-    assertThat(store.get(CLIENT_A, item.path("id").asString()).orElseThrow().path("state").asString())
+    assertThat(
+            store.get(CLIENT_A, item.path("id").asString()).orElseThrow().path("state").asString())
         .isEqualTo("not_placed");
     assertThat(place("k1", "a.pdf", Samples.PDF).created()).isTrue();
   }

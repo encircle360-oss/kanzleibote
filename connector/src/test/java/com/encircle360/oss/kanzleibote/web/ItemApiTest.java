@@ -104,8 +104,7 @@ class ItemApiTest {
     assertThat(get("/actuator/health", null).statusCode()).isEqualTo(401);
     assertThat(get("/v1", null).statusCode()).isEqualTo(401);
     assertThat(get("/v1/companies", "wrong").statusCode()).isEqualTo(401);
-    assertThat(post(A, "invoice-in", "a.pdf", Samples.PDF, "k", null).statusCode())
-        .isEqualTo(401);
+    assertThat(post(A, "invoice-in", "a.pdf", Samples.PDF, "k", null).statusCode()).isEqualTo(401);
   }
 
   @Test
@@ -130,7 +129,8 @@ class ItemApiTest {
     assertThat(get(items(B) + "/" + id, TOKEN).statusCode()).isEqualTo(404);
     assertThat(get(items(A) + "/" + "0".repeat(32), TOKEN).statusCode()).isEqualTo(404);
     assertThat(JSON.readTree(get(items(A), TOKEN).body()).path("items").size()).isPositive();
-    assertThat(JSON.readTree(get(items(B), TOKEN).body()).path("items").size()).isZero();
+    assertThat(JSON.readTree(get(items(B), TOKEN).body()).path("items").toString())
+        .doesNotContain(id);
 
     HttpResponse<String> conflict = post(A, "invoice-in", "b.pdf", Samples.PDF, "api-1", TOKEN);
     assertThat(conflict.statusCode()).isEqualTo(409);
@@ -177,8 +177,7 @@ class ItemApiTest {
           post(A, (String) c[0], (String) c[1], (byte[]) c[2], "refused-" + index++, TOKEN);
       assertThat(response.statusCode()).as("%s %s", c[0], c[1]).isEqualTo((int) c[3]);
     }
-    assertThat(post(A, "invoice-in", "a.pdf", Samples.PDF, "", TOKEN).statusCode())
-        .isEqualTo(400);
+    assertThat(post(A, "invoice-in", "a.pdf", Samples.PDF, "", TOKEN).statusCode()).isEqualTo(400);
     try (Stream<Path> files = Files.walk(BASE)) {
       assertThat(files.filter(Files::isRegularFile)).isEmpty();
     }
@@ -214,7 +213,8 @@ class ItemApiTest {
   @Test
   void aBodySentAsFormIsStillTakenAsTheFile() throws Exception {
     HttpRequest request =
-        HttpRequest.newBuilder(URI.create(base() + items(A) + "/invoice-in?filename=form%20case.pdf"))
+        HttpRequest.newBuilder(
+                URI.create(base() + items(A) + "/invoice-in?filename=form%20case.pdf"))
             .header("Authorization", "Bearer " + TOKEN)
             .header("Idempotency-Key", "form-1")
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -230,7 +230,8 @@ class ItemApiTest {
   void aBrokenlyEncodedNameIsRefused() {
     assertThat(ItemController.filename(null)).isEmpty();
     assertThat(ItemController.filename("other=1")).isEmpty();
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> ItemController.filename("filename=%zz"))
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> ItemController.filename("filename=%zz"))
         .isInstanceOf(Refusal.class);
   }
 
@@ -285,8 +286,7 @@ class ItemApiTest {
         .isEqualTo("installed");
     JsonNode companies = watcher.path("details").path("companies");
     assertThat(companies.path(A).path("bank-statement").asString()).isEqualTo("Kontoauszug");
-    assertThat(companies.path(B).path("credit-note-in").asString())
-        .isEqualTo("Gutschriftseingang");
+    assertThat(companies.path(B).path("credit-note-in").asString()).isEqualTo("Gutschriftseingang");
     assertThat(companies.has(CompanyFolders.NOT_ALLOWED)).isFalse();
     assertThat(watcher.path("details").path("missingCompanies").toString())
         .isEqualTo("[\"7777-7\"]");
@@ -322,11 +322,16 @@ class ItemApiTest {
 
   @Test
   void anItemTheProgramRefusedShowsTheReasonAndTheCode() throws Exception {
-    HttpResponse<String> created = post(A, "invoice-in", "refused.pdf", Samples.PDF, "log-1", TOKEN);
+    HttpResponse<String> created =
+        post(A, "invoice-in", "refused.pdf", Samples.PDF, "log-1", TOKEN);
     String id = JSON.readTree(created.body()).path("id").asString();
     String later =
-        OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1).truncatedTo(ChronoUnit.SECONDS).toString();
-    Files.writeString(LOG.resolve("upload.log"), ResultLines.refused(later, A, "refused.pdf") + "\n");
+        OffsetDateTime.now(ZoneOffset.UTC)
+            .plusMinutes(1)
+            .truncatedTo(ChronoUnit.SECONDS)
+            .toString();
+    Files.writeString(
+        LOG.resolve("upload.log"), ResultLines.refused(later, A, "refused.pdf") + "\n");
 
     JsonNode item = JSON.readTree(get(items(A) + "/" + id, TOKEN).body());
 

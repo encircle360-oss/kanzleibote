@@ -15,19 +15,9 @@ class KanzleibotePropertiesTest {
   }
 
   @Test
-  void theArchiveLiesBelowTheRootUnlessConfigured() {
-    assertThat(new KanzleiboteProperties(Path.of("/data/docs/"), null, null, watcher(null)).archive())
-        .isEqualTo(Path.of("/data/docs/archiv"));
-    assertThat(
-            new KanzleiboteProperties(Path.of("/data/docs"), Path.of("/data/out/../done"), null, null)
-                .archive())
-        .isEqualTo(Path.of("/data/done"));
-  }
-
-  @Test
   void theCompaniesLieBelowBelegeAndNoneIsAllowedUnlessConfigured() {
     KanzleiboteProperties.Companies companies =
-        new KanzleiboteProperties(Path.of("/data/docs"), null, null, null).companies();
+        new KanzleiboteProperties(Path.of("/data/docs"), null, null).companies();
 
     assertThat(companies.base()).isEqualTo(Path.of("/data/docs/belege"));
     assertThat(companies.allowed()).isEmpty();
@@ -38,7 +28,6 @@ class KanzleibotePropertiesTest {
     KanzleiboteProperties.Companies companies =
         new KanzleiboteProperties(
                 Path.of("/data/docs"),
-                null,
                 new KanzleiboteProperties.Companies(
                     Path.of("/data/docs/x/../upload"), List.of(" 01001-0001", "29098-55003")),
                 null)
@@ -49,7 +38,6 @@ class KanzleibotePropertiesTest {
     assertThat(
             new KanzleiboteProperties(
                     Path.of("/data/docs"),
-                    null,
                     new KanzleiboteProperties.Companies(Path.of("/data/docs"), null),
                     null)
                 .companies()
@@ -59,26 +47,23 @@ class KanzleibotePropertiesTest {
 
   @Test
   void refusesACompanyThatIsNoAdviserClientAndABaseOutsideTheRoot() {
-    assertThatThrownBy(
-            () ->
-                new KanzleiboteProperties(
-                    Path.of("/data/docs"),
-                    null,
-                    new KanzleiboteProperties.Companies(null, List.of("1001-1", "Muster GmbH")),
-                    null))
+    assertThatThrownBy(() ->
+            new KanzleiboteProperties(
+                Path.of("/data/docs"),
+                new KanzleiboteProperties.Companies(null, List.of("1001-1", "Muster GmbH")),
+                null))
         .isInstanceOf(InvalidConfigurationException.class)
         .hasMessage(
             "kanzleibote.companies.allowed names Muster GmbH, which is no adviser-client such as"
                 + " 1001-1");
-    assertThatThrownBy(
-            () ->
-                new KanzleiboteProperties(
-                    Path.of("/data/docs"),
-                    null,
-                    new KanzleiboteProperties.Companies(Path.of("/data/other"), null),
-                    null))
+    assertThatThrownBy(() ->
+            new KanzleiboteProperties(
+                Path.of("/data/docs"),
+                new KanzleiboteProperties.Companies(Path.of("/data/other"), null),
+                null))
         .isInstanceOf(InvalidConfigurationException.class)
-        .hasMessage("kanzleibote.companies.base /data/other is not inside kanzleibote.root /data/docs");
+        .hasMessage(
+            "kanzleibote.companies.base /data/other is not inside kanzleibote.root /data/docs");
   }
 
   @Test

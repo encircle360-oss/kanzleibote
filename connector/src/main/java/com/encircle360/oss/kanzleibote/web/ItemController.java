@@ -4,11 +4,14 @@ import com.encircle360.oss.kanzleibote.check.Document;
 import com.encircle360.oss.kanzleibote.check.DocumentCheck;
 import com.encircle360.oss.kanzleibote.check.Limits;
 import com.encircle360.oss.kanzleibote.check.Refusal;
+import com.encircle360.oss.kanzleibote.company.Companies;
+import com.encircle360.oss.kanzleibote.company.Company;
+import com.encircle360.oss.kanzleibote.company.Kind;
+import com.encircle360.oss.kanzleibote.result.ClientNumber;
 import com.encircle360.oss.kanzleibote.store.Digests;
 import com.encircle360.oss.kanzleibote.store.FileState;
 import com.encircle360.oss.kanzleibote.store.ItemStore;
 import com.encircle360.oss.kanzleibote.store.Placed;
-import com.encircle360.oss.kanzleibote.store.Target;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,7 +21,6 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.ResponseEntity;
@@ -31,13 +33,16 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * One file or ZIP per request, raw in the body:
+ * The interface, version 1. Every call names the company as {@code adviser-client}; files go raw in
+ * the body, one file or ZIP per request:
  *
  * <pre>
- * GET  /v1                                what the connector is and which targets it offers
- * POST /v1/items/{target}?filename=NAME   Idempotency-Key: KEY   body: the file
- * GET  /v1/items/{id}                     state of one item
- * GET  /v1/items                          the 100 most recent items
+ * GET  /v1                                              what the connector is and offers
+ * GET  /v1/companies                                    the company folders found, allowed or not
+ * GET  /v1/companies/{company}                          one company with its kinds
+ * POST /v1/companies/{company}/items/{kind}?filename=N  Idempotency-Key: KEY   body: the file
+ * GET  /v1/companies/{company}/items/{id}               state of one item
+ * GET  /v1/companies/{company}/items                    the 100 most recent items of the company
  * </pre>
  */
 @RestController
@@ -49,16 +54,19 @@ public class ItemController {
   static final int INTERFACE = 1;
 
   private final ItemStore store;
+  private final Companies companies;
   private final BuildProperties build;
 
-  public ItemController(ItemStore store, BuildProperties build) {
+  public ItemController(ItemStore store, Companies companies, BuildProperties build) {
     this.store = store;
+    this.companies = companies;
     this.build = build;
   }
 
   /**
-   * What the connector is, the number of its interface, the states of an item, its limits and every
-   * target with what it takes and whether it is mapped. It names no folder and no client.
+   * What the connector is, the number of its interface, the states of an item, its limits, every
+   * kind with what it takes, and the allowed companies that have a folder with their kinds. It
+   * names no folder.
    */
   @GetMapping("/v1")
   public ObjectNode describe() {
@@ -73,32 +81,73 @@ public class ItemController {
         .put("max_file_bytes", Limits.MAX_FILE_BYTES)
         .put("max_zip_entries", Limits.MAX_ZIP_ENTRIES)
         .put("max_filename_length", Limits.MAX_FILENAME_LENGTH);
-    Set<Target> ready = store.targets().usable().keySet();
-    var targets = result.putArray("targets");
-    for (Target target : Target.values()) {
-      ObjectNode entry = targets.addObject();
-      entry.put("name", target.key());
-      entry.put("ready", ready.contains(target));
+    var kinds = result.putArray("kinds");
+    for (Kind kind : Kind.values()) {
+      ObjectNode entry = kinds.addObject();
+      entry.put("kind", kind.key());
       var accepts = entry.putArray("accepts");
-      target.accepts().forEach(accepts::add);
-      entry.put("zip", target.zip());
+      kind.accepts().forEach(accepts::add);
+      entry.put("zip", kind.zip());
+    }
+    var allowed = result.putArray("companies");
+    for (Company company : companies.discover().companies().values()) {
+      if (companies.allowedKeys().contains(company.key())) {
+        ObjectNode entry = allowed.addObject();
+        entry.put("company", company.key());
+        var offered = entry.putArray("kinds");
+        company.kinds().keySet().forEach(kind -> offered.add(kind.key()));
+      }
     }
     return result;
   }
 
-  @PostMapping("/v1/items/{target}")
+  @GetMapping("/v1/companies")
+  public ObjectNode companies() {
+    ObjectNode result = JsonNodeFactory.instance.objectNode();
+    var list = result.putArray("companies");
+    companies.discover().companies().values().forEach(company -> list.add(company(company)));
+    return result;
+  }
+
+  @GetMapping("/v1/companies/{company}")
+  public ObjectNode company(@PathVariable String company) {
+    Company found =
+        ClientNumber.normalise(company)
+            .map(key -> companies.discover().companies().get(key))
+            .orElse(null);
+    if (found == null) {
+      throw new Refusal(404, "unknown_company", "no company folder " + company);
+    }
+    return company(found);
+  }
+
+  private ObjectNode company(Company company) {
+    ObjectNode entry = JsonNodeFactory.instance.objectNode();
+    entry.put("company", company.key());
+    entry.put("allowed", companies.allowedKeys().contains(company.key()));
+    var kinds = entry.putArray("kinds");
+    company
+        .kinds()
+        .forEach((kind, folder) ->
+            kinds
+                .addObject()
+                .put("kind", kind.key())
+                .put("folder", folder.getFileName().toString()));
+    var unknown = entry.putArray("unknownFolders");
+    company.unknownFolders().forEach(unknown::add);
+    return entry;
+  }
+
+  @PostMapping("/v1/companies/{company}/items/{kind}")
   public ResponseEntity<ObjectNode> place(
-      @PathVariable String target,
+      @PathVariable String company,
+      @PathVariable String kind,
       @RequestHeader(name = "Idempotency-Key", defaultValue = "") String key,
       HttpServletRequest request)
       throws IOException {
-    Target resolved =
-        Target.ofKey(target)
-            .orElseThrow(() ->
-                new Refusal(
-                    404,
-                    "unknown_target",
-                    "target must be one of invoice-in, invoice-out, cash, other, xml"));
+    Company allowed = companies.allowed(company);
+    companies.folder(allowed, kind);
+    Kind resolved = Kind.ofKey(kind).orElseThrow();
     if (!IDEMPOTENCY_KEY.matcher(key).matches()) {
       throw new Refusal(
           400,
@@ -108,23 +157,25 @@ public class ItemController {
     String filename = filename(request.getQueryString());
     byte[] body = body(request);
     List<Document> documents = DocumentCheck.documents(resolved, filename, body);
-    Placed placed = store.place(key, resolved, documents, digest(target, filename, body));
+    Placed placed =
+        store.place(key, allowed, resolved, documents, digest(allowed.key(), kind, filename, body));
     return ResponseEntity.status(placed.created() ? 201 : 200).body(visible(placed.item()));
   }
 
-  @GetMapping("/v1/items/{id}")
-  public ObjectNode item(@PathVariable String id) {
+  @GetMapping("/v1/companies/{company}/items/{id}")
+  public ObjectNode item(@PathVariable String company, @PathVariable String id) {
     return store
-        .get(id)
+        .get(companies.allowed(company).key(), id)
         .map(ItemController::visible)
         .orElseThrow(() -> new Refusal(404, "not_found", "no such item"));
   }
 
-  @GetMapping("/v1/items")
-  public ObjectNode items() {
+  @GetMapping("/v1/companies/{company}/items")
+  public ObjectNode items(@PathVariable String company) {
+    String key = companies.allowed(company).key();
     ObjectNode result = JsonNodeFactory.instance.objectNode();
     var items = result.putArray("items");
-    store.list(100).forEach(item -> items.add(visible(item)));
+    store.list(key, 100).forEach(item -> items.add(visible(item)));
     return result;
   }
 
@@ -176,9 +227,9 @@ public class ItemController {
     return copy;
   }
 
-  static String digest(String target, String filename, byte[] body) {
+  static String digest(String company, String kind, String filename, byte[] body) {
     MessageDigest outer = Digests.sha256();
-    outer.update((target + "\0" + filename + "\0").getBytes(StandardCharsets.UTF_8));
+    outer.update((company + "\0" + kind + "\0" + filename + "\0").getBytes(StandardCharsets.UTF_8));
     outer.update(Digests.sha256(body));
     return HexFormat.of().formatHex(outer.digest());
   }

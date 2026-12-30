@@ -22,6 +22,7 @@ security:
   - bearer: []
 tags:
   - name: interface
+  - name: companies
   - name: items
   - name: health
 paths:
@@ -29,8 +30,8 @@ paths:
     get:
       tags: [interface]
       operationId: describe
-      summary: What the connector is, the number of its interface and the targets it offers.
-      description: Names no folder and no client; a target is `ready` when it is mapped and usable.
+      summary: What the connector is, the number of its interface, the kinds and the allowed companies.
+      description: Names no folder; lists only allowed companies that have a folder.
       responses:
         '200':
           description: The description.
@@ -40,13 +41,56 @@ paths:
                 $ref: '#/components/schemas/Description'
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /v1/items/{target}:
+  /v1/companies:
+    get:
+      tags: [companies]
+      operationId: companies
+      summary: Every company folder of the upload program, allowed or not, with its kinds.
+      responses:
+        '200':
+          description: The companies, sorted by key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [companies]
+                properties:
+                  companies:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/companies/{company}:
+    get:
+      tags: [companies]
+      operationId: company
+      summary: One company folder with its kinds and whether the company is allowed.
+      parameters:
+        - $ref: '#/components/parameters/Company'
+      responses:
+        '200':
+          description: The company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Refused'
+  /v1/companies/{company}/items/{kind}:
     post:
       tags: [items]
       operationId: place
-      summary: Places one file, or the files of one ZIP, in the watched folder of a target.
+      summary: Places one file, or the files of one ZIP, in the folder of a kind the company offers.
       parameters:
-        - $ref: '#/components/parameters/Target'
+        - $ref: '#/components/parameters/Company'
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Kind'
         - name: filename
           in: query
           required: true
@@ -58,8 +102,8 @@ paths:
           in: header
           required: true
           description: >-
-            Chosen by the caller. The same key with the same request returns the same item with
-            200 and places nothing again; with another request it is refused with 409.
+            Chosen by the caller, per company. The same key with the same request returns the same
+            item with 200 and places nothing again; with another request it is refused with 409.
           schema:
             type: string
             pattern: '^[A-Za-z0-9._:-]{1,128}$'
@@ -95,8 +139,18 @@ paths:
           $ref: '#/components/responses/Refused'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The company has a folder but is not in kanzleibote.companies.allowed (company_not_allowed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
         '404':
-          $ref: '#/components/responses/Refused'
+          description: unknown_company, or kind_not_offered when the company has no folder of that kind.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
         '409':
           $ref: '#/components/responses/Refused'
         '411':
@@ -107,14 +161,13 @@ paths:
           $ref: '#/components/responses/Refused'
         '500':
           $ref: '#/components/responses/Refused'
-        '503':
-          $ref: '#/components/responses/Refused'
-  /v1/items/{id}:
+  /v1/companies/{company}/items/{id}:
     get:
       tags: [items]
       operationId: item
-      summary: The item with the state of each file, derived when it is read.
+      summary: An item of the company with the state of each file, derived when it is read.
       parameters:
+        - $ref: '#/components/parameters/Company'
         - name: id
           in: path
           required: true
@@ -130,13 +183,17 @@ paths:
                 $ref: '#/components/schemas/Item'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Refused'
         '404':
           $ref: '#/components/responses/Refused'
-  /v1/items:
+  /v1/companies/{company}/items:
     get:
       tags: [items]
       operationId: items
-      summary: The 100 most recent items.
+      summary: The 100 most recently changed items of the company.
+      parameters:
+        - $ref: '#/components/parameters/Company'
       responses:
         '200':
           description: The items, newest first.
@@ -152,6 +209,10 @@ paths:
                       $ref: '#/components/schemas/Item'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Refused'
+        '404':
+          $ref: '#/components/responses/Refused'
   /actuator/health:
     get:
       tags: [health]
@@ -160,7 +221,8 @@ paths:
       description: >-
         The component `watcher` is up while the upload program runs. It shows the process, the
         sign-in as the desktop reports it (never a credential), the desktop's setup state, the
-        usable targets with folder and client and the entries of targets.json that cannot be used.
+        allowed companies with their kinds and folder names, and the allowed companies without a
+        folder.
       responses:
         '200':
           description: The health; the status may be DOWN while the program does not run.
@@ -201,12 +263,14 @@ components:
       scheme: bearer
       description: The token of KANZLEIBOTE_API_TOKEN or KANZLEIBOTE_API_TOKEN_FILE, at least 32 characters.
   parameters:
-    Target:
-      name: target
+    Company:
+      name: company
       in: path
       required: true
+      description: The company as adviser number and client number joined by a hyphen, such as 1001-1.
       schema:
-        $ref: '#/components/schemas/TargetName'
+        type: string
+        pattern: '^[0-9]{1,7}-[0-9]{1,5}$'
   responses:
     Unauthorized:
       description: The bearer token is missing or wrong.
@@ -232,13 +296,40 @@ components:
                 type: string
                 const: UP
   schemas:
-    TargetName:
+    Kind:
       type: string
-      enum: [invoice-in, invoice-out, cash, other, xml]
-      description: >-
-        invoice-in, invoice-out, cash and other take a document (pdf, png, gif, jpg, jpeg, tif,
-        tiff, xml) or a ZIP of such documents, which is unpacked; xml takes a ZIP with
-        document.xml at its root, which is placed unopened.
+      enum: [invoice-in, invoice-out, cash, other, bank-statement, credit-note-in, no-type, package]
+      description: |
+        A stable key for the document type folders the upload program creates per company:
+        invoice-in "Rechnungseingang", invoice-out "Rechnungsausgang", cash "Kasse", other "Sonstige",
+        bank-statement "Kontoauszug", credit-note-in "Gutschriftseingang", no-type "ohne Belegtyp".
+        Each takes a document (pdf, png, gif, jpg, jpeg, tif, tiff, xml) or a ZIP of such documents,
+        which is unpacked. package is the company folder itself and takes a ZIP with document.xml
+        at its root, placed unopened. A company offers only the kinds it has folders for.
+    Company:
+      type: object
+      required: [company, allowed, kinds, unknownFolders]
+      properties:
+        company:
+          type: string
+        allowed:
+          type: boolean
+        kinds:
+          type: array
+          items:
+            type: object
+            required: [kind, folder]
+            properties:
+              kind:
+                $ref: '#/components/schemas/Kind'
+              folder:
+                type: string
+                description: The display name of the folder, as the upload program named it.
+        unknownFolders:
+          type: array
+          description: Subfolders that are no known document type; nothing is placed there.
+          items:
+            type: string
     State:
       type: string
       enum: [not_placed, failed, waiting, gone, uploaded]
@@ -278,19 +369,19 @@ components:
           description: With failed, the code the program logged after @@#, such as DCO01301.
     Item:
       type: object
-      required: [id, target, folder, client, created_at, state, files]
+      required: [id, company, kind, folder, created_at, state, files]
       properties:
         id:
           type: string
           pattern: '^[0-9a-f]{32}$'
-        target:
-          $ref: '#/components/schemas/TargetName'
+        company:
+          type: string
+          description: The company as adviser-client, such as 1001-1.
+        kind:
+          $ref: '#/components/schemas/Kind'
         folder:
           type: string
           description: The watched folder, relative to the documents root.
-        client:
-          type: string
-          description: The client of the target as adviser-client, such as 1001-1.
         created_at:
           type: string
           format: date-time
@@ -305,7 +396,7 @@ components:
             $ref: '#/components/schemas/File'
     Description:
       type: object
-      required: [name, version, interface, states, limits, targets]
+      required: [name, version, interface, states, limits, kinds, companies]
       properties:
         name:
           type: string
@@ -329,28 +420,39 @@ components:
               type: integer
             max_filename_length:
               type: integer
-        targets:
+        kinds:
           type: array
           items:
             type: object
-            required: [name, ready, accepts, zip]
+            required: [kind, accepts, zip]
             properties:
-              name:
-                $ref: '#/components/schemas/TargetName'
-              ready:
-                type: boolean
+              kind:
+                $ref: '#/components/schemas/Kind'
               accepts:
                 type: array
                 items:
                   type: string
               zip:
                 type: string
+        companies:
+          type: array
+          description: The allowed companies that have a folder, with the kinds they offer.
+          items:
+            type: object
+            required: [company, kinds]
+            properties:
+              company:
+                type: string
+              kinds:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Kind'
     Refusal:
       type: object
       required: [error, message]
       properties:
         error:
           type: string
-          description: A stable code, such as name_in_use or target_not_configured.
+          description: A stable code, such as name_in_use, unknown_company, company_not_allowed or kind_not_offered.
         message:
           type: string

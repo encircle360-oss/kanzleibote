@@ -23,7 +23,6 @@ class WatcherHealthIndicatorTest {
         new KanzleiboteProperties(
             temp.resolve("docs"),
             null,
-            null,
             new KanzleiboteProperties.Watcher(
                 "Program.exe", temp.resolve("proc"), status, null, "UTC", 30));
     return new WatcherHealthIndicator(

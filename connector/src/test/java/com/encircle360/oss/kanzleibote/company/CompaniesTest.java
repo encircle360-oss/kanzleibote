@@ -23,8 +23,7 @@ class CompaniesTest {
   @BeforeEach
   void setUp() throws IOException {
     base = CompanyFolders.create(temp.resolve("belege"));
-    companies =
-        new Companies(base, Set.of(CompanyFolders.A, CompanyFolders.B, "7777-7"));
+    companies = new Companies(base, Set.of(CompanyFolders.A, CompanyFolders.B, "7777-7"));
   }
 
   @Test
@@ -78,7 +77,8 @@ class CompaniesTest {
 
   @Test
   void nothingIsAllowedByDefaultAndNothingIsFoundWithoutABase() {
-    assertRefused(() -> new Companies(base, Set.of()).allowed(CompanyFolders.A), 403, "company_not_allowed");
+    assertRefused(
+        () -> new Companies(base, Set.of()).allowed(CompanyFolders.A), 403, "company_not_allowed");
     assertThat(new Companies(temp.resolve("missing"), Set.of()).discover().companies()).isEmpty();
   }
 

@@ -2,6 +2,8 @@ package com.encircle360.oss.kanzleibote.store;
 
 import com.encircle360.oss.kanzleibote.check.Document;
 import com.encircle360.oss.kanzleibote.check.Refusal;
+import com.encircle360.oss.kanzleibote.company.Company;
+import com.encircle360.oss.kanzleibote.company.Kind;
 import com.encircle360.oss.kanzleibote.result.Outcome;
 import com.encircle360.oss.kanzleibote.result.ResultEntry;
 import com.encircle360.oss.kanzleibote.result.ResultLog;
@@ -40,25 +42,21 @@ import tools.jackson.databind.node.ObjectNode;
  * root, one file system shared with the upload program:
  *
  * <pre>
- * root/belege/...                  client folders with document-type subfolders, watched by the program
- * root/archiv/                     the program's archive folder, never a target
- * root/.kanzleibote/targets.json   target -> watched folder and client
+ * root/belege/&lt;adviser&gt;-&lt;client&gt;/...  company folders with document-type subfolders, watched by the program
  * root/.kanzleibote/staging/       files being written, never watched
  * root/.kanzleibote/items/         one JSON record per item
- * root/.kanzleibote/keys/          idempotency key digest -> item id
+ * root/.kanzleibote/keys/          digest of company and idempotency key -> item id
  * </pre>
  *
  * <p>A file is written and synced in the staging folder, then hard-linked into the watched folder:
  * the program never sees a partly written file, and an existing file of the same name is never
- * replaced. A target that is not mapped to a folder and a client is refused, so nothing is placed
- * before the folders exist in the program and are mapped.
+ * replaced. Which company and kind a call may use is decided before, by {@code Companies}.
  *
- * <p>The state of a file comes from the program's result log, for the client of the item's target
- * and the file's name, from the second of the placement on. A result once read is kept, so that it
- * survives the rotation of the log; only a newer refusal or success replaces it. Without a result
- * the file is {@code waiting} while it is in its folder and {@code gone} after. Content found
- * elsewhere, such as in the archive, decides nothing: the same document may belong to another
- * client.
+ * <p>The state of a file comes from the program's result log, for the item's company and the file's
+ * name, from the second of the placement on. A result once read is kept, so that it survives the
+ * rotation of the log; only a newer refusal or success replaces it. Without a result the file is
+ * {@code waiting} while it is in its folder and {@code gone} after. Content found elsewhere, such
+ * as in the archive, decides nothing: the same document may belong to another company.
  */
 public class ItemStore {
 
@@ -71,26 +69,22 @@ public class ItemStore {
       PosixFilePermissions.fromString("rw-rw----");
 
   private final Path root;
-  private final Path archive;
   private final ResultLog results;
   private final Clock clock;
   private final Path meta;
   private final Path staging;
   private final Path items;
   private final Path keys;
-  private final Path targetsFile;
   private final ReentrantLock lock = new ReentrantLock();
 
-  public ItemStore(Path root, Path archive, ResultLog results, Clock clock) {
+  public ItemStore(Path root, ResultLog results, Clock clock) {
     this.root = root.toAbsolutePath().normalize();
-    this.archive = archive.toAbsolutePath().normalize();
     this.results = results;
     this.clock = clock;
     this.meta = this.root.resolve(".kanzleibote");
     this.staging = meta.resolve("staging");
     this.items = meta.resolve("items");
     this.keys = meta.resolve("keys");
-    this.targetsFile = meta.resolve("targets.json");
     try {
       for (Path directory : List.of(meta, staging, items, keys)) {
         if (!Files.isDirectory(directory)) {
@@ -103,37 +97,20 @@ public class ItemStore {
     }
   }
 
-  public Path root() {
-    return root;
-  }
-
-  public Path targetsFile() {
-    return targetsFile;
-  }
-
-  /** The targets of targets.json, usable or refused. */
-  public Targets targets() {
-    return Targets.read(targetsFile, root, List.of(meta, archive));
-  }
-
-  private TargetFolder watched(Target target) {
-    Targets targets = targets();
-    TargetFolder folder = targets.usable().get(target);
-    if (folder == null) {
-      String problem = targets.refused().get(target.key());
-      throw new Refusal(
-          503,
-          "target_not_configured",
-          problem == null
-              ? "target " + target.key() + " has no watched folder yet"
-              : "target " + target.key() + " cannot be used: it " + problem);
-    }
-    return folder;
-  }
-
+  /**
+   * Places the documents in the folder of a kind the company offers; returns the existing item when
+   * the company used the key before for the same request.
+   */
   public Placed place(
-      String idempotencyKey, Target target, List<Document> documents, String requestDigest) {
-    Path keyFile = keys.resolve(Digests.sha256Hex(idempotencyKey.getBytes(StandardCharsets.UTF_8)));
+      String idempotencyKey,
+      Company company,
+      Kind kind,
+      List<Document> documents,
+      String requestDigest) {
+    Path keyFile =
+        keys.resolve(
+            Digests.sha256Hex(
+                (company.key() + "\0" + idempotencyKey).getBytes(StandardCharsets.UTF_8)));
     lock.lock();
     try {
       if (Files.exists(keyFile)) {
@@ -144,20 +121,19 @@ public class ItemStore {
         }
         return new Placed(refresh(item, results.read()), false);
       }
-      TargetFolder watched = watched(target);
-      Path folder = watched.folder();
+      Path folder = company.kinds().get(kind);
       for (Document document : documents) {
         if (Files.exists(folder.resolve(document.name()))) {
           throw new Refusal(
-              409, "name_in_use", document.name() + " is still waiting in " + target.key());
+              409, "name_in_use", document.name() + " is still waiting in " + kind.key());
         }
       }
       String id = UUID.randomUUID().toString().replace("-", "");
       ObjectNode item = JSON.createObjectNode();
       item.put("id", id);
-      item.put("target", target.key());
+      item.put("company", company.key());
+      item.put("kind", kind.key());
       item.put("folder", root.relativize(folder).toString());
-      item.put("client", watched.client());
       item.put("created_at", clock.instant().truncatedTo(ChronoUnit.MILLIS).toString());
       item.put("request_digest", requestDigest);
       ArrayNode files = item.putArray("files");
@@ -223,32 +199,39 @@ public class ItemStore {
     }
   }
 
-  public Optional<ObjectNode> get(String id) {
+  /** The item of the company with the id; empty for an item of another company. */
+  public Optional<ObjectNode> get(String company, String id) {
     if (!ITEM_ID.matcher(id).matches() || !Files.exists(items.resolve(id + ".json"))) {
       return Optional.empty();
     }
     lock.lock();
     try {
-      return Optional.of(refresh(load(id), results.read()));
+      ObjectNode item = load(id);
+      return company.equals(item.path("company").asString())
+          ? Optional.of(refresh(item, results.read()))
+          : Optional.empty();
     } finally {
       lock.unlock();
     }
   }
 
-  public List<ObjectNode> list(int limit) {
+  /** The most recently changed items of the company, newest first. */
+  public List<ObjectNode> list(String company, int limit) {
     lock.lock();
     try (Stream<Path> files = Files.list(items)) {
-      List<Path> recent =
+      List<ObjectNode> recent =
           files
               .filter(p -> p.getFileName().toString().endsWith(".json"))
               .sorted(Comparator.comparing((Path p) -> p.toFile().lastModified()).reversed())
+              .map(p -> p.getFileName().toString())
+              .map(name -> load(name.substring(0, name.length() - 5)))
+              .filter(item -> company.equals(item.path("company").asString()))
               .limit(limit)
               .toList();
       Results read = results.read();
       List<ObjectNode> result = new ArrayList<>();
-      for (Path path : recent) {
-        String name = path.getFileName().toString();
-        result.add(refresh(load(name.substring(0, name.length() - 5)), read));
+      for (ObjectNode item : recent) {
+        result.add(refresh(item, read));
       }
       return result;
     } catch (IOException e) {
@@ -265,7 +248,7 @@ public class ItemStore {
     }
     Instant since =
         Instant.parse(item.path("created_at").asString()).truncatedTo(ChronoUnit.SECONDS);
-    String client = item.path("client").asString();
+    String client = item.path("company").asString();
     Path folder = root.resolve(item.path("folder").asString());
     boolean changed = false;
     List<FileState> states = new ArrayList<>();

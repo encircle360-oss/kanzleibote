@@ -1,6 +1,6 @@
 package com.encircle360.oss.kanzleibote.check;
 
-import com.encircle360.oss.kanzleibote.store.Target;
+import com.encircle360.oss.kanzleibote.company.Kind;
 import java.util.List;
 
 /** Turns one request body into the checked documents to place, or refuses it. */
@@ -8,12 +8,12 @@ public final class DocumentCheck {
 
   private DocumentCheck() {}
 
-  public static List<Document> documents(Target target, String filename, byte[] body) {
+  public static List<Document> documents(Kind kind, String filename, byte[] body) {
     FileNames.check(filename);
     boolean zip = ContentKind.ofName(filename).orElseThrow() == ContentKind.ZIP;
-    if (target == Target.XML) {
+    if (kind == Kind.PACKAGE) {
       if (!zip) {
-        throw new Refusal(415, "zip_required", "the XML interface accepts ZIP files only");
+        throw new Refusal(415, "zip_required", "a package is a ZIP file");
       }
       // The program uploads such a ZIP unopened; it is checked here, not unpacked.
       ZipCheck.check(body, true);
