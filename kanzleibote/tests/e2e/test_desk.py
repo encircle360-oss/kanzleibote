@@ -5,6 +5,8 @@ the user guide in <output>/pictures/<language>."""
 
 from urllib.parse import quote
 
+# The locale of each language, as conftest.py gives it to the pages of the desk.
+LOCALES = {"en": "en-GB", "de": "de-DE"}
 SLUGS = {
 	"Handover": "handover",
 	"Tax Adviser Settings": "tax-adviser-settings",
@@ -97,3 +99,22 @@ def test_the_voucher_shows_its_id_on_its_connections(page, documents, output, la
 	page.goto(f"/desk/purchase-invoice/{quote(documents['purchase'])}", wait_until="domcontentloaded")
 	page.wait_for_function("(name) => window.cur_frm && cur_frm.doc.name === name", arg=documents["purchase"])
 	page.locator(".form-dashboard [data-doctype='Document Store ID']").first.wait_for(state="attached")
+
+
+def test_the_page_of_the_tax_office(browser, base_url, documents, output, language):
+	"""A website user of the tax office, signed in with the password that e2e_data.py set, on /tax-office."""
+	user, password = documents["tax_office"][language]
+	context = browser.new_context(
+		base_url=base_url, viewport={"width": 1280, "height": 900}, locale=LOCALES[language]
+	)
+	try:
+		page = context.new_page()
+		login = page.request.post("/api/method/login", form={"usr": user, "pwd": password})
+		assert login.ok, login.text()
+		page.goto("/tax-office", wait_until="domcontentloaded")
+		section = page.locator(f"section[data-company='{documents['company']}']")
+		section.wait_for()
+		assert section.get_by_role("link", name=TEXTS[language]["download"]).count() >= 2
+		picture(page, output, language, "tax-office")
+	finally:
+		context.close()

@@ -104,6 +104,21 @@ class PortalTest(HandoverTestCase):
 		self.assertEqual(
 			frappe.db.count("Access Log", {"reference_document": self.own.name, "user": OFFICE_A}), before + 1
 		)
+		self.assertEqual(frappe.local.response_headers.get("Cache-Control"), "no-store")
+
+	def test_a_replaced_copy_is_refused_with_the_sentence_of_the_desk(self):
+		row = self.own.files[0]
+		with open(frappe.get_doc("File", row.file).get_full_path(), "wb") as file:
+			file.write(b"another content")
+		with site_data.as_user(OFFICE_A), self.assertRaises(frappe.ValidationError) as refused:
+			portal.download(self.own.name, row.name)
+		self.assertEqual(str(refused.exception), messages.FILE_CHANGED.format(row.file_name, self.own.name))
+
+	def test_a_test_hand_over_is_not_shown(self):
+		frappe.db.set_value("Handover", self.own.name, "purpose", "Test", update_modified=False)
+		self.assertEqual(self.page(OFFICE_A).companies[0]["handovers"], [])
+		with site_data.as_user(OFFICE_A), self.assertRaises(frappe.PermissionError):
+			portal.download(self.own.name, self.own.files[0].name)
 
 	def test_everything_else_is_refused_alike(self):
 		other_row = self.other.files[0]
@@ -122,6 +137,13 @@ class PortalTest(HandoverTestCase):
 		self.assertEqual(self.page(OFFICE_A).companies, [])
 		with site_data.as_user("Guest"), self.assertRaises(frappe.PermissionError):
 			portal.download(self.own.name, self.own.files[0].name)
+		refused = frappe.get_all(
+			"Access Log",
+			filters={"user": OFFICE_A, "method": portal.REFUSED_METHOD},
+			fields=["reference_document", "page"],
+		)
+		self.assertIn({"reference_document": "KBM-1999-01", "page": self.own.files[0].name}, refused)
+		self.assertIn({"reference_document": self.own.name, "page": "no-such-row"}, refused)
 
 	def test_direct_calls_of_the_api_are_refused(self):
 		file = frappe.get_doc("File", self.own.files[0].file)
@@ -166,6 +188,21 @@ class PortalTest(HandoverTestCase):
 		with site_data.as_user(OFFICE_A):
 			portal.save_preferences(site_data.COMPANY, batch_lock=1)
 		self.assertEqual(frappe.db.get_value("Tax Adviser Settings", site_data.COMPANY, "batch_lock"), 1)
+		version = frappe.get_all(
+			"Version",
+			filters={"ref_doctype": "Tax Adviser Settings", "docname": site_data.COMPANY},
+			fields=["owner", "data"],
+			order_by="creation desc",
+			limit=1,
+		)[0]
+		self.assertEqual(version.owner, OFFICE_A)
+		self.assertIn("batch_lock", version.data)
+		comments = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "Tax Adviser Settings", "reference_name": site_data.COMPANY},
+			pluck="content",
+		)
+		self.assertIn(messages.PORTAL_SET_BY.format(OFFICE_A), comments)
 
 	def test_a_new_regular_hand_over_is_mailed_to_who_asked(self):
 		outgoing_account()
