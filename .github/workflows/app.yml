@@ -1,8 +1,9 @@
 name: App
 
-# The Frappe app at the root of the repository: its tests without a bench and the Frappe semgrep rules; the format
-# package in format/ with its own tests, after fetching the vendor's schema. The tests in a real Frappe 16 and
-# ERPNext 16 site join when the Frappe side of the app arrives.
+# The Frappe app at the root of the repository: its tests without a bench with their coverage gate, the Frappe semgrep
+# rules, and the tests in a real Frappe 16 and ERPNext 16 site: install on a fresh site, migrate twice, run the Frappe
+# tests, remove the app and check the site without it. The format package in format/ with its own tests, after
+# fetching the vendor's schema.
 on:
   push:
     branches: [main]
@@ -32,11 +33,14 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
-      - name: Install the test tools
-        run: python -m pip install -r requirements-dev.txt
+      # The app's modules without Frappe import the format package; it is installed from this checkout.
+      - name: Install the test tools and the format package
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip install ./format
 
-      - name: Run the tests without bench
-        run: python -m pytest
+      - name: Run the tests without bench with coverage
+        run: python -m pytest --cov --cov-report=term-missing
 
   format:
     name: Format package
@@ -104,3 +108,104 @@ jobs:
         run: |
           pip install semgrep==1.185.0
           semgrep scan --error --config .semgrep/frappe/rules --config .semgrep/registry/python/lang/correctness kanzleibote
+
+  frappe:
+    name: Frappe site (Frappe ${{ matrix.frappe }}, ERPNext ${{ matrix.erpnext }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The current release line and the oldest Frappe and ERPNext the app declares (pyproject.toml, requirements.py).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - frappe: version-16
+            erpnext: version-16
+          - frappe: v16.52.0
+            erpnext: v16.52.0
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Set up a bench with Frappe
+        env:
+          FRAPPE_REF: ${{ matrix.frappe }}
+        run: |
+          pip install frappe-bench==5.31.1
+          bench init --skip-redis-config-generation --skip-assets --python "$(which python)" --frappe-branch "$FRAPPE_REF" ~/frappe-bench
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
+
+      - name: Make a site with ERPNext
+        working-directory: /home/runner/frappe-bench
+        # The app names the format package as git+https://github.com/encircle360-oss/kanzleibote@<commit>. While the
+        # repository is private, git fetches this repository with the token of the run, for this repository only, and
+        # forgets it after the install; once the repository is public, the two git config lines go.
+        env:
+          CI: 'Yes'
+          ERPNEXT_REF: ${{ matrix.erpnext }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git config --global url."https://x-access-token:${TOKEN}@github.com/encircle360-oss/kanzleibote".insteadOf "https://github.com/encircle360-oss/kanzleibote"
+          bench get-app erpnext --branch "$ERPNEXT_REF"
+          bench get-app kanzleibote "$GITHUB_WORKSPACE"
+          bench setup requirements --dev
+          git config --global --unset-all url."https://x-access-token:${TOKEN}@github.com/encircle360-oss/kanzleibote".insteadOf
+          bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app erpnext
+
+      - name: Install the app and migrate twice
+        # Each part of the app exists once after the install and after each migrate.
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site install-app kanzleibote
+          (cd sites && ../env/bin/python -m kanzleibote.tests.ci test_site check_the_site_with_the_app)
+          bench --site test_site migrate
+          bench --site test_site migrate
+          (cd sites && ../env/bin/python -m kanzleibote.tests.ci test_site check_the_site_with_the_app)
+
+      - name: Run the Frappe tests
+        working-directory: /home/runner/frappe-bench
+        env:
+          TYPE: server
+        run: |
+          bench --site test_site set-config allow_tests true
+          bench --site test_site run-tests --app kanzleibote
+
+      - name: Remove the app and check the site without it
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site uninstall-app kanzleibote --yes --no-backup
+          (cd sites && ../env/bin/python -m kanzleibote.tests.ci test_site check_the_site_without_the_app)
+          bench --site test_site migrate
