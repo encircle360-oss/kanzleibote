@@ -40,8 +40,10 @@ def vendor_schema() -> Path:
 	if reason and schema._etree() is not None:
 		try:
 			schema.fetch(target=VENDOR_CACHE)
-		except schema.SchemaUnavailable as exc:
+		except schema.SchemaUnreachable as exc:
 			pytest.skip(f"the vendor's schema could not be fetched: {exc}")
+		except schema.SchemaUnavailable as exc:
+			pytest.fail(f"the vendor's schema was fetched but cannot be used: {exc}")
 		reason = schema.unavailable_reason(VENDOR_CACHE)
 	if reason:
 		pytest.skip(f"the vendor's schema check cannot run: {reason}")
@@ -201,7 +203,7 @@ def test_fetch_refuses_what_it_cannot_use(tmp_path):
 	(tmp_path / "broken.zip").write_bytes(b"no zip")
 	with pytest.raises(schema.SchemaUnavailable, match="no ZIP"):
 		schema.fetch((tmp_path / "broken.zip").as_uri(), None, tmp_path / "out")
-	with pytest.raises(schema.SchemaUnavailable, match="cannot be fetched"):
+	with pytest.raises(schema.SchemaUnreachable, match="cannot be fetched"):
 		schema.fetch((tmp_path / "absent.zip").as_uri(), None, tmp_path / "out")
 	with pytest.raises(schema.SchemaUnavailable, match="only https and file"):
 		schema.fetch("ftp://example.com/schemas.zip", None, tmp_path / "out")
@@ -225,4 +227,11 @@ def test_the_fetch_script(tmp_path, capsys):
 		== 1
 	)
 	assert "mismatch" in capsys.readouterr().err
+	absent = (tmp_path / "absent.zip").as_uri()
+	assert (
+		fetch_schemas.main(["--url", absent, "--target", str(tmp_path / "y")])
+		== fetch_schemas.UNREACHABLE
+		== 3
+	)
+	assert "cannot be fetched" in capsys.readouterr().err
 	assert os.environ[schema.DIRECTORY_ENV]
