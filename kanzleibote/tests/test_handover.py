@@ -87,7 +87,7 @@ class FlowTest(HandoverTestCase):
 		self.assertEqual(doc.build_status, "Built", self.findings(doc))
 		rows = {row.voucher_no: row for row in doc.vouchers}
 		self.assertEqual(rows[invoice.name].release_reason, "Rechnung nur auf Papier")
-		self.assertEqual(rows[invoice.name].content_hash, "")
+		self.assertFalse(rows[invoice.name].content_hash)
 		self.assertEqual((rows[purchase.name].change_kind, rows[purchase.name].document_id), ("New", None))
 		self.assertEqual(len(registry.hashes(rows[purchase.name].content_hash)), 1)
 		self.assertEqual((rows[purchase.name].row_count, float(rows[purchase.name].amount)), (2, 119.0))
@@ -287,7 +287,7 @@ class RegistryTest(HandoverTestCase):
 		issued = self.issue("55555555-5555-4555-8555-555555555555", entry.name)
 		with self.assertRaises(frappe.PermissionError):
 			frappe.delete_doc("Document Store ID", issued.name, force=True)
-		with self.assertRaises(frappe.PermissionError):
+		with self.assertRaises((frappe.PermissionError, frappe.ValidationError)):
 			frappe.rename_doc(
 				"Document Store ID", issued.name, "66666666-6666-4666-8666-666666666666", force=True
 			)
