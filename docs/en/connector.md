@@ -59,9 +59,11 @@ connector:
     KANZLEIBOTE_COMPANIES_ALLOWED: 1001-1,29098-55003
     KANZLEIBOTE_WATCHER_STATUS: /data/status
     KANZLEIBOTE_WATCHER_LOG_DIRECTORY: /data/status/log
+    KANZLEIBOTE_WATCHER_LOG_TIME_ZONE: Europe/Berlin   # the desktop's zone, required
   volumes:
     - docs:/data/docs                       # shared with the desktop
     - status:/data/status:ro                # written by the desktop
+    - records:/data/records                 # the connector's own records, nobody else's
   secrets: [kanzleibote-token]
   ports: ["127.0.0.1:8090:8090"]
 ```
@@ -76,19 +78,21 @@ The connector is configured by environment variables (or the equivalent keys und
 |---|---|---|
 | `KANZLEIBOTE_API_TOKEN` | – | the bearer token, at least 32 characters |
 | `KANZLEIBOTE_API_TOKEN_FILE` | – | instead: a file with the token on one line; a line ending at its end is ignored. Exactly one of both is set |
-| `KANZLEIBOTE_ROOT` | `/data/docs` | the documents folder shared with the upload program; the connector keeps its records in `.kanzleibote/` there |
+| `KANZLEIBOTE_ROOT` | `/data/docs` | the documents folder shared with the upload program; the staging folder `.kanzleibote/staging` lies below it |
+| `KANZLEIBOTE_RECORDS` | `/data/records` | the connector's own folder for item records, keys and indexes, on a volume of its own, readable only by the connector's user (folders 0700, files 0600) |
 | `KANZLEIBOTE_COMPANIES_BASE` | `<root>/belege` | the folder in which the upload program creates one folder per company; inside the root |
 | `KANZLEIBOTE_COMPANIES_ALLOWED` | none | the companies the connector may use, as `adviser-client`, separated by commas, such as `1001-1,29098-55003` |
 | `KANZLEIBOTE_WATCHER_STATUS` | – | the desktop's status folder with `setup.json` and `session.json`, mounted read-only |
 | `KANZLEIBOTE_WATCHER_LOG_DIRECTORY` | – | the folder with the copies of the result log, such as `/data/status/log` |
-| `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` | the connector's own | the time zone of log timestamps without offset, such as `Europe/Berlin` |
+| `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` | – | required: the time zone of the desktop, in which the program's log names its times, such as `Europe/Berlin`; the connector refuses to start without it |
+| `KANZLEIBOTE_LIMITS_MAX_EXPANDED_BYTES` | `200MB` | what a ZIP that is unpacked may expand to in all; each entry at most 20 MB |
 | `KANZLEIBOTE_WATCHER_PROCESS_NAME` | `BTTMain.exe` | the upload program's executable as it appears in a process command line |
 | `KANZLEIBOTE_WATCHER_PROC` | `/proc` | the proc file system of the desktop's PID namespace |
 | `KANZLEIBOTE_WATCHER_SESSION_DAYS` | `30` | how long a sign-in lasts, for the estimate in the health output |
 | `SERVER_ADDRESS` | `127.0.0.1` | the address the connector listens on; the container sets `0.0.0.0` and publishes the port on the host's loopback |
 | `SERVER_PORT` | `8090` | the port |
 
-The upload program writes its log in the time of the desktop container's zone. Give both containers the same `TZ`, or set `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` to the desktop's zone.
+The upload program writes its log in the local time of the desktop container, without an offset. Set `KANZLEIBOTE_WATCHER_LOG_TIME_ZONE` to that zone, and give the desktop the same `TZ`. Lines stamped up to two seconds before a placement still count, for clocks a little apart. In the hour that repeats when summer time ends, a time is read in the earlier offset.
 
 The connector refuses to start without a token, with two tokens, with a token file it cannot read or that holds more than one line, with an allowed company that is no `adviser-client`, or with a base outside the root, and names the setting.
 
@@ -172,11 +176,11 @@ Nothing reaches a watched folder before these checks pass. A refusal is `{"error
 | the company offers the kind | 404 `kind_not_offered` |
 | `Idempotency-Key` header, 1–128 of `A-Z a-z 0-9 . _ : -` | 400 `idempotency_key_required` |
 | same key for the same company, different request | 409 `idempotency_conflict` |
-| file name: no path, no `..`, no `<>:"/\|?*` or control characters, no leading or trailing dot or space, no Windows device names, at most 180 characters | 400 `bad_filename` |
+| file name: no path, no `..`, no `<>:"/\|?*` or control characters, no invisible or direction characters, in Unicode NFC, no leading or trailing dot or space, no Windows device names (also with superscript digits), at most 180 characters | 400 `bad_filename` |
 | extension in the list of the kind | 415 `unsupported_type` |
 | content matches the extension (leading bytes; XML without DTD or entities) | 415 `content_mismatch` |
 | at most 20 MB per file, the declared length checked before the body is read | 413 `too_large`, 411 `length_required` |
-| ZIP: at most 5,000 entries, no password, no folders, no nested ZIP, no duplicates, central directory equal to the streamed entries, no ZIP64 | 413 / 415 / 400 |
+| ZIP: at most 5,000 entries, no password, no folders, no nested ZIP, no duplicates, central directory equal to the streamed entries and pointing at them, no ZIP64, expanded at most `KANZLEIBOTE_LIMITS_MAX_EXPANDED_BYTES`; entries are read again when they are written, never held in memory together | 413 / 415 / 400 |
 | `package`: a ZIP with `document.xml` at its root | 415 `zip_required` / 400 `missing_document_xml` |
 | a file of the same name still in the folder | 409 `name_in_use` |
 | the connector could not write the file | 500 `write_failed`, the item `not_placed` |
@@ -198,15 +202,17 @@ An item has the most pressing state of its files, in the order `not_placed`, `fa
 What the program logs, as observed:
 
 - **A plain file uploaded:** the final log has exactly one line for it, `state=FileDeletedOrMoved`, once the program has uploaded it and moved it to the archive. For a plain file that line is the success: `uploaded`.
-- **A package accepted:** after `FileDeletedOrMoved` the final log adds `state=JobProtocolEntriesSuccess` two to three seconds later: `uploaded`.
-- **A file refused:** the final log has `state=JobCreationFailed` with the program's reason and code, and the file stays in the watched folder; the program shows an error dialog on the desktop. The item is `failed` although the file is still there. Remove the refused file from the folder; a corrected document handed in under the same name is refused with 409 `name_in_use` until then, so give it another name.
+- **A package accepted:** after `FileDeletedOrMoved` the final log adds `state=JobProtocolEntriesSuccess` two to three seconds later. A package is `uploaded` only with that line; leaving the folder alone leaves it `gone`.
+- **A file refused:** the final log has `state=JobCreationFailed` with the program's reason and code, and the file stays in the watched folder; the program shows an error dialog on the desktop and would try the file again. The item is `failed` although the file is still there. The connector then takes the refused file it placed back out of the folder, and the item's file shows `removed_from_folder`, so that the program stops trying it and its name is free for a corrected document. Every logged state that ends in `Failed` counts as a refusal.
 - **Timing:** a plain file reached the archive five to eleven seconds after the call; a package had its final result after about ten seconds, once after 33 seconds.
 
 A refused file looks like this:
 
 ![A file the upload program refused](../bilder/connector-failed.svg)
 
-The state comes from the result log, per company: an entry counts for a file when it names the item's company and the file's name, and when it was written in the second of the placement or later. Of the entries that count, the newest refusal or success decides; an entry that the file was deleted or moved counts only when there is neither, so it never turns a refusal into an upload. A result once read is kept with the item, so that it survives the rotation of the log; only a newer refusal or success replaces it. A file with the same content in the archive decides nothing, because the same document may have been uploaded for another company. A refusal for one company never touches the items of another.
+The state comes from the result log, per company: an entry counts for a file when it names the item's company and the file's name, when it names the item's folder in `documentName=` (or names none), and when it falls in the item's window: from the second of the placement, less two seconds, up to the placement of the next item of the same name in the same folder of the same company. Of the entries that count, the newest refusal or success decides; an entry that the file was deleted or moved counts only when there is neither, and never for a package, so it never turns a refusal into an upload. A result once read is kept with the item, so that it survives the rotation of the log; only a newer refusal or success replaces it. A file with the same content in the archive decides nothing, because the same document may have been uploaded for another company. A refusal for one company never touches the items of another.
+
+`placing` is the short state between writing the record and linking the files: the record and the key are written and synced before anything appears in the watched folder, so a stop in between leaves an item that the next start settles, as `waiting` when every file reached the folder and otherwise as `not_placed` with its files taken back. A key that leads to an item not placed, or a damaged key, is free again.
 
 ### The result log
 
@@ -247,6 +253,9 @@ The connector reads them tolerantly:
 - **The token** comes from the environment or from a file, is compared in constant time and never logged or shown. Every call but the two probes needs it.
 - **Nothing is used without being allowed.** A company found in the tree is used only when it is listed in `KANZLEIBOTE_COMPANIES_ALLOWED`.
 - **The connector never mounts the Wine prefix**, where the upload program keeps the sign-in. It reads only the status volume, which the desktop writes: the setup state, the number and write time of the credential entries (never their values) and the copies of the result log.
+- **Its records are its own.** Item records, keys and indexes live in `KANZLEIBOTE_RECORDS`, on a volume of their own, readable only by the connector's user; only the files it places and their staging folder are shared with the desktop.
+- **A call without a valid token is logged** with the caller's address and the path, never with the header it sent. `Bearer` is matched without regard to case.
+- **Every error answers in one shape**, `{"error": code, "message": text}`: the connector's own codes, which `openapi.yaml` lists, and for errors of the HTTP layer the name of the status, such as `not_found` or `method_not_allowed`; an unexpected failure is `internal_error` without details.
 - **It runs as a user of its own** (uid 1001) in the group of the desktop user (gid 1000). As another user it cannot read the files of the desktop's processes through the shared PID namespace. Every file it creates in the documents volume is set to 0660 and every folder to 2770, whatever the umask, so that the upload program can read, move and delete them; it expects the status files and logs to be readable for the group (0640).
 - **The image** runs on a distroless base with a read-only root file system, a tmpfs on `/tmp`, no capabilities and no new privileges, which the smoke test checks.
 - **It listens on loopback** unless configured otherwise. Reach it from another host only through a tunnel or a proxy with TLS.

@@ -51,9 +51,11 @@ sudo install -o root -g kanzleibote-desktop -m 0640 connector.env token /etc/kan
 ```ini
 KANZLEIBOTE_API_TOKEN_FILE=/etc/kanzleibote-connector/token
 KANZLEIBOTE_ROOT=/srv/kanzleibote/docs
+KANZLEIBOTE_RECORDS=/var/lib/kanzleibote-connector
 KANZLEIBOTE_COMPANIES_ALLOWED=1001-1,29098-55003
 KANZLEIBOTE_WATCHER_STATUS=/srv/kanzleibote/status
 KANZLEIBOTE_WATCHER_LOG_DIRECTORY=/srv/kanzleibote/status/log
+KANZLEIBOTE_WATCHER_LOG_TIME_ZONE=Europe/Berlin
 ```
 
 The unit `/etc/systemd/system/kanzleibote-connector.service`; for the jar, with the second `ExecStart` line instead of the first:
@@ -76,6 +78,8 @@ ExecStart=/opt/kanzleibote-connector/kanzleibote-connector
 Restart=on-failure
 RestartSec=30s
 ReadWritePaths=/srv/kanzleibote/docs
+StateDirectory=kanzleibote-connector
+StateDirectoryMode=0700
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 PrivateTmp=yes
