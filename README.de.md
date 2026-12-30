@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 823fb9b73724343e9a020b5367189f589779c05fe07520a2c372be498c2a06a9 -->
+<!-- translated from README.md sha256 7a3c5d7571bdfd96fdf0ca12b59e353636640dd0e2b4e9584a93dd25216f5f3e -->
 <div align="center">
 
 # Kanzleibote
@@ -62,6 +62,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online und DATEV Belegtransfer sin
 ## Dokumentation
 
 - [Überblick](docs/de/index.md): was eine Übergabe ist und wie die Teile zusammenpassen
+- [Das Formatpaket](docs/de/formatpaket.md): eine Anleitung zu kanzleibote-format und seiner Kommandozeile, mit Beispielen
 - [Übergabe](docs/de/uebergabe.md): was die Dateien enthalten, was die Formate verlangen, die getroffenen Entscheidungen und was nicht geprüft ist
 - [Eingabeformat](docs/de/eingabeformat.md): die neutrale Eingabe des Formatpakets, Feld für Feld, und ihre Kompatibilitätsregel
 - [ERPNext](docs/de/erpnext.md): was die App liest, die Regel von Hauptbucheinträgen zu Zeilen, was sie abweist und wo die Unternehmensnummern ihren Platz haben sollen

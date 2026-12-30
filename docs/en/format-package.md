@@ -1,0 +1,111 @@
+# The format package
+
+[Deutsch](../de/formatpaket.md)
+
+A guide for everyone who wants the files of a hand-over without ERPNext: the format package **kanzleibote-format** and its command line. It turns a neutral JSON description of one period of a company into the files the tax office takes: the booking batch in the DATEV format, the document package with a document id per voucher, or the plain document files. The pictures on this page are made by `python format/scripts/make_pictures.py` from the invented example in `format/examples/`.
+
+## What it is and is not
+
+- **It is** a Python package with a command line that writes files in the published formats from your own bookkeeping data, and checks them against the rules of those formats before it writes anything.
+- **It is not** an upload. It never signs in anywhere and sends nothing; you carry the files to the tax office yourself, for example by placing them in the folder that your own copy of the vendor's upload program watches, signed in with your own personal sign-in.
+- **It is not** a product of DATEV eG, not checked or certified by it. A file that passes its checks is not thereby accepted by the vendor's programs; check at the tax office that each hand-over arrived.
+- **It is not** tax advice. You stay responsible for every booking and document you hand over ([Disclaimer](disclaimer.md)).
+
+## Requirements
+
+- Python 3.14. Nothing else for the files.
+- For the optional check against the vendor's schema: lxml (the extra `schema`) and the schema files in a local cache, fetched once by `python format/scripts/fetch_schemas.py`.
+- At the tax office: the client's data set in the vendor's document store, adviser and client number, the account length, the chart (SKR03 or SKR04), and the lists of automatic and tax accounts of the adviser's chart.
+
+## Installation
+
+From the repository at a commit; the folder `format` is a distribution of its own:
+
+```sh
+pip install "kanzleibote-format[schema] @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format"
+kanzleibote-format --version
+```
+
+Without the extra `schema` the package needs nothing but Python's standard library. While the repository is private, pip needs read access to it; once it is public, the line above works for anybody.
+
+## The input
+
+One JSON file per period in the input format `kanzleibote-handover/1`: the company's numbers, the vouchers with their document images and the booking rows. Every field, the rules for amounts and dates, and the compatibility rule of the format are on the page [Input format](input-format.md). File names in the input are relative to the JSON file. A complete invented example is `format/examples/period-2026-11/input.json`; `python format/examples/make_example_pdfs.py` writes its PDFs.
+
+## The three commands
+
+All three read the input, check everything and refuse with exit code 2 when anything is wrong; nothing is written then.
+
+**check** names what `build` would write, and writes nothing:
+
+```sh
+kanzleibote-format check period-2026-11/input.json --out out --state document-ids.json
+```
+
+![check: what would be written](../bilder/format-check.svg)
+
+**build** writes the document package, the batch and the new state of the document ids. `--created-at` fixes the creation time for reproducible files; without it the current time is used:
+
+```sh
+kanzleibote-format build period-2026-11/input.json --out out --state document-ids.json
+```
+
+![build: the package, the batch and the state](../bilder/format-build.svg)
+
+Hand the package over first and import the batch afterwards ([Hand-over](handover.md#order-of-upload-and-import)).
+
+**plain** writes the document images alone, under their own names, without XML and without document ids, after the same checks of the files; here for the example with `"store_version": "new"`:
+
+```sh
+kanzleibote-format plain period-2026-11/input-new-store.json --out plain
+```
+
+![plain: the document files alone](../bilder/format-plain.svg)
+
+Further options of `check` and `build`: `--max-package-mb` (split size, default 100, at most 465), `--extended-file-types` (also BMP, CSV, DOC(X), ODT, ODS, PKCS7, RTF, TXT, XLS(X), for the previous store version only) and `--reissue-changed` ([The state of the document ids](#the-state-of-the-document-ids)). `kanzleibote-format --help` lists them.
+
+## Refusals
+
+A refusal lists every problem at once, each with the place in the input it concerns:
+
+![a refusal with two problems](../bilder/format-refused.svg)
+
+The most frequent ones:
+
+| Message contains | Meaning and remedy |
+|---|---|
+| `does not balance` | the rows of a voucher do not move its gross amount on the partner account, or do not add up to it; correct the rows or the gross amount |
+| `automatic account`, `second time` | a tax key on an automatic account, or explicit tax rows next to an automatic account; the import would compute the tax twice. Ask the tax office which accounts are automatic, book on accounts without automatic function, or use tax key 40 |
+| `Belegfeld 1` | the voucher number has spaces, umlauts, dots or more than 36 characters; it is the key of open items and is never altered, so give a `document_number` that fits |
+| `outside the period`, `fiscal year` | a booking date outside the period, or a period outside the fiscal year that `fiscal_year_start` begins |
+| `files changed since document id` | the files of a voucher differ from those its document id was issued for ([below](#the-state-of-the-document-ids)) |
+| `store_version is 'new'` | the data set runs the new version of the document store ([below](#the-new-version-of-the-document-store)) |
+| `unknown input format` | the input names a version of the input format this release does not read; update the package or write the version it names |
+| `not allowed`, `20 MB`, `not a PDF`, `file not found` | a document image of a type, size or content the upload does not take, or a wrong path |
+
+A warning does not stop the build: it says, for example, that a booking text was cut to 60 characters, that a voucher has no document image and its rows no link, or that the check against the vendor's schema was skipped.
+
+## The state of the document ids
+
+The document store accepts a document id only once and skips a document whose id it already knows. The state of the document ids (`document-ids.json`, or the file named by `--state`) is therefore the memory of which id was issued for which voucher:
+
+- **Keep one state per data set** (adviser and client number) and keep it safe, with your bookkeeping and in its backups. A state of another data set is refused.
+- **Never delete it and never start a new one** for a data set that already received documents: a voucher handed over again would get a new id and arrive a second time.
+- **A changed document** is refused: the store would skip the known id and the new content would never arrive. Restore the original file, or build with `--reissue-changed`, which issues a new id and keeps the old one under `superseded`; the old document stays in the store and is dealt with there.
+- `build` writes the new state only after the files were written; `check` and a refusal leave it as it was.
+
+## The new version of the document store
+
+A data set on the new version of the vendor's document store refuses the document package through the upload program at present; the vendor expects to lift this restriction from Q4/2027 ([Hand-over](handover.md#observed-with-the-vendors-document-store-december-2026)). Set `"store_version": "new"` in the company section: `check` and `build` then refuse with that reason, and `plain` writes the document images, which both versions accept. A batch with document links has nothing to link to on the new version yet.
+
+## Test periods
+
+There is no separate test data set: whatever is uploaded lands in the live document store. A test period (`"purpose": "test"`) is therefore made unmistakable, and the package enforces it: voucher numbers start with `TEST-`, file names with `TEST_`, partner names or designations with `Test`, booking texts and the batch description with `TEST`, and each document's note starts with `TEST - nicht buchen`. Its document ids are kept in a state of their own (`document-ids.test.json` by default); a test state refuses a real period and the other way round. The invented example `format/examples/test-period/` files its documents in the inbox, so that they can be removed with the least rights; `python format/examples/test-period/make_test_pdfs.py` writes its PDFs with the line "TEST – KEIN ECHTER BELEG – NICHT BUCHEN" on every page. Its batch is meant for the vendor's checking program and must not be imported.
+
+## Troubleshooting
+
+- **`warning: document.xml was not checked against the vendor's schema`**: lxml is missing or the schema is not in the cache. Install the extra `schema` and run `python format/scripts/fetch_schemas.py`; set `KANZLEIBOTE_XSD_DIR` to use another folder.
+- **`SHA-256 mismatch`** when fetching the schema: the vendor published a new version under the same address; check the developer portal and pass the new address and hash with `--url` and `--sha256`.
+- **`character … cannot be written in code page Windows-1252`**: the batch is written in Windows-1252; replace the character in the booking text.
+- **Several packages instead of one**: a package holds at most 4999 documents, 5000 files and the size limit; the parts are named `package-<period>-partNN.zip` and all belong to the hand-over.
+- **A document arrived twice, or not at all**: compare the state of the document ids with the store; never edit the state by hand.

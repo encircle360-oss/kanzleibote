@@ -26,7 +26,7 @@ kanzleibote-format plain input.json --out out/   # write the document files alon
 
 `python -m kanzleibote_format` works the same. A refusal exits with code 2, lists every problem and writes nothing. Keep the state of the document ids (`out/document-ids.json`, or `--state FILE`) safe, one per data set: it is the memory of which document ids were issued.
 
-The input format `kanzleibote-handover/1` is described field by field, with its compatibility rule, on the page [Input format](../docs/en/input-format.md); what the files contain and why is on the page [Hand-over](../docs/en/handover.md). The folder `examples/` holds an invented period and an invented test period; their PDFs are written by `python examples/make_example_pdfs.py` and `python examples/test-period/make_test_pdfs.py`.
+The guide with examples, refusals and troubleshooting is the page [The format package](../docs/en/format-package.md). The input format `kanzleibote-handover/1` is described field by field, with its compatibility rule, on the page [Input format](../docs/en/input-format.md); what the files contain and why is on the page [Hand-over](../docs/en/handover.md). The folder `examples/` holds an invented period and an invented test period; their PDFs are written by `python examples/make_example_pdfs.py` and `python examples/test-period/make_test_pdfs.py`.
 
 ## The vendor's schema
 

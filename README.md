@@ -61,6 +61,7 @@ DATEV, DATEV Unternehmen online, DATEV Belege online and DATEV Belegtransfer are
 ## Documentation
 
 - [Overview](docs/en/index.md): what a hand-over is and how the parts fit together
+- [The format package](docs/en/format-package.md): a guide to kanzleibote-format and its command line, with examples
 - [Hand-over](docs/en/handover.md): what the files contain, what the formats demand, the decisions taken and what is not verified
 - [Input format](docs/en/input-format.md): the neutral input of the format package, field by field, and its compatibility rule
 - [ERPNext](docs/en/erpnext.md): what the app reads, the rule from ledger entries to rows, what it refuses and where the company numbers are proposed to live
