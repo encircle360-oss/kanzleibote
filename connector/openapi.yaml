@@ -332,10 +332,11 @@ components:
             type: string
     State:
       type: string
-      enum: [not_placed, failed, waiting, gone, uploaded]
+      enum: [not_placed, failed, placing, waiting, gone, uploaded]
       description: |
         - not_placed: the connector could not write the file; the key stays free for a retry.
         - failed: the upload program refused the file; `reason` and `code` say why, as the program logged it.
+        - placing: the record is written and the file is being linked into the watched folder; a start settles it.
         - waiting: the file is still in the watched folder, and the log names no result yet.
         - gone: the file left the folder, and the log names no result for it.
         - uploaded: the log names the upload's success, or the file leaving the folder through the program.

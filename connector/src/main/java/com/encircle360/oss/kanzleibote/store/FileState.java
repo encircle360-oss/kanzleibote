@@ -12,6 +12,8 @@ public enum FileState {
   NOT_PLACED,
   /** The upload program refused the file; the item shows its reason and code. */
   FAILED,
+  /** The record is written and the file is being linked into the watched folder. */
+  PLACING,
   /** The file is still in the watched folder, and the log names no result yet. */
   WAITING,
   /** The file left the folder, and the log names no result for it. */

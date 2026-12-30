@@ -72,6 +72,10 @@ public class ItemStore {
   private static final int SHARED_DIRECTORY = 02770;
   private static final Set<PosixFilePermission> SHARED_FILE =
       PosixFilePermissions.fromString("rw-rw----");
+  private static final Set<PosixFilePermission> PRIVATE_DIRECTORY =
+      PosixFilePermissions.fromString("rwx------");
+  private static final Set<PosixFilePermission> PRIVATE_FILE =
+      PosixFilePermissions.fromString("rw-------");
 
   private final Path root;
   private final ResultLog results;
@@ -83,25 +87,82 @@ public class ItemStore {
   private final Path latest;
   private final ReentrantLock lock = new ReentrantLock();
 
-  public ItemStore(Path root, ResultLog results, Clock clock) {
+  /**
+   * Opens the records and settles what a stop left: staging folders are removed, and an item that
+   * was being placed is waiting when all its files reached the folder, otherwise its files are
+   * taken back and it is not placed.
+   *
+   * @param root the documents folder shared with the upload program; staging lives below it
+   * @param records the connector's own folder for item records, keys and indexes, for its user only
+   */
+  public ItemStore(Path root, Path records, ResultLog results, Clock clock) {
     this.root = root.toAbsolutePath().normalize();
     this.results = results;
     this.clock = clock;
     this.meta = this.root.resolve(".kanzleibote");
     this.staging = meta.resolve("staging");
-    this.items = meta.resolve("items");
-    this.keys = meta.resolve("keys");
-    this.latest = meta.resolve("latest");
+    Path own = records.toAbsolutePath().normalize();
+    this.items = own.resolve("items");
+    this.keys = own.resolve("keys");
+    this.latest = own.resolve("latest");
     try {
-      for (Path directory : List.of(meta, staging, items, keys, latest)) {
+      for (Path directory : List.of(meta, staging)) {
         if (!Files.isDirectory(directory)) {
           Files.createDirectories(directory);
           shareDirectory(directory);
         }
       }
+      for (Path directory : List.of(own, items, keys, latest)) {
+        if (!Files.isDirectory(directory)) {
+          Files.createDirectories(directory);
+          Files.setPosixFilePermissions(directory, PRIVATE_DIRECTORY);
+        }
+      }
+      reconcile();
     } catch (IOException e) {
-      throw new UncheckedIOException("cannot create " + meta, e);
+      throw new UncheckedIOException("cannot open " + meta + " and " + own, e);
     }
+  }
+
+  private void reconcile() throws IOException {
+    try (Stream<Path> stages = Files.list(staging)) {
+      for (Path stage : stages.toList()) {
+        try (Stream<Path> children = Files.list(stage)) {
+          for (Path child : children.toList()) {
+            Files.delete(child);
+          }
+        }
+        Files.delete(stage);
+      }
+    }
+    try (Stream<Path> records = Files.list(items)) {
+      for (Path path : records.filter(p -> p.toString().endsWith(".json")).toList()) {
+        String name = path.getFileName().toString();
+        ObjectNode item = load(name.substring(0, name.length() - 5));
+        if (FileState.PLACING.json().equals(item.path(STATE).asString())) {
+          settle(item);
+        }
+      }
+    }
+  }
+
+  private void settle(ObjectNode item) {
+    Path folder = root.resolve(item.path("folder").asString());
+    List<Path> present = new ArrayList<>();
+    for (JsonNode file : item.withArray("files")) {
+      Path placed = folder.resolve(file.path("name").asString());
+      if (matches(placed, (ObjectNode) file)) {
+        present.add(placed);
+      }
+    }
+    if (present.size() == item.withArray("files").size()) {
+      setAll(item, FileState.WAITING);
+    } else {
+      remove(present);
+      setAll(item, FileState.NOT_PLACED);
+      item.put("error", "interrupted");
+    }
+    save(item);
   }
 
   /**
@@ -120,13 +181,13 @@ public class ItemStore {
                 (company.key() + "\0" + idempotencyKey).getBytes(StandardCharsets.UTF_8)));
     lock.lock();
     try {
-      if (Files.exists(keyFile)) {
-        ObjectNode item = load(Files.readString(keyFile).strip());
-        if (!requestDigest.equals(item.path("request_digest").asString())) {
+      Optional<ObjectNode> before = existing(keyFile, company.key());
+      if (before.isPresent()) {
+        if (!requestDigest.equals(before.get().path("request_digest").asString())) {
           throw new Refusal(
               409, "idempotency_conflict", "idempotency key was used for a different request");
         }
-        return new Placed(refresh(item, results.read()), false);
+        return new Placed(refresh(before.get(), results.read()), false);
       }
       Path folder = company.kinds().get(kind);
       for (Document document : documents) {
@@ -148,15 +209,18 @@ public class ItemStore {
         files
             .addObject()
             .put("name", document.name())
-            .put("size", document.data().length)
-            .put("sha256", Digests.sha256Hex(document.data()));
+            .put("size", document.size())
+            .put("sha256", document.sha256());
       }
+      // The record and the key are on disk before anything is linked, so that a stop in between
+      // leaves an item the next start can settle, and the key leads to it.
+      setAll(item, FileState.PLACING);
+      save(item);
+      writePrivately(keyFile, id);
       write(id, folder, documents, item);
       setAll(item, FileState.WAITING);
       save(item);
       bound(item);
-      Files.writeString(keyFile, id);
-      shareFile(keyFile);
       return new Placed(item, true);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
@@ -189,8 +253,7 @@ public class ItemStore {
         }
         save(earlier);
       }
-      Files.writeString(pointer, item.path("id").asString());
-      shareFile(pointer);
+      writePrivately(pointer, item.path("id").asString());
     }
   }
 
@@ -203,7 +266,9 @@ public class ItemStore {
     try {
       for (Document document : documents) {
         Path file = stage.resolve(document.name());
-        Files.write(file, document.data(), StandardOpenOption.CREATE_NEW);
+        try (var in = document.content().open()) {
+          Files.copy(in, file);
+        }
         // The link in the watched folder is the same file, so it carries this mode.
         shareFile(file);
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
@@ -217,13 +282,16 @@ public class ItemStore {
       }
     } catch (FileAlreadyExistsException e) {
       remove(placed);
+      setAll(item, FileState.NOT_PLACED);
+      item.put("error", "name_in_use");
+      save(item);
       throw new Refusal(
           409, "name_in_use", "a file with the same name appeared in the target folder", e);
     } catch (IOException e) {
       remove(placed);
       setAll(item, FileState.NOT_PLACED);
       item.put("error", e.getClass().getSimpleName());
-      // The key stays free, so the caller can retry with it.
+      // A key that leads to an item not placed is free, so the caller can retry with it.
       save(item);
       throw new Refusal(500, "write_failed", "item " + id + " could not be written", e);
     } finally {
@@ -234,6 +302,25 @@ public class ItemStore {
       }
       Files.delete(stage);
     }
+  }
+
+  /**
+   * The item a key leads to, unless the key is free: no key, a key that is damaged or leads to no
+   * item, to an item of another company or to one that was not placed.
+   */
+  private Optional<ObjectNode> existing(Path keyFile, String company) throws IOException {
+    if (!Files.exists(keyFile)) {
+      return Optional.empty();
+    }
+    String id = Files.readString(keyFile).strip();
+    if (!ITEM_ID.matcher(id).matches() || !Files.exists(items.resolve(id + ".json"))) {
+      return Optional.empty();
+    }
+    ObjectNode item = load(id);
+    boolean usable =
+        company.equals(item.path("company").asString())
+            && !FileState.NOT_PLACED.json().equals(item.path(STATE).asString());
+    return usable ? Optional.of(item) : Optional.empty();
   }
 
   /** The item of the company with the id; empty for an item of another company. */
@@ -280,7 +367,8 @@ public class ItemStore {
 
   /** Derives each file's state from the result log and the watched folder. */
   ObjectNode refresh(ObjectNode item, Results read) {
-    if (FileState.NOT_PLACED.json().equals(item.path(STATE).asString())) {
+    String current = item.path(STATE).asString();
+    if (FileState.NOT_PLACED.json().equals(current) || FileState.PLACING.json().equals(current)) {
       return item;
     }
     Instant since =
@@ -300,6 +388,9 @@ public class ItemStore {
           read.latest(client, name, folderName, since, until(file), movedCounts)
               .filter(e -> replacesStoredResult(file, e));
       entry.ifPresent(e -> record(file, e));
+      if (entry.isPresent() && entry.get().outcome() == Outcome.REFUSED) {
+        takeBackRefused(folder.resolve(name), file);
+      }
       FileState state =
           file.has(RESULT_AT)
               ? FileState.ofJson(file.path(STATE).asString())
@@ -349,6 +440,17 @@ public class ItemStore {
     }
   }
 
+  /**
+   * Removes a refused file the connector placed from the watched folder: the program would try it
+   * again and again, and its name would stay in use.
+   */
+  private static void takeBackRefused(Path placed, ObjectNode file) {
+    if (matches(placed, file)) {
+      placed.toFile().delete();
+      file.put("removed_from_folder", true);
+    }
+  }
+
   private static boolean matches(Path path, ObjectNode file) {
     try {
       return Files.isRegularFile(path)
@@ -381,17 +483,30 @@ public class ItemStore {
 
   private void save(ObjectNode item) {
     String id = item.path("id").asString();
-    Path temporary = items.resolve("." + id + ".tmp");
     try {
-      Files.writeString(temporary, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(item));
-      shareFile(temporary);
-      Files.move(
-          temporary,
+      writePrivately(
           items.resolve(id + ".json"),
-          StandardCopyOption.REPLACE_EXISTING,
-          StandardCopyOption.ATOMIC_MOVE);
+          JSON.writerWithDefaultPrettyPrinter().writeValueAsString(item));
     } catch (IOException e) {
       throw new UncheckedIOException(e);
+    }
+  }
+
+  /**
+   * Writes a record for the connector's user only: to a temporary file, synced, then moved into
+   * place and the folder synced, so that a stop leaves the old content or the new, never a part.
+   */
+  private static void writePrivately(Path target, String content) throws IOException {
+    Path temporary = target.resolveSibling("." + target.getFileName() + ".tmp");
+    Files.writeString(temporary, content);
+    Files.setPosixFilePermissions(temporary, PRIVATE_FILE);
+    try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+      channel.force(true);
+    }
+    Files.move(
+        temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    try (FileChannel directory = FileChannel.open(target.getParent(), StandardOpenOption.READ)) {
+      directory.force(true);
     }
   }
 

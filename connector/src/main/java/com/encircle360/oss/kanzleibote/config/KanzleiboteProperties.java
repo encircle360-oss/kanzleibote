@@ -69,8 +69,8 @@ public record KanzleiboteProperties(
    *     Wine prefix with the stored sign-in is never mounted into the connector
    * @param logDirectory the folder with the copies of the program's result log, mounted read-only;
    *     null when none is mounted
-   * @param logTimeZone the time zone of log timestamps that name none; the connector's own zone
-   *     when unset
+   * @param logTimeZone the time zone of the desktop, in which the program's log names its times;
+   *     required
    * @param sessionDays how long a sign-in lasts according to the vendor
    */
   public record Watcher(
@@ -84,7 +84,9 @@ public record KanzleiboteProperties(
     /** The zone of {@link #logTimeZone}; refuses a name that is no time zone. */
     public ZoneId zone() {
       if (logTimeZone == null || logTimeZone.isBlank()) {
-        return ZoneId.systemDefault();
+        throw new InvalidConfigurationException(
+            "kanzleibote.watcher.log-time-zone is missing: set it to the time zone of the desktop,"
+                + " such as Europe/Berlin");
       }
       try {
         return ZoneId.of(logTimeZone.strip());

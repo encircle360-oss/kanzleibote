@@ -1,5 +1,6 @@
 package com.encircle360.oss.kanzleibote.check;
 
+import com.encircle360.oss.kanzleibote.store.Digests;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -7,8 +8,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -26,6 +30,10 @@ public final class ZipCheck {
   private static final int CENTRAL_HEADER = 0x02014b50;
   private static final int END_OF_CENTRAL_DIRECTORY = 0x06054b50;
   private static final int END_RECORD_LENGTH = 22;
+  private static final int LOCAL_HEADER = 0x04034b50;
+
+  /** As many leading bytes as the check of a content kind reads. */
+  private static final int HEAD_BYTES = 4096;
 
   private ZipCheck() {}
 
@@ -34,6 +42,11 @@ public final class ZipCheck {
     return check(data, requireDocumentXml, Limits.MAX_ZIP_UNCOMPRESSED_BYTES);
   }
 
+  /**
+   * Returns the documents of the archive. Each entry is read once, counted, hashed and checked by
+   * its leading bytes; nothing but those bytes is kept, and the entries are read again from the
+   * archive when they are written.
+   */
   static List<Document> check(byte[] data, boolean requireDocumentXml, long maxUncompressed) {
     if (data.length > Limits.MAX_FILE_BYTES) {
       throw new Refusal(413, "too_large", "ZIP exceeds 20 MB");
@@ -67,13 +80,31 @@ public final class ZipCheck {
         if (ContentKind.ofName(name).filter(kind -> kind == ContentKind.ZIP).isPresent()) {
           throw new Refusal(415, "nested_zip", "ZIP must not contain ZIP files");
         }
-        byte[] content = readBounded(zip, name);
-        total += content.length;
-        if (total > maxUncompressed) {
-          throw new Refusal(413, "too_large", "ZIP expands beyond the allowed size");
+        MessageDigest digest = Digests.sha256();
+        byte[] head = new byte[HEAD_BYTES];
+        int headLength = 0;
+        long size = 0;
+        byte[] buffer = new byte[64 * 1024];
+        int read;
+        while ((read = zip.read(buffer)) > 0) {
+          digest.update(buffer, 0, read);
+          int copied = Math.min(read, HEAD_BYTES - headLength);
+          System.arraycopy(buffer, 0, head, headLength, copied);
+          headLength += copied;
+          size += read;
+          total += read;
+          if (size > Limits.MAX_FILE_BYTES) {
+            throw new Refusal(413, "too_large", name + ": file exceeds 20 MB");
+          }
+          if (total > maxUncompressed) {
+            throw new Refusal(413, "too_large", "ZIP expands beyond the allowed size");
+          }
         }
-        DocumentCheck.checkSingle(name, content);
-        documents.add(new Document(name, content));
+        DocumentCheck.checkSingle(name, size, Arrays.copyOf(head, headLength));
+        int index = streamed.size() - 1;
+        documents.add(
+            new Document(
+                name, size, HexFormat.of().formatHex(digest.digest()), () -> entry(data, index)));
       }
     } catch (IOException e) {
       throw new Refusal(415, "bad_zip", "ZIP cannot be read", e);
@@ -91,12 +122,15 @@ public final class ZipCheck {
     return documents;
   }
 
-  private static byte[] readBounded(InputStream in, String name) throws IOException {
-    byte[] content = in.readNBytes(Limits.MAX_FILE_BYTES + 1);
-    if (content.length > Limits.MAX_FILE_BYTES) {
-      throw new Refusal(413, "too_large", name + ": file exceeds 20 MB");
+  /** The content of the entry at the index, read again from the archive that was checked. */
+  static InputStream entry(byte[] data, int index) throws IOException {
+    ZipInputStream zip =
+        new ZipInputStream(new ByteArrayInputStream(data), Charset.forName("IBM437"));
+    for (int i = 0; i < index; i++) {
+      zip.getNextEntry();
     }
-    return content;
+    zip.getNextEntry();
+    return zip;
   }
 
   /**
@@ -136,6 +170,10 @@ public final class ZipCheck {
       int commentLength = Short.toUnsignedInt(buffer.getShort(position + 32));
       if (position + 46 + nameLength > end) {
         throw new Refusal(415, "bad_zip", "ZIP directory is damaged");
+      }
+      long local = Integer.toUnsignedLong(buffer.getInt(position + 42));
+      if (local + 4 > end || buffer.getInt((int) local) != LOCAL_HEADER) {
+        throw new Refusal(415, "bad_zip", "ZIP directory points at no entry");
       }
       boolean utf8 = (buffer.getShort(position + 8) & 0x800) != 0;
       names.add(
