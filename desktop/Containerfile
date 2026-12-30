@@ -7,6 +7,8 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 # The Wine build the desktop was run with. To move it, see docs/en/desktop.md, "Build".
 ARG WINE_BRANCH=stable
 ARG WINE_VERSION=11.0.0.0~trixie-1
+# The fingerprint of WineHQ's package signing key; the build stops when the downloaded key has another one.
+ARG WINEHQ_FINGERPRINT=D43F640145369C51D786DDEA76F1A20FF987672F
 ARG VERSION=dev
 ARG REVISION=unknown
 
@@ -33,7 +35,9 @@ RUN dpkg --add-architecture i386 \
  && apt-get install -y --no-install-recommends ca-certificates curl gnupg locales tzdata \
  && sed -i 's/^# *de_DE.UTF-8/de_DE.UTF-8/' /etc/locale.gen && locale-gen \
  && install -d -m 0755 /etc/apt/keyrings \
- && curl -fsSL https://dl.winehq.org/wine-builds/winehq.key -o /etc/apt/keyrings/winehq-archive.key \
+ && curl -fsSL https://dl.winehq.org/wine-builds/winehq.key -o /tmp/winehq.key \
+ && gpg --show-keys --with-colons /tmp/winehq.key | grep -q "^fpr:::::::::${WINEHQ_FINGERPRINT}:" \
+ && mv /tmp/winehq.key /etc/apt/keyrings/winehq-archive.key \
  && curl -fsSL https://dl.winehq.org/wine-builds/debian/dists/trixie/winehq-trixie.sources -o /etc/apt/sources.list.d/winehq-trixie.sources \
  && apt-get update \
  && apt-get install -y --install-recommends \
@@ -42,7 +46,7 @@ RUN dpkg --add-architecture i386 \
  && apt-get install -y --no-install-recommends \
       xvfb x11vnc novnc python3-websockify openbox xdg-utils \
       firefox-esr fonts-dejavu-core fonts-liberation2 fonts-noto-core \
-      supervisor procps python3 osslsigncode \
+      supervisor procps python3 osslsigncode xauth \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -u 1000 -s /bin/bash desktop
@@ -50,7 +54,8 @@ ENV HOME=/home/desktop \
     WINEPREFIX=/data/wine/prefix \
     WINEARCH=win64 \
     WINEDEBUG=-all \
-    DISPLAY=:1
+    DISPLAY=:1 \
+    DESKTOP_VIEW_ADDRESS=0.0.0.0
 
 # /data/wine holds the user's sign-in once the program runs: readable by the desktop's user only.
 # The connector runs as uid 1001 in group 1000 and reaches the documents and the status through the group.

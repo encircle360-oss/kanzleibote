@@ -48,28 +48,16 @@ download() {
   printf '%s' "$file"
 }
 
-# Verifies the Authenticode signature of $1 and that the leaf signer's subject contains the
-# component $2 (such as "CN=DATEV eG"). With $3 = chain, the certificate chain must verify against
-# the system's CA certificates; with $3 = digest, only the signed digest must match the file, for
-# vendors whose code-signing roots are not in public trust stores (Microsoft), where the pinned
-# hash from the vendor's release metadata is mandatory.
+# Verifies the Authenticode signatures of $1: every signature's leaf signer must carry the subject
+# component $2 (such as "CN=DATEV eG"). With $3 = chain, osslsigncode must succeed and every
+# signature must verify against the system's CA certificates; with $3 = digest, every signed digest
+# must match the file, for publishers whose code-signing roots are not in public trust stores
+# (Microsoft), where the pinned hash from the publisher's release metadata is mandatory.
 verify_signer() {
-  local file="$1" component="$2" mode="$3" output subject current calculated
-  output="$(osslsigncode verify -in "$file" 2>&1)" || true
-  if [ "$mode" = chain ]; then
-    grep -q '^Signature verification: ok' <<< "$output" || fail "signature of $(basename "$file") does not verify"
-  else
-    current="$(awk -F': *' '/^Current message digest/ { print $2; exit }' <<< "$output" | tr -d ' ')"
-    calculated="$(awk -F': *' '/^Calculated message digest/ { print $2; exit }' <<< "$output" | tr -d ' ')"
-    [ -n "$current" ] && [ "$current" = "$calculated" ] || fail "signed digest of $(basename "$file") does not match the file"
-  fi
-  subject="$(awk '/^Signer.s certificate:/ { found = 1 } found && /Subject:/ { sub(/^[ \t]*Subject: /, ""); print; exit }' <<< "$output")"
-  # osslsigncode prints the subject as "CN=a,O=b" or as "/C=../O=../CN=a" depending on its version.
-  if grep -Eq "(^|[,/])${component}($|[,/])" <<< "$subject"; then
-    echo "desktop-setup: $(basename "$file") signed by: $subject"
-  else
-    fail "$(basename "$file") is signed by '$subject', expected $component"
-  fi
+  local file="$1" component="$2" mode="$3" output status=0
+  output="$(osslsigncode verify -in "$file" 2>&1)" || status=$?
+  printf '%s\n' "$output" | python3 -I /opt/desktop/check-signature.py "$mode" "$component" "$status" \
+    || fail "the signatures of $(basename "$file") do not pass the $mode check"
 }
 
 # Checks $1 against the hex digest $3 with algorithm $2 (sha256|sha512); empty digest = skip.
@@ -96,8 +84,12 @@ aspnet_runtime="$(download "$DOTNET_ASPNET_URL")"
 verify_signer "$aspnet_runtime" "O=Microsoft Corporation" digest
 verify_digest "$aspnet_runtime" sha512 "$DOTNET_ASPNET_SHA512"
 
-# The installers open windows even in quiet mode, so they need a display of their own.
-Xvfb :99 -screen 0 1280x800x24 -nolisten tcp &
+# The installers open windows even in quiet mode, so they need a display of their own: on its file
+# socket only (no TCP, no abstract socket, which other containers of a pod could reach) and with a
+# cookie in the private work folder.
+export XAUTHORITY="$work/xauthority"
+xauth -q -f "$XAUTHORITY" add :99 . "$(mcookie)"
+Xvfb :99 -screen 0 1280x800x24 -nolisten tcp -nolisten local -auth "$XAUTHORITY" &
 xvfb_pid=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S /tmp/.X11-unix/X99 ] && break; sleep 1; done
 export DISPLAY=:99
