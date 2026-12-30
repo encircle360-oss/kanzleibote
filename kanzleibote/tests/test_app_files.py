@@ -280,6 +280,18 @@ class DataModelTest(TestCase):
 				self.assertLessEqual(set(rights(definition)), {MANAGER, USER, SYSTEM})
 		self.assertEqual(set(rights(definitions()["Tax Adviser Access"])), {MANAGER, SYSTEM})
 
+	def test_the_page_of_the_tax_office_is_in_the_menu_of_its_role(self):
+		self.assertEqual(
+			hooks.portal_menu_items,
+			[
+				{
+					"title": "Hand-overs to the Tax Office",
+					"route": "/tax-office",
+					"role": "Kanzleibote Portal User",
+				}
+			],
+		)
+
 	def test_install_migrate_and_removal(self):
 		self.assertEqual(hooks.after_install, ["kanzleibote.install.after_install"])
 		self.assertEqual(hooks.after_migrate, ["kanzleibote.install.after_migrate"])
