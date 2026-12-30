@@ -2,6 +2,7 @@
 description and its guard, a hand-in whose repetition returns the same item, the state of an item, the refusals with
 their codes, and that the token appears in no message."""
 
+import io
 import re
 import secrets
 from pathlib import Path
@@ -60,8 +61,6 @@ class DescribeTest(FakeTestCase):
 			"companies": [{"company": COMPANY, "kinds": [{"kind": "package", "mode": "mail"}]}],
 		}
 		self.assertIn("never mailed", connector.describe_problems(mailed, COMPANY, {"package": "p.zip"})[0])
-		unusable = {**description, "companies": [{**description["companies"][0], "folders_usable": False}]}
-		self.assertIn("cannot take a file", connector.describe_problems(unusable, COMPANY, {})[0])
 		self.assertIn(
 			"interface 1", connector.describe_problems({**description, "interface": 2}, COMPANY, {})[0]
 		)
@@ -192,3 +191,104 @@ class InterfaceTest(TestCase):
 		self.assertEqual(connector.state_label("not_placed"), "Not Placed")
 		with self.assertRaises(connector.ConnectorError):
 			connector.state_label("lost")
+
+
+class RedirectTest(TestCase):
+	def test_a_redirect_is_never_followed_and_the_token_goes_nowhere_else(self):
+		elsewhere = FakeConnector("another-token", {COMPANY: {"package": "folder"}})
+		elsewhere.__enter__()
+		self.addCleanup(elsewhere.__exit__)
+		fake = FakeConnector(TOKEN, {COMPANY: {"package": "folder"}})
+		fake.__enter__()
+		self.addCleanup(fake.__exit__)
+		fake.redirect_to = elsewhere.url
+		with self.assertRaises(connector.ConnectorError) as failed:
+			connector.Connector(fake.url, TOKEN).describe()
+		self.assertIn("redirect", str(failed.exception))
+		self.assertNotIn(TOKEN, str(failed.exception))
+		self.assertEqual(elsewhere.requests, [])
+
+	def test_an_answer_larger_than_the_cap_is_not_read(self):
+		def huge(request, timeout):
+			return 200, b"x" * (connector.MAX_ANSWER_BYTES + 1)
+
+		with self.assertRaises(connector.ConnectorError) as failed:
+			connector.Connector("http://127.0.0.1:9", TOKEN, opener=huge).describe()
+		self.assertIn("larger", str(failed.exception))
+
+
+class AttemptTest(FakeTestCase):
+	def test_a_further_attempt_has_a_key_of_its_own(self):
+		first = connector.idempotency_key("KBM-2026-11", "row1", "a" * 64)
+		self.assertEqual(first, connector.idempotency_key("KBM-2026-11", "row1", "a" * 64, 0))
+		second = connector.idempotency_key("KBM-2026-11", "row1", "a" * 64, 1)
+		self.assertNotEqual(first, second)
+		self.assertRegex(second, connector.KEY.pattern)
+
+	def test_a_key_whose_item_was_never_placed_brings_a_new_item(self):
+		key = connector.idempotency_key("H", "r", "d")
+		first = self.client.place(COMPANY, "package", "p.zip", b"PK", key)
+		self.fake.settle(first.id, "not_placed")
+		again = self.client.place(COMPANY, "package", "p.zip", b"PK", key)
+		self.assertNotEqual(again.id, first.id)
+		self.assertFalse(again.again)
+
+	def test_what_a_file_of_an_item_reports_besides_its_state(self):
+		item = self.client.place(COMPANY, "package", "p.zip", b"PK", connector.idempotency_key("H", "r", "e"))
+		self.fake.settle(
+			item.id,
+			"failed",
+			reason="refused",
+			code="DCO01301",
+			removed_from_folder=True,
+			last_problem={"at": "2026-12-30T12:00:00Z", "details": "busy", "code": "X1"},
+		)
+		file = self.client.item(COMPANY, item.id).files[0]
+		self.assertTrue(file.removed_from_folder)
+		self.assertEqual(file.last_problem, "busy (X1)")
+		self.assertEqual(
+			connector.file_reason(file), "refused; taken out of the watched folder; also logged: busy (X1)"
+		)
+		self.assertEqual(connector.file_reason(connector.FileState("a", "b", "waiting")), "")
+
+	def test_temporary_refusals(self):
+		for error, status in (
+			("folder_not_usable", 503),
+			("name_in_use", 409),
+			("unauthorized", 401),
+			("x", 502),
+		):
+			with self.subTest(error=error):
+				self.assertTrue(connector.is_temporary(connector.Refusal(status, error, "")))
+		self.assertFalse(connector.is_temporary(connector.Refusal(404, "kind_not_offered", "")))
+
+
+class UnusableFolderTest(FakeTestCase):
+	def test_only_the_kinds_whose_folder_is_unusable_are_refused(self):
+		self.fake.unusable = {COMPANY: {"package": "another device"}}
+		description = self.client.describe()
+		unusable = connector.unusable_kinds(self.client.company(COMPANY))
+		self.assertEqual(unusable, {"package"})
+		self.assertEqual(
+			connector.describe_problems(
+				description, COMPANY, {"package": "p.zip", "other": "a.pdf"}, unusable
+			),
+			["p.zip: the folder of kind 'package' at the connector cannot take a file"],
+		)
+		self.assertEqual(connector.describe_problems(description, COMPANY, {"other": "a.pdf"}, unusable), [])
+
+
+class LimitsTest(TestCase):
+	def test_a_stream_is_read_up_to_the_cap(self):
+		self.assertEqual(connector._read(io.BytesIO(b"{}")), b"{}")
+		with self.assertRaises(connector.ConnectorError):
+			connector._read(io.BytesIO(b"x" * (connector.MAX_ANSWER_BYTES + 1)))
+
+	def test_a_company_the_interface_does_not_name(self):
+		client = connector.Connector(
+			"http://127.0.0.1:9", TOKEN, opener=lambda request, timeout: (200, b"[]")
+		)
+		with self.assertRaises(connector.ConnectorError):
+			client.company("1001_1")
+		with self.assertRaises(connector.ConnectorError):
+			client.company(COMPANY)

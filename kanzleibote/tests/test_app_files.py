@@ -206,6 +206,7 @@ class DataModelTest(TestCase):
 			if field.get("allow_on_submit")
 		}
 		delivery = {"state", "checked_at", "connector_item_id", "mode", "idempotency_key", "reason", "code"}
+		delivery |= {"attempt", "handed_in_at", "retry_count", "retry_since", "history"}
 		self.assertEqual(
 			changeable, {("Handover", "accounting_period")} | {("Handover File", field) for field in delivery}
 		)
@@ -268,7 +269,7 @@ class DataModelTest(TestCase):
 		settings = definitions()["Kanzleibote Settings"]
 		self.assertEqual(settings["issingle"], 1)
 		self.assertEqual(fields(settings)["connector_token"]["fieldtype"], "Password")
-		self.assertEqual(set(rights(settings)), {MANAGER, SYSTEM})
+		self.assertEqual(set(rights(settings)), {SYSTEM})
 		self.assertEqual(hooks.scheduler_events, {"cron": {"*/5 * * * *": ["kanzleibote.delivery.sweep"]}})
 
 	def test_install_migrate_and_removal(self):
