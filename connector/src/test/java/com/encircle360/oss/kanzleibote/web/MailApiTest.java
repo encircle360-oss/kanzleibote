@@ -111,6 +111,8 @@ class MailApiTest {
     assertThat(company.path("site").isNull()).isTrue();
     assertThat(company.path("kinds").get(0).has("folder")).isFalse();
     assertThat(get("/v1/companies").body()).doesNotContain("upload.invalid");
+    assertThat(OpenApiSchema.problems("Description", description)).isEmpty();
+    assertThat(OpenApiSchema.problems("Company", company)).isEmpty();
   }
 
   @Test
@@ -121,12 +123,14 @@ class MailApiTest {
     JsonNode item = JSON.readTree(created.body());
     assertThat(item.path("mode").asString()).isEqualTo("mail");
     assertThat(item.path("state").asString()).isEqualTo("sending");
+    assertThat(OpenApiSchema.problems("Item", item)).isEmpty();
     String id = item.path("id").asString();
 
     outbox().process();
     JsonNode sent = JSON.readTree(get("/v1/companies/" + A + "/items/" + id).body());
     assertThat(sent.path("state").asString()).isEqualTo("accepted");
     assertThat(sent.path("files").get(0).has("attempt_started_at")).isFalse();
+    assertThat(OpenApiSchema.problems("Item", sent)).isEmpty();
 
     assertThat(post(A, "invoice-in", "ER-2026-0041.pdf", Samples.PDF, "mail-1").statusCode())
         .isEqualTo(200);
@@ -166,8 +170,9 @@ class MailApiTest {
 
     outbox().process();
 
-    JsonNode file =
-        JSON.readTree(get("/v1/companies/" + B + "/items/" + id).body()).path("files").get(0);
+    JsonNode refused = JSON.readTree(get("/v1/companies/" + B + "/items/" + id).body());
+    assertThat(OpenApiSchema.problems("Item", refused)).isEmpty();
+    JsonNode file = refused.path("files").get(0);
     assertThat(file.path("state").asString()).isEqualTo("failed");
     assertThat(file.path("reply_code").asInt()).isEqualTo(554);
     assertThat(file.path("reply").asString()).isEqualTo("554 5.6.0 message refused");
