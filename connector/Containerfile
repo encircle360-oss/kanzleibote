@@ -28,7 +28,9 @@ COPY --from=build /src/build/native/nativeCompile/kanzleibote-connector /kanzlei
 # The embedded Tomcat writes its working files below /tmp, which a read-only root file system has
 # to provide as a tmpfs.
 WORKDIR /
-# 1000 is the user of the desktop container, which shares the documents volume.
-USER 1000:1000
+# A user of its own in the group 1000 of the desktop user, with whom it shares the documents
+# volume; as another user it cannot read the desktop processes' files through the shared PID
+# namespace.
+USER 1001:1000
 EXPOSE 8090
 ENTRYPOINT ["/kanzleibote-connector"]

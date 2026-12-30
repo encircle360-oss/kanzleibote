@@ -15,6 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -23,6 +25,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
@@ -63,6 +66,9 @@ public class ItemStore {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final String STATE = "state";
   private static final String RESULT_AT = "result_at";
+  private static final int SHARED_DIRECTORY = 02770;
+  private static final Set<PosixFilePermission> SHARED_FILE =
+      PosixFilePermissions.fromString("rw-rw----");
 
   private final Path root;
   private final Path archive;
@@ -86,8 +92,11 @@ public class ItemStore {
     this.keys = meta.resolve("keys");
     this.targetsFile = meta.resolve("targets.json");
     try {
-      for (Path directory : List.of(staging, items, keys)) {
-        Files.createDirectories(directory);
+      for (Path directory : List.of(meta, staging, items, keys)) {
+        if (!Files.isDirectory(directory)) {
+          Files.createDirectories(directory);
+          shareDirectory(directory);
+        }
       }
     } catch (IOException e) {
       throw new UncheckedIOException("cannot create " + meta, e);
@@ -163,6 +172,7 @@ public class ItemStore {
       setAll(item, FileState.WAITING);
       save(item);
       Files.writeString(keyFile, id);
+      shareFile(keyFile);
       return new Placed(item, true);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
@@ -175,11 +185,14 @@ public class ItemStore {
       throws IOException {
     Path stage = staging.resolve(id);
     Files.createDirectory(stage);
+    shareDirectory(stage);
     List<Path> placed = new ArrayList<>();
     try {
       for (Document document : documents) {
         Path file = stage.resolve(document.name());
         Files.write(file, document.data(), StandardOpenOption.CREATE_NEW);
+        // The link in the watched folder is the same file, so it carries this mode.
+        shareFile(file);
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
           channel.force(true);
         }
@@ -338,6 +351,7 @@ public class ItemStore {
     Path temporary = items.resolve("." + id + ".tmp");
     try {
       Files.writeString(temporary, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(item));
+      shareFile(temporary);
       Files.move(
           temporary,
           items.resolve(id + ".json"),
@@ -346,6 +360,19 @@ public class ItemStore {
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  /**
+   * The connector runs as a user of its own in the group of the upload program's user. What it
+   * creates is set explicitly, whatever the umask, so that the program can read, move and delete
+   * it: folders 2770, so that new entries keep the group, and files 0660.
+   */
+  private static void shareDirectory(Path directory) throws IOException {
+    Files.setAttribute(directory, "unix:mode", SHARED_DIRECTORY);
+  }
+
+  private static void shareFile(Path file) throws IOException {
+    Files.setPosixFilePermissions(file, SHARED_FILE);
   }
 
   /** Takes back the links of a failed placement; a link that stays shows as waiting. */
