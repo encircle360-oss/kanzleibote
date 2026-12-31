@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 31292ad276bdca16f09a1c62db912b6834fbdc7fe7ad5e1d3ef586bf9fea03f8 -->
+<!-- translated from docs/en/user-guide.md sha256 c882c2199022f0d8afd6b4cc767a6ebdd8fb02e9b7373ef9d73d96ed06a5035b -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -154,7 +154,7 @@ Die Sätze der Leseseite sind Englisch, wie in der Dokumentation; der Ausweg dan
 | Zahlung: 1740 Soll 2.500,00 (Anna) und 1.500,00 (Ben), 1200 Haben 4.000,00 | 4.000,00 Soll 1740 gegen 1200 |
 | Abgrenzung: 4120 Soll 10.000,00, 4130 Soll 2.000,00; 1740 Haben 4.000,00 (Anna) und 3.000,00 (Ben), 1741 Haben 2.500,00, 1742 Haben 2.500,00 | mit Verrechnungskonto 1360: 10.000,00 Soll 4120, 2.000,00 Soll 4130, 7.000,00 Haben 1740, 2.500,00 Haben 1741 und 2.500,00 Haben 1742, je gegen 1360; ohne es abgewiesen mit dem Ausweg, eines zu wählen |
 
-Eine Zahlung an einen Mitarbeiter (ein Vorschuss, eine Erstattung) geht ebenso hindurch, wie ein Buchungssatz.
+Eine Zahlung an einen Mitarbeiter (ein Vorschuss, eine Erstattung) geht ebenso hindurch, wie ein Buchungssatz. Ein solcher Eintrag muss auf einem eigenen Konto liegen (Verbindlichkeiten aus Lohn und Gehalt, Forderungen gegen Personal): Auf dem Forderungs- oder Verbindlichkeitskonto, das Kunden oder Lieferanten nutzen und das bei der Kanzlei das Sammelkonto ist, das nur über ihre Personenkonten bebucht wird, wird er mit diesem Ausweg abgewiesen. Als ein solches Konto zählt die App das Standard-Forderungs- und -Verbindlichkeitskonto des Unternehmens, die Konten, die Kunden, Lieferanten und ihre Gruppen für das Unternehmen nennen, und jedes Forderungs- oder Verbindlichkeitskonto, das Einträge eines Kunden oder Lieferanten trägt.
 
 ## Die App entfernen
 

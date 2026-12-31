@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 2662e3cbc73c5eaaa847de09026ad44164af3748a3b1ebe537db1af764482b97 -->
+<!-- translated from CHANGELOG.md sha256 1e36a810cd506fd68084660ed5b8e1809e82f720eaabbe24e51315c92330d7ba -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -9,8 +9,8 @@ Alle nennenswerten Änderungen an Kanzleibote stehen in dieser Datei. Das Format
 
 ### Geändert
 
-- Ein Eintrag mit einer Partei eines anderen Typs als Customer oder Supplier (ein Employee, ein Shareholder) ist ein Eintrag auf seinem Konto selbst, auch auf einem Forderungs- oder Verbindlichkeitskonto, statt einer Abweisung: Lohnbuchungssätze und Zahlungen an Mitarbeiter gehen hinaus, eine Gehaltsabgrenzung über das Verrechnungskonto; die Version der Hauptbuchregel ist 2.
-- Jede Abweisung in einer Übergabe hat einen Code und einen Ausweg; eine Abweisung ohne eigenen Code zeigt den allgemeinen Ausweg.
+- Ein Eintrag mit einer Partei eines anderen Typs als Customer oder Supplier (ein Employee, ein Shareholder) ist ein Eintrag auf seinem Konto selbst, auch auf einem Forderungs- oder Verbindlichkeitskonto, statt einer Abweisung: Lohnbuchungssätze und Zahlungen an Mitarbeiter gehen hinaus, eine Gehaltsabgrenzung über das Verrechnungskonto, und ein solcher Eintrag auf dem Forderungs- oder Verbindlichkeitskonto der Kunden oder Lieferanten bleibt abgewiesen; die Version der Hauptbuchregel ist 2.
+- Jede Abweisung in einer Übergabe hat einen Code und einen Ausweg, die häufigen Dateiabweisungen des Formatpakets eingeschlossen; eine Abweisung ohne eigenen Code zeigt den allgemeinen Ausweg.
 
 ## [0.1.0] - 2026-12-31
 
