@@ -410,13 +410,15 @@ def read(
 	settled_cancellations: Iterable[str] = (),
 	late: Iterable[Mapping] = (),
 	reversed_in: Callable[[list[str]], Mapping[str, Mapping]] | None = None,
+	reversals_out: Callable[[list[str]], Mapping[str, str]] | None = None,
 ) -> ReadResult:
 	"""The input of the hand-over of a company for a period, with notes; HandoverRefused with every problem.
 	handed_over looks up what earlier hand-overs handed over of the vouchers of the period; a voucher handed over
 	keeps the files it went out with, and its cancellation is refused instead of left out. releases gives the
 	reason per voucher ("<doctype> <name>") released without a document image; settled_cancellations names
 	cancelled vouchers whose entries are left out. late gives the late reversals (building.late_reversals), and
-	reversed_in the reversal a submitted hand-over carries of a cancelled voucher whose original this period holds."""
+	reversed_in the reversal a submitted hand-over carries of a cancelled voucher whose original this period holds;
+	reversals_out names the submitted hand-over that carries the reversal of a voucher already, which leaves it out."""
 	date_from, date_to = getdate(date_from), getdate(date_to)
 	chosen = company_settings.read(settings)
 	problems: list[str] = []
@@ -477,6 +479,12 @@ def read(
 		if row.docstatus != 1:
 			original = date_from <= getdate(row.posting_date) <= date_to
 			if record and not original and ref not in settled:
+				carried = reversals_out([ref]).get(ref) if reversals_out else None
+				if carried:
+					notes.append(
+						f"{ref}: its reversal went out in hand-over {carried} already; it is left out of this period"
+					)
+					continue
 				problem = _not_turnable(ref, record, chosen.account_length)
 				if problem:
 					problems.append(problem)

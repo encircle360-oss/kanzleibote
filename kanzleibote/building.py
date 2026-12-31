@@ -300,34 +300,48 @@ def in_regular(company: str, vouchers, exclude: str) -> list[str]:
 	]
 
 
+def reversals_out(company: str, exclude: str):
+	"""The submitted regular or correction hand-over, other than exclude, that carries the reversal of each voucher
+	asked for, ordinary or late."""
+
+	def lookup(refs) -> dict[str, str]:
+		wanted = set(refs)
+		if not wanted:
+			return {}
+		handover = frappe.qb.DocType(HANDOVER)
+		row = frappe.qb.DocType("Handover Voucher")
+		found = (
+			frappe.qb.from_(row)
+			.join(handover)
+			.on(row.parent == handover.name)
+			.select(handover.name, row.voucher_type, row.voucher_no)
+			.where(
+				(handover.docstatus == 1)
+				& (handover.company == company)
+				& (handover.name != exclude)
+				& (handover.purpose.isin([registry.REGULAR, registry.CORRECTION]))
+				& (row.parenttype == HANDOVER)
+				& (row.change_kind.isin(registry.REVERSALS))
+				& (row.voucher_no.isin(sorted(registry.split(ref)[1] for ref in wanted)))
+			)
+			.run(as_dict=True)
+		)
+		return {
+			registry.ref(r.voucher_type, r.voucher_no): r.name
+			for r in found
+			if registry.ref(r.voucher_type, r.voucher_no) in wanted
+		}
+
+	return lookup
+
+
 def reversed_before(company: str, data: dict, exclude: str) -> list[str]:
 	"""A refusal for each reversal of an input, ordinary or late, that a submitted regular or correction hand-over of
 	the company carries already."""
-	wanted = {voucher["source"] for voucher in reading.all_vouchers(data) if voucher.get("reversal")}
-	if not wanted:
-		return []
-	handover = frappe.qb.DocType(HANDOVER)
-	row = frappe.qb.DocType("Handover Voucher")
-	found = (
-		frappe.qb.from_(row)
-		.join(handover)
-		.on(row.parent == handover.name)
-		.select(handover.name, row.voucher_type, row.voucher_no)
-		.where(
-			(handover.docstatus == 1)
-			& (handover.company == company)
-			& (handover.name != exclude)
-			& (handover.purpose.isin([registry.REGULAR, registry.CORRECTION]))
-			& (row.parenttype == HANDOVER)
-			& (row.change_kind.isin(registry.REVERSALS))
-			& (row.voucher_no.isin(sorted(registry.split(source)[1] for source in wanted)))
-		)
-		.run(as_dict=True)
-	)
+	wanted = [voucher["source"] for voucher in reading.all_vouchers(data) if voucher.get("reversal")]
 	return [
-		messages.REVERSAL_IN_HANDOVER.format(registry.ref(r.voucher_type, r.voucher_no), r.name)
-		for r in found
-		if registry.ref(r.voucher_type, r.voucher_no) in wanted
+		messages.REVERSAL_IN_HANDOVER.format(ref, handover)
+		for ref, handover in sorted(reversals_out(company, exclude)(wanted).items())
 	]
 
 
@@ -499,6 +513,7 @@ def build(name: str, company: str) -> None:
 			settled,
 			late_reversals(company, doc.date_from, settled) if doc.purpose == registry.REGULAR else (),
 			reversed_elsewhere(company),
+			reversals_out(company, name),
 		)
 		data = handover_rules.delivered_elsewhere(result.data, settings_doc.routes())
 		vouchers = [registry.split(voucher["source"]) for voucher in reading.all_vouchers(data)]

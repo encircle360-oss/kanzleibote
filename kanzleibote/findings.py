@@ -23,6 +23,7 @@ CODES = (
 	("reversal_refused", r"its reversal is refused", messages.WAY_OUT_REVERSAL_BY_HAND),
 	("late_in_closed_year", r"which a Period Closing Voucher has closed", ""),
 	("late_reversal", r"late reversal;", ""),
+	("reversal_out", r"already; it is left out of this period", ""),
 	("kept", r"this period keeps the rows|goes out again with the rows handed over before", ""),
 	("reversed", r"its rows go out reversed|reverses the voucher handed over before", ""),
 	("no_document_link", r"carry no document link|has no booking row", ""),
