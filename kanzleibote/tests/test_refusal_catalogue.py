@@ -114,7 +114,6 @@ CATALOGUE = {
 	"…: file … is empty": "file_empty",
 	"…: has no document image; attach it, or release the invoice with a reason under releases[…]": "no_image",
 	"…: holds document ids of … periods; this period is …. Test and real document ids are kept in separate state files.": "refused",
-	"…: is an opening entry; the opening balances are taken over by the tax office itself and are not handed over in a period's batch": "opening_entry",
 	"…: is cancelled and only part of it, the original or its reversal, falls into this period. Pass it in settled_cancellations to leave out both, the voucher and its reversal, in every period": "cancelled_across_periods",
 	"…: its files changed since document id … was issued. The document store skips a document whose id it already knows, so the new content would never arrive. Reissue the changed documents to issue a new id (the old document stays in the document store and must be dealt with there), or restore the original files.": "files_changed_since_id",
 	"…: not a state of document ids of format … or …": "refused",

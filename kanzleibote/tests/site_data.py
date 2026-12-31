@@ -47,6 +47,7 @@ ACCOUNTS = (
 	("KB Geldtransit", "1360", "Current Assets", "Asset", ""),
 	("KB Gehälter", "4120", "Indirect Expenses", "Expense", "Expense Account"),
 	("KB Gesetzliche soziale Aufwendungen", "4130", "Indirect Expenses", "Expense", "Expense Account"),
+	("KB Saldenvorträge", "9000", "Current Assets", "Asset", "Temporary"),
 )
 SETTINGS = {
 	"adviser_number": 1001,

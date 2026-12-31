@@ -10,6 +10,7 @@ from unittest import TestCase
 from kanzleibote_format import handover, model
 from kanzleibote_format.errors import HandoverRefused
 
+from kanzleibote import findings
 from kanzleibote import settings as company_settings
 from kanzleibote.ledger_rows import Entry
 from kanzleibote.vouchers import (
@@ -416,10 +417,15 @@ class AssemblyTest(TestCase):
 		)
 		self.assertEqual(data["vouchers"][0]["document_missing_reason"], "Rechnung nur in Papier")
 
-	def test_an_opening_entry_is_refused(self):
-		with self.assertRaises(HandoverRefused) as refused:
-			build_input(journal_entry(is_opening=True))
-		self.assertIn("is an opening entry", refused.exception.problems[0])
+	def test_opening_entries_are_left_out_with_one_note(self):
+		notes: list[str] = []
+		opening = journal_entry(is_opening=True)
+		data = build_input(opening, journal_entry(name="ACC-JV-2026-00002"), notes=notes)
+		self.assertNotIn(opening.ref, [voucher["source"] for voucher in data["vouchers"]])
+		self.assertEqual(data["left_out"], [opening.ref])
+		(note,) = [note for note in notes if "opening" in note]
+		self.assertTrue(note.startswith("1 opening voucher(s)"))
+		self.assertEqual(findings.parse(note, findings.WARNING).code, "opening_left_out")
 
 	def test_a_bill_number_that_does_not_fit_belegfeld_1_gives_a_note(self):
 		notes: list[str] = []
