@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 39dd5b493557846e62eb2f0d8b18214a37999289e3cd06fae006ad8c953defd3 -->
+<!-- translated from docs/en/erpnext.md sha256 49c6a1bf28ebef3cd54bf9ff4d859d0f63336fce0bb6625bbea43bb34d81674e -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -107,7 +107,6 @@ Die Leseseite sammelt jedes Problem und weist die ganze Übergabe ab, mit jedem 
 - eine Kostenstelle ohne Code, wenn die Einstellungen Kostenstellen abbilden;
 - eine innergemeinschaftliche Lieferung, deren Rechnung keine USt-IdNr. eines anderen EU-Mitgliedstaats hat;
 - eine Rechnung ohne Belegbild, außer der Aufrufer gibt sie mit einem Grund frei (`releases`, nach `"<doctype> <name>"`); der Grund geht in die Warnungen der Übergabe. Andere Belege ohne Bild gehen mit Warnung hinaus;
-- eine Eröffnungsbuchung (`is_opening`): die Kanzlei übernimmt die Eröffnungssalden selbst;
 - Hauptbucheinträge eines anderen Belegtyps als der vier ([Was die App nicht unterstützt](#was-die-app-nicht-unterstützt));
 - ein stornierter Beleg, der nicht einfach weggelassen werden kann ([Stornierungen](#stornierungen));
 - ein Unternehmen, dessen Währung nicht EUR ist;
@@ -122,6 +121,10 @@ Jede Abweisung zeigt in der Übergabe einen Code und einen Ausweg; eine Abweisun
 - **Period Closing Voucher**: Seine Einträge werden mit Hinweis ausgelassen, in jedem Zeitraum und nie als später Beleg; die Kanzlei schließt das Jahr in ihrem eigenen Programm ab, daher hält es nichts auf, das Jahr in ERPNext abzuschließen, bevor die Übergabe für Dezember erstellt wird.
 - **Eröffnungsbuchungen**, **andere Parteitypen als Customer und Supplier** auf Forderungs- oder Verbindlichkeitskonten, **Unternehmen in einer anderen Währung** als EUR.
 - Von den Tests nicht abgedeckt: Zahlungen in anderer Währung, Kassenrechnungen eines POS-Profils, Ausbuchungen, Rechnungsabgrenzung und die Zuordnung von Anzahlungen zu Rechnungen; wo ihre Einträge nicht ausgeglichen sind, werden sie abgewiesen.
+
+## Eröffnungsbuchungen
+
+Ein als Eröffnung markierter Beleg (`is_opening`, der Beleg oder einer seiner Einträge) wird aus jeder Übergabe ausgelassen und als *Ausgelassen* geführt, mit einem Hinweis je Übergabe, der nennt, wie viele: Die Kanzlei führt die Eröffnungssalden und die offenen Posten der früheren Jahre in ihren eigenen Büchern. Keine andere Prüfung wird an ihm gemacht, und kein Bild von ihm geht hinaus. Eine Zahlung einer Eröffnungsrechnung geht normal mit dem Belegfeld 1 der Rechnung hinaus. ([Die erste Übergabe nach dem Start der Bücher](anleitung.md#die-erste-übergabe-nach-dem-start-der-bücher))
 
 ## Stornierungen
 

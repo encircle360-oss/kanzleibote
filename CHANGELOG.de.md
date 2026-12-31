@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 1e36a810cd506fd68084660ed5b8e1809e82f720eaabbe24e51315c92330d7ba -->
+<!-- translated from CHANGELOG.md sha256 832cdf54b26df41016e7049a8c7e7d1b949ec905ef21c954f3c7d9aeeed2589f -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +10,8 @@ Alle nennenswerten Änderungen an Kanzleibote stehen in dieser Datei. Das Format
 ### Geändert
 
 - Ein Eintrag mit einer Partei eines anderen Typs als Customer oder Supplier (ein Employee, ein Shareholder) ist ein Eintrag auf seinem Konto selbst, auch auf einem Forderungs- oder Verbindlichkeitskonto, statt einer Abweisung: Lohnbuchungssätze und Zahlungen an Mitarbeiter gehen hinaus, eine Gehaltsabgrenzung über das Verrechnungskonto, und ein solcher Eintrag auf dem Forderungs- oder Verbindlichkeitskonto der Kunden oder Lieferanten bleibt abgewiesen; die Version der Hauptbuchregel ist 2.
+- Als Eröffnung markierte Einträge werden aus jeder Übergabe mit einem Hinweis ausgelassen und als Ausgelassen geführt statt abgewiesen, so dass die erste Übergabe nach dem Start der Bücher in ERPNext hindurchgeht; eine spätere Zahlung einer Eröffnungsrechnung geht normal hinaus.
+- Ein Konto zählt über seine Hauptbucheinträge nur so lange als Konto der Kunden oder Lieferanten, wie diese darauf einen Saldo lassen, und die Abweisung sagt, warum es zählt; eine document.xml, die das Schema des Herstellers verfehlt, hat einen eigenen Ausweg.
 - Jede Abweisung in einer Übergabe hat einen Code und einen Ausweg, die häufigen Dateiabweisungen des Formatpakets eingeschlossen; eine Abweisung ohne eigenen Code zeigt den allgemeinen Ausweg.
 
 ## [0.1.0] - 2026-12-31

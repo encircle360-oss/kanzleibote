@@ -112,6 +112,14 @@ The people of the tax office are website users of the site, never desk users: th
 - **Preferences.** Where the row allows it, the person sets on the page whether the company's batches are locked on import and whether a new regular hand-over of the company is mailed to them. A change of the lock goes through the Tax Adviser Settings, whose history names the person, with a comment that it was set through the page.
 - **Two-factor sign-in.** These users see a company's books, so enforce two-factor sign-in for them: in System Settings turn on Two Factor Authentication and choose the method (an authenticator app, a one-time code by e-mail or SMS), then open the role *Kanzleibote Portal User* (Role list) and tick Two Factor Authentication there. The first sign-in then asks for the second factor, and only a person who passed it reaches the page.
 
+## The first hand-over after starting the books
+
+A company that starts its books in ERPNext at the turn of a year books its opening on the first day of the books: one journal entry with the opening balances and one opening invoice per open customer and supplier item, all marked as opening entries (`is_opening`), for example made with the Opening Invoice Creation Tool. That day is the first day of the first period handed over, and the opening goes out with nothing:
+
+- **Entries marked as opening are not handed over.** The tax office carries the opening balances and the open items of the earlier years in its own books; importing them again would double every balance and every open item. The hand-over leaves them out with one note that names how many vouchers, records each as *Left Out*, and hands over no image of them. A voucher is an opening entry when ERPNext marks it so, whatever its accounts.
+- **A later payment of an opening invoice goes out normally** and carries the opening invoice's number in Belegfeld 1, exactly as for any invoice: a customer invoice's name, a supplier invoice's bill number where it fits the field and its name otherwise. The Opening Invoice Creation Tool names each invoice by the invoice number it is given, so give it the number the tax office's open item carries.
+- **An opening corrected later** (an opening entry dated in a later period, after the annual accounts) is left out the same way, with a row *Left Out*, and is never a late voucher.
+
 ## Late vouchers and late cancellations
 
 A voucher dated in a period that a submitted regular hand-over covers, which no submitted hand-over carries, which no person released and which is not cancelled, is a *late voucher*, whenever it was posted; a cancellation whose reversal is dated in such a period is a *late cancellation*. Neither is lost and neither needs a person:
@@ -153,7 +161,7 @@ The sentences of the read side are English, as in the documentation; the way out
 | Payment: 1740 debit 2,500.00 (Anna) and 1,500.00 (Ben), 1200 credit 4,000.00 | 4,000.00 debit 1740 against 1200 |
 | Accrual: 4120 debit 10,000.00, 4130 debit 2,000.00; 1740 credit 4,000.00 (Anna) and 3,000.00 (Ben), 1741 credit 2,500.00, 1742 credit 2,500.00 | with clearing account 1360: 10,000.00 debit 4120, 2,000.00 debit 4130, 7,000.00 credit 1740, 2,500.00 credit 1741 and 2,500.00 credit 1742, each against 1360; without it refused with the way out to choose one |
 
-A payment entry to an employee (an advance, a refund) goes through the same way, like a journal entry. Such an entry must lie on an account of its own (wages payable, advances to staff): on the receivables or payables account that customers or suppliers use, which at the tax office is the collective account fed only through their personal accounts, it is refused with that way out. The app counts as such an account the company's default receivable and payable account, the accounts named for the company on customers, suppliers and their groups, and every receivable or payable account that carries entries of a customer or supplier.
+A payment entry to an employee (an advance, a refund) goes through the same way, like a journal entry. Such an entry must lie on an account of its own (wages payable, advances to staff): on the receivables or payables account that customers or suppliers use, which at the tax office is the collective account fed only through their personal accounts, it is refused with that way out. The app counts as such an account the company's default receivable and payable account, the accounts named for the company on customers, suppliers and their groups, and every receivable or payable account on which entries of customers or suppliers leave a balance, so that a mistake cancelled since counts no more; the refusal says which of these makes the account count.
 
 ## Removing the app
 

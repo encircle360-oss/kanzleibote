@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 c882c2199022f0d8afd6b4cc767a6ebdd8fb02e9b7373ef9d73d96ed06a5035b -->
+<!-- translated from docs/en/user-guide.md sha256 1e2a4a30f1d8ab22c40e4f1d4c56259be26adfd679a865fd01a8f2eb0933d800 -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -113,6 +113,14 @@ Die Personen der Kanzlei sind Website-Benutzer der Site, nie Desk-Benutzer: Sie 
 - **Einstellungen.** Wo die Zeile es erlaubt, stellt die Person auf der Seite ein, ob die Stapel des Unternehmens beim Import festgeschrieben werden und ob ihr eine neue reguläre Übergabe des Unternehmens gemailt wird. Eine Änderung des Festschreibens geht über die Einstellungen Steuerkanzlei, deren Verlauf die Person nennt, mit einem Kommentar, dass sie über die Seite gesetzt wurde.
 - **Anmeldung mit zweitem Faktor.** Diese Benutzer sehen die Bücher eines Unternehmens, erzwingen Sie für sie daher die Anmeldung mit zweitem Faktor: Schalten Sie in den System Settings die Zwei-Faktor-Authentifizierung ein und wählen Sie das Verfahren (eine Authenticator-App, ein Einmalcode per E-Mail oder SMS), öffnen Sie dann die Rolle *Kanzleibote Portal User* (Rollenliste) und haken Sie dort Two Factor Authentication an. Die erste Anmeldung fragt dann nach dem zweiten Faktor, und nur wer ihn bestanden hat, erreicht die Seite.
 
+## Die erste Übergabe nach dem Start der Bücher
+
+Ein Unternehmen, das seine Bücher zum Jahreswechsel in ERPNext beginnt, bucht seine Eröffnung am ersten Tag der Bücher: einen Buchungssatz mit den Eröffnungssalden und eine Eröffnungsrechnung je offenem Posten eines Kunden oder Lieferanten, alle als Eröffnungsbuchung markiert (`is_opening`), etwa mit dem Opening Invoice Creation Tool erstellt. Dieser Tag ist der erste Tag des ersten übergebenen Zeitraums, und die Eröffnung geht mit nichts hinaus:
+
+- **Als Eröffnung markierte Einträge werden nicht übergeben.** Die Kanzlei führt die Eröffnungssalden und die offenen Posten der früheren Jahre in ihren eigenen Büchern; ein erneuter Import würde jeden Saldo und jeden offenen Posten verdoppeln. Die Übergabe lässt sie mit einem Hinweis aus, der nennt, wie viele Belege, führt jeden als *Ausgelassen* und übergibt kein Bild von ihnen. Ein Beleg ist eine Eröffnungsbuchung, wenn ERPNext ihn so markiert, gleich auf welchen Konten.
+- **Eine spätere Zahlung einer Eröffnungsrechnung geht normal hinaus** und trägt die Nummer der Eröffnungsrechnung in Belegfeld 1, genau wie bei jeder Rechnung: bei einer Kundenrechnung ihren Namen, bei einer Lieferantenrechnung die Rechnungsnummer des Lieferanten, wo sie in das Feld passt, sonst ihren Namen. Das Opening Invoice Creation Tool benennt jede Rechnung nach der Rechnungsnummer, die es erhält; geben Sie ihm daher die Nummer, die der offene Posten der Kanzlei trägt.
+- **Eine später korrigierte Eröffnung** (eine Eröffnungsbuchung in einem späteren Zeitraum, nach dem Jahresabschluss) wird ebenso ausgelassen, mit einer Zeile *Ausgelassen*, und ist nie ein später Beleg.
+
 ## Späte Belege und späte Stornierungen
 
 Ein Beleg, der in einem Zeitraum datiert ist, den eine gebuchte reguläre Übergabe abdeckt, den keine gebuchte Übergabe trägt, den keine Person freigegeben hat und der nicht storniert ist, ist ein *später Beleg*, wann immer er gebucht wurde; eine Stornierung, deren Umkehrung in einem solchen Zeitraum datiert ist, eine *späte Stornierung*. Keiner geht verloren, und keiner braucht eine Person:
@@ -154,7 +162,7 @@ Die Sätze der Leseseite sind Englisch, wie in der Dokumentation; der Ausweg dan
 | Zahlung: 1740 Soll 2.500,00 (Anna) und 1.500,00 (Ben), 1200 Haben 4.000,00 | 4.000,00 Soll 1740 gegen 1200 |
 | Abgrenzung: 4120 Soll 10.000,00, 4130 Soll 2.000,00; 1740 Haben 4.000,00 (Anna) und 3.000,00 (Ben), 1741 Haben 2.500,00, 1742 Haben 2.500,00 | mit Verrechnungskonto 1360: 10.000,00 Soll 4120, 2.000,00 Soll 4130, 7.000,00 Haben 1740, 2.500,00 Haben 1741 und 2.500,00 Haben 1742, je gegen 1360; ohne es abgewiesen mit dem Ausweg, eines zu wählen |
 
-Eine Zahlung an einen Mitarbeiter (ein Vorschuss, eine Erstattung) geht ebenso hindurch, wie ein Buchungssatz. Ein solcher Eintrag muss auf einem eigenen Konto liegen (Verbindlichkeiten aus Lohn und Gehalt, Forderungen gegen Personal): Auf dem Forderungs- oder Verbindlichkeitskonto, das Kunden oder Lieferanten nutzen und das bei der Kanzlei das Sammelkonto ist, das nur über ihre Personenkonten bebucht wird, wird er mit diesem Ausweg abgewiesen. Als ein solches Konto zählt die App das Standard-Forderungs- und -Verbindlichkeitskonto des Unternehmens, die Konten, die Kunden, Lieferanten und ihre Gruppen für das Unternehmen nennen, und jedes Forderungs- oder Verbindlichkeitskonto, das Einträge eines Kunden oder Lieferanten trägt.
+Eine Zahlung an einen Mitarbeiter (ein Vorschuss, eine Erstattung) geht ebenso hindurch, wie ein Buchungssatz. Ein solcher Eintrag muss auf einem eigenen Konto liegen (Verbindlichkeiten aus Lohn und Gehalt, Forderungen gegen Personal): Auf dem Forderungs- oder Verbindlichkeitskonto, das Kunden oder Lieferanten nutzen und das bei der Kanzlei das Sammelkonto ist, das nur über ihre Personenkonten bebucht wird, wird er mit diesem Ausweg abgewiesen. Als ein solches Konto zählt die App das Standard-Forderungs- und -Verbindlichkeitskonto des Unternehmens, die Konten, die Kunden, Lieferanten und ihre Gruppen für das Unternehmen nennen, und jedes Forderungs- oder Verbindlichkeitskonto, auf dem Einträge von Kunden oder Lieferanten einen Saldo lassen, so dass ein inzwischen stornierter Fehler nicht mehr zählt; die Abweisung sagt, welcher dieser Gründe das Konto zählen lässt.
 
 ## Die App entfernen
 

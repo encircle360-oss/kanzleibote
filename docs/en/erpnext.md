@@ -106,7 +106,6 @@ The read side collects every problem and refuses the whole hand-over, naming eac
 - a cost centre without code, when the settings map cost centres;
 - an intra-community supply whose invoice has no VAT id of another EU member state;
 - an invoice without document image, unless the caller releases it with a reason (`releases`, by `"<doctype> <name>"`); the reason goes into the warnings of the hand-over. Other vouchers without image go out with a warning;
-- an opening entry (`is_opening`): the tax office takes over the opening balances itself;
 - ledger entries of a voucher type other than the four ([What the app does not support](#what-the-app-does-not-support));
 - a cancelled voucher that cannot simply be left out ([Cancellations](#cancellations));
 - a company whose currency is not EUR;
@@ -121,6 +120,10 @@ Each refusal shows a code and a way out on the hand-over; a refusal without a co
 - **Period Closing Voucher**: its entries are left out with a note, in every period and never as a late voucher; the tax office closes the year in its own program, so closing the year in ERPNext before December's hand-over is built stops nothing.
 - **Opening entries**, **party types other than Customer and Supplier** on receivable or payable accounts, **companies in another currency** than EUR.
 - Not covered by the tests: payment entries in another currency, POS invoices of a POS profile, write-offs, deferred revenue and the allocation of advances to invoices; where their entries do not balance, they are refused.
+
+## Opening entries
+
+A voucher marked as opening (`is_opening`, the voucher or any of its entries) is left out of every hand-over and recorded as *Left Out*, with one note per hand-over that names how many: the tax office carries the opening balances and the open items of the earlier years in its own books. No other check is made on it, and no image of it goes out. A payment of an opening invoice goes out normally with the invoice's Belegfeld 1. ([The first hand-over after starting the books](user-guide.md#the-first-hand-over-after-starting-the-books))
 
 ## Cancellations
 
