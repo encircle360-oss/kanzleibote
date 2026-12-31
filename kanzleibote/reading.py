@@ -23,6 +23,7 @@ from decimal import Decimal
 
 import frappe
 import kanzleibote_format
+from frappe.query_builder import Field
 from frappe.query_builder.functions import Sum
 from frappe.utils import getdate
 from kanzleibote_format import accounting, batch, document_files, handover, model
@@ -349,7 +350,9 @@ def collective_accounts(company: str) -> dict[str, str]:
 		.groupby(entry.account, entry.voucher_type, entry.voucher_no, entry.party_type, entry.party)
 		.having(balance != 0)
 	)
-	for name in sorted(set(open_items.run(pluck=True))):
+	for name in (
+		frappe.qb.from_(open_items).select(Field("account", table=open_items)).distinct().run(pluck=True)
+	):
 		found[name] = "it carries entries of customers or suppliers"
 	for row in frappe.get_all(
 		"Party Account",

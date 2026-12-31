@@ -77,7 +77,7 @@ CODES = (
 	("no_centre", r"have no centre|neither may be the centre", messages.WAY_OUT_NO_CENTRE),
 	("opening_left_out", r"opening voucher\(s\) left out", ""),
 	("opening_not_first_day", r"is marked as opening but is dated", messages.WAY_OUT_OPENING_RELEASE),
-	("nothing_to_hand_over", r"^nothing to hand over in this period", ""),
+	("nothing_to_hand_over", r"^nothing to hand over in this period|^nothing of this period itself", ""),
 	("opening_cancelled", r"an opening voucher, cancelled; left out", ""),
 	("currency", r"only EUR is handed over", messages.WAY_OUT_CURRENCY),
 	("unsupported_type", r"has ledger entries in the period", messages.WAY_OUT_UNSUPPORTED),
