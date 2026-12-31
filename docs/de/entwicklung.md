@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 e31297eca133453de5f5b40f36d2392bfaa436a658dd33cd6c83e67ef8621d18 -->
+<!-- translated from docs/en/development.md sha256 3ef0e51cae2762d6d974723c91b9285ab269cba373337dc06649e4027a1b32e8 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -42,7 +42,7 @@ Die Benutzeroberfläche hat englische Quelltexte und deutsche Übersetzungen. Di
 
 ## Ein Release
 
-Die App, der Connector und der Desktop teilen eine Version, gesetzt in `kanzleibote/__init__.py` und `connector/build.gradle.kts` (der Desktop nimmt sie aus seinem Build-Argument `VERSION`); das Formatpaket behält eine eigene Version und bleibt per Commit gepinnt, bis es ein Release hat. Ein Release setzt beide auf die neue Version, macht aus dem Abschnitt *Unreleased* beider Changelogs den Abschnitt dieser Version mit ihrem Datum und lässt darüber einen leeren Abschnitt *Unreleased*. Nach dem Merge seines Pull Requests kommt der Tag `v<Version>` auf diesen Commit von `main`. Kein Workflow läuft bei einem Tag, und keiner veröffentlicht etwas: Die App wird mit `bench get-app` vom Tag installiert, und die Images des Desktops und des Connectors werden daraus gebaut.
+Die App, der Connector und der Desktop teilen eine Version, gesetzt in `kanzleibote/__init__.py` und `connector/build.gradle.kts` (der Desktop nimmt sie aus seinem Build-Argument `VERSION`); das Formatpaket behält eine eigene Version, in `format/kanzleibote_format/__init__.py`, und die App pinnt es am Commit, der diese Version setzt. Ein Release setzt beide auf die neue Version, setzt das Formatpaket in einem eigenen Commit auf eine eigene Release-Version, wenn es sich seit seinem letzten Release geändert hat, damit keine Übergabe eine Entwicklungsversion festhält, und setzt den Pin der App auf diesen Commit, macht aus dem Abschnitt *Unreleased* beider Changelogs den Abschnitt dieser Version mit ihrem Datum und lässt darüber einen leeren Abschnitt *Unreleased*. Nach dem Merge seines Pull Requests kommt der Tag `v<Version>` auf diesen Commit von `main`. Kein Workflow läuft bei einem Tag, und keiner veröffentlicht etwas: Die App wird mit `bench get-app` vom Tag installiert, und die Images des Desktops und des Connectors werden daraus gebaut.
 
 ## Eine Änderung
 

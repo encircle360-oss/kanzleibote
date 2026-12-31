@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 571e9eccdf1dcb3698eef383a2e793793adfc1a7cf722236fb36b9a807485a78 -->
+<!-- translated from CHANGELOG.md sha256 c7674accfa3fd33f932a66fd3b163de05c4aabfc00169fd3569e82cb44b701e2 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -12,7 +12,7 @@ Alle nennenswerten Änderungen an Kanzleibote stehen in dieser Datei. Das Format
 ### Hinzugefügt
 
 - Das Repository mit seiner Lizenz, den READMEs auf Englisch und Deutsch mit dem, was Kanzleibote ist und was nicht, den Dokumentationsseiten Überblick, Entwicklung und Haftungsausschluss in beiden Sprachen, den Regeln für Beiträge, den Lintern und den Sicherheitsprüfungen.
-- Das Formatpaket kanzleibote-format in `format/`, für sich installierbar: der Buchungsstapel im DATEV-Format, das Belegpaket mit einer Beleg-ID je Beleg, die einfachen Belegdateien und der Stand der Beleg-IDs, aus dem dokumentierten Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`, dem Holen des Schemas des Herstellers in einen lokalen Cache den Seiten Das Formatpaket (eine Anleitung mit Bildern, die `format/scripts/make_pictures.py` macht), Übergabe und Eingabeformat in beiden Sprachen.
+- Das Formatpaket kanzleibote-format 0.1.0 in `format/`, für sich installierbar und von der App am Commit dieser Version gepinnt: der Buchungsstapel im DATEV-Format, das Belegpaket mit einer Beleg-ID je Beleg, die einfachen Belegdateien und der Stand der Beleg-IDs, aus dem dokumentierten Eingabeformat `kanzleibote-handover/1`, mit der Kommandozeile `check`, `build` und `plain`, dem Holen des Schemas des Herstellers in einen lokalen Cache den Seiten Das Formatpaket (eine Anleitung mit Bildern, die `format/scripts/make_pictures.py` macht), Übergabe und Eingabeformat in beiden Sprachen.
 - Für einen Bestand auf der neuen Version des Belegspeichers baut das Formatpaket den Stapel ohne Belegverknüpfungen neben den einfachen Dateien, und einfache Dateien sind nach der Rechnungsnummer benannt.
 - Der Stand der Beleg-IDs liegt außerhalb des Ausgabeordners, eine Datei je Bestand im Datenordner des Benutzers; er wird mit den neuen IDs als ausstehend vermerkt gespeichert, bevor eine Datei geschrieben wird, und danach bestätigt, ein Bau hält eine Sperre darauf, er verzeichnet jeden übergebenen Beleg, mit oder ohne ID, und er ist nach der optionalen `source` des Belegs geordnet; Stände des Formats `kanzleibote-document-ids/1` werden gelesen und als `/2` zurückgeschrieben.
 - Ein Schreibvorgang entfernt nur die Dateien, die ein früherer Schreibvorgang desselben Zeitraums in den Ordner gelegt hat, und schreibt alle Dateien einer Übergabe oder keine; ein Stand im Ausgabeordner wird abgewiesen.
