@@ -127,7 +127,7 @@ class OpeningTest(HandoverTestCase):
 		self.assertEqual(doc.build_status, "Built", self.findings(doc))
 		self.assertEqual(self.kinds(doc), {opening.name: registry.LEFT_OUT})
 		(note,) = [row for row in self.findings(doc) if row["code"] == "nothing_to_hand_over"]
-		self.assertIn("1 opening voucher(s)", note["text"])
+		self.assertIn("1 voucher(s) left out", note["text"])
 		doc = self.submit(doc)
 		self.assertEqual((doc.docstatus, len(doc.files)), (1, 0), self.findings(doc))
 		with self.assertRaises(frappe.ValidationError) as refused:
@@ -147,6 +147,20 @@ class OpeningTest(HandoverTestCase):
 		february = self.build(self.handover("2026-02-01", "2026-02-28"))
 		self.assertEqual(february.build_status, "Built", self.findings(february))
 		self.assertTrue(json.loads(february.input_json).get("late_vouchers"))
+
+	def test_an_empty_period_with_a_late_voucher_says_that_the_hand_over_carries_earlier_periods(self):
+		site_data.journal_entry(
+			"2026-01-05", [(site_data.account("4970"), 12.5, 0), (site_data.account("1200"), 0, 12.5)]
+		)
+		self.assertEqual(self.submit(self.build(self.handover("2026-01-01", "2026-01-31"))).docstatus, 1)
+		site_data.journal_entry(
+			"2026-01-12", [(site_data.account("4970"), 12.5, 0), (site_data.account("1200"), 0, 12.5)]
+		)
+		february = self.build(self.handover("2026-02-01", "2026-02-28"))
+		self.assertEqual(february.build_status, "Built", self.findings(february))
+		(note,) = [row for row in self.findings(february) if row["code"] == "nothing_to_hand_over"]
+		self.assertTrue(note["text"].startswith("nothing of this period itself"), note)
+		self.assertTrue(self.submit(february).files)
 
 	def test_a_cancelled_opening_voucher_is_named_so(self):
 		site_data.journal_entry(
