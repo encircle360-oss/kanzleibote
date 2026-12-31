@@ -57,7 +57,7 @@ CATALOGUE = {
 	"duplicate voucher id …": "refused",
 	"entry …: account … has no account number of at most … digits (it has …); set its account number in the chart of accounts": "account_number",
 	"entry …: cost centre … has no KOST1 code in the settings' cost_centers": "cost_centre",
-	"entry …: … … is booked on …, the receivable or payable account of the customers or suppliers, which the tax office feeds only through their personal accounts": "collective_account",
+	"entry …: … … is booked on …, the receivable or payable account of the customers or suppliers (…), which the tax office feeds only through their personal accounts": "collective_account",
 	"entry …: … … is no debtor or creditor number; the name of the party must be its number of … digits (account length + 1)": "party_number",
 	"entry …: … … is outside the … numbers of …, … to …; rename it to a … number": "party_number",
 	"give 'date_from' and 'date_to', or use a period label of the form YYYY-MM": "refused",

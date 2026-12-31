@@ -6,6 +6,7 @@ import json
 
 import frappe
 
+from kanzleibote import reading
 from kanzleibote.tests import site_data
 from kanzleibote.tests.test_handover import HandoverTestCase
 
@@ -146,3 +147,26 @@ class PayrollTest(HandoverTestCase):
 		self.assertIn(
 			"collective_account", [row["code"] for row in self.findings(doc) if mixed.name in row["voucher"]]
 		)
+
+	def test_a_cancelled_supplier_entry_on_the_wages_account_does_not_count_it_as_collective(self):
+		mistake = self.payroll(
+			"2026-09-02", [("1740", 0, 80, ("Supplier", site_data.SUPPLIER)), ("4930", 80, 0, "")]
+		)
+		mistake.reload()
+		mistake.cancel()
+		self.assertNotIn(site_data.account("1740"), reading.collective_accounts(site_data.COMPANY))
+		anna = site_data.employee("Anna")
+		payment = self.payroll("2026-10-28", [("1740", 900, 0, anna), ("1200", 0, 900, "")])
+		doc = self.build(self.handover("2026-10-01", "2026-10-31"))
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		self.assertEqual(self.bookings(doc, payment), [("900.00", "S", "1740", "1200")])
+
+	def test_an_open_supplier_balance_on_the_wages_account_counts_it_and_says_why(self):
+		self.payroll("2026-11-02", [("1740", 0, 80, ("Supplier", site_data.SUPPLIER)), ("4930", 80, 0, "")])
+		anna = site_data.employee("Anna")
+		payment = self.payroll("2026-11-28", [("1740", 900, 0, anna), ("1200", 0, 900, "")])
+		doc = self.build(self.handover("2026-11-01", "2026-11-30"))
+		self.assertEqual(doc.build_status, "Refused")
+		(refusal,) = [row for row in self.findings(doc) if payment.name in row["voucher"]]
+		self.assertEqual(refusal["code"], "collective_account")
+		self.assertIn("carries a balance of customers or suppliers", refusal["detail"])

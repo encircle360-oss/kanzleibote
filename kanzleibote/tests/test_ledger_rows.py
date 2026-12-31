@@ -706,14 +706,15 @@ class CollectiveAccountTest(TestCase):
 		result = ledger_rows.rows(
 			[other("GL1", "1600", "HR-EMP-00001", credit="50.00"), entry("GL2", "4930", debit="50.00")],
 			SETTINGS,
-			collective=frozenset({"Account 1600"}),
+			collective={"Account 1600": "the company's default payable account"},
 		)
 		self.assertIn("customers or suppliers", result.problems[0])
+		self.assertIn("(the company's default payable account)", result.problems[0])
 
 	def test_an_employee_on_an_account_of_its_own_is_a_row(self):
 		result = ledger_rows.rows(
 			[other("GL1", "1740", "HR-EMP-00001", credit="50.00"), entry("GL2", "4930", debit="50.00")],
 			SETTINGS,
-			collective=frozenset({"Account 1600"}),
+			collective={"Account 1600": "the company's default payable account"},
 		)
 		self.assertEqual(result.rows, [Row(D("50.00"), "S", "4930", "1740")])
