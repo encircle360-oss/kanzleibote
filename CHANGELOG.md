@@ -6,6 +6,8 @@ All notable changes to Kanzleibote are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-31
+
 ### Added
 
 - The repository with its licence, the READMEs in English and German with what Kanzleibote is and is not, the documentation pages Overview, Development and Disclaimer in both languages, the rules for contributions, the linters and the security checks.

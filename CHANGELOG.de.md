@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 8ddf7215d2fd3bbcd8c644c33a33a94ef82c6eeebcac7797c74fab9983f96213 -->
+<!-- translated from CHANGELOG.md sha256 571e9eccdf1dcb3698eef383a2e793793adfc1a7cf722236fb36b9a807485a78 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,8 @@
 Alle nennenswerten Änderungen an Kanzleibote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-31
 
 ### Hinzugefügt
 
