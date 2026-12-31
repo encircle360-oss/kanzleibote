@@ -1,0 +1,113 @@
+"""Payroll on a site with ERPNext: entries with an Employee on a payable account are entries on that account itself,
+since an employee has no personal account at the tax office; a salary accrual with several accounts on both sides
+goes through the clearing account and is refused without it, with its way out."""
+
+import json
+
+import frappe
+
+from kanzleibote.tests import site_data
+from kanzleibote.tests.test_handover import HandoverTestCase
+
+
+def setUpModule():
+	site_data.make()
+
+
+class PayrollTest(HandoverTestCase):
+	def payroll(self, day: str, lines: list[tuple[str, float, float, str]]):
+		"""A Journal Entry of lines (account number, debit, credit, employee or "")."""
+		document = frappe.get_doc(
+			{
+				"doctype": "Journal Entry",
+				"company": site_data.COMPANY,
+				"posting_date": day,
+				"voucher_type": "Journal Entry",
+				"user_remark": "Gehaelter Beispiel",
+				"accounts": [
+					{
+						"account": site_data.account(number),
+						"debit_in_account_currency": debit,
+						"credit_in_account_currency": credit,
+						"cost_center": site_data.cost_center(),
+						**({"party_type": "Employee", "party": person} if person else {}),
+					}
+					for number, debit, credit, person in lines
+				],
+			}
+		).insert(ignore_permissions=True)
+		document.submit()
+		return document
+
+	def bookings(self, doc, voucher) -> list[tuple[str, str, str, str]]:
+		return sorted(
+			(b["amount"], b["side"], b["account"], b["contra_account"])
+			for b in json.loads(doc.input_json)["bookings"]
+			if b["voucher"].endswith(voucher.name)
+		)
+
+	def test_the_salary_payment_of_two_employees_is_one_row_on_the_payable_account(self):
+		anna, ben = site_data.employee("Anna"), site_data.employee("Ben")
+		payment = self.payroll(
+			"2026-05-28", [("1740", 2500, 0, anna), ("1740", 1500, 0, ben), ("1200", 0, 4000, "")]
+		)
+		doc = self.build(self.handover("2026-05-01", "2026-05-31"))
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		self.assertEqual(self.bookings(doc, payment), [("4000.00", "S", "1740", "1200")])
+
+	def test_a_salary_accrual_needs_the_clearing_account(self):
+		anna, ben = site_data.employee("Anna"), site_data.employee("Ben")
+		accrual = self.payroll(
+			"2026-06-30",
+			[
+				("4120", 10000, 0, ""),
+				("4130", 2000, 0, ""),
+				("1740", 0, 4000, anna),
+				("1740", 0, 3000, ben),
+				("1741", 0, 2500, ""),
+				("1742", 0, 2500, ""),
+			],
+		)
+		doc = self.build(self.handover("2026-06-01", "2026-06-30"))
+		self.assertEqual(doc.build_status, "Refused")
+		(refusal,) = [row for row in self.findings(doc) if accrual.name in row["voucher"]]
+		self.assertEqual(refusal["code"], "no_centre")
+		self.assertTrue(refusal["way_out"])
+		frappe.db.set_value("Tax Adviser Settings", site_data.COMPANY, "clearing_account", site_data.account("1360"))
+		doc = self.build(doc)
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		self.assertEqual(
+			self.bookings(doc, accrual),
+			sorted(
+				[
+					("10000.00", "S", "4120", "1360"),
+					("2000.00", "S", "4130", "1360"),
+					("7000.00", "H", "1740", "1360"),
+					("2500.00", "H", "1741", "1360"),
+					("2500.00", "H", "1742", "1360"),
+				]
+			),
+		)
+
+	def test_a_payment_to_an_employee_goes_through_like_a_journal_entry(self):
+		anna = site_data.employee("Anna")
+		payment = frappe.get_doc(
+			{
+				"doctype": "Payment Entry",
+				"payment_type": "Pay",
+				"company": site_data.COMPANY,
+				"posting_date": "2026-07-15",
+				"party_type": "Employee",
+				"party": anna,
+				"paid_from": site_data.account("1200"),
+				"paid_to": site_data.account("1740"),
+				"paid_amount": 300,
+				"received_amount": 300,
+				"reference_no": "KB-VORSCHUSS-1",
+				"reference_date": "2026-07-15",
+			}
+		).insert(ignore_permissions=True)
+		payment.submit()
+		doc = self.build(self.handover("2026-07-01", "2026-07-31"))
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		self.assertEqual(self.bookings(doc, payment), [("300.00", "S", "1740", "1200")])

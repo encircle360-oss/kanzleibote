@@ -353,7 +353,7 @@ class LateReversalTest(LateBase):
 		self.assertEqual(self.submit(september).docstatus, 1)
 		october = self.submit(october)
 		self.assertEqual(october.docstatus, 0)
-		(refused,) = [row["text"] for row in self.findings(october) if september.name in row["text"]]
+		(refused,) = [row["detail"] for row in self.findings(october) if september.name in row["detail"]]
 		self.assertIn("build this hand-over again", refused)
 		october = self.build(october)
 		self.assertNotIn(invoice.name, [row.voucher_no for row in october.vouchers])
@@ -377,7 +377,7 @@ class LateReversalTest(LateBase):
 		september = self.submit(september)
 		self.assertEqual(september.docstatus, 0)
 		self.assertTrue(
-			[row for row in self.findings(september) if "build this hand-over again" in row["text"]]
+			[row for row in self.findings(september) if "build this hand-over again" in row["detail"]]
 		)
 
 	def test_a_period_built_again_after_the_late_reversal_went_out_leaves_the_reversal_out(self):

@@ -174,3 +174,73 @@ class TableTest(TestCase):
 				("Sales Invoice", "A-3", findings.SETTLED_CANCELLATION),
 			],
 		)
+
+
+# One sentence of each kind the app refuses with, as the read side, the ledger rule, the build and the submit write
+# them; a new kind of refusal belongs here with its code.
+REFUSALS = {
+	"Sales Invoice A-1: has no document image; attach it, or release the invoice with a reason under "
+	"releases['Sales Invoice A-1']": "no_image",
+	"Sales Invoice A-1: books on an account the settings list for intra-community supplies, but the invoice's tax id "
+	"'DE123' is no VAT id of another EU member state": "intra_community",
+	"Journal Entry J-1: is an opening entry; the opening balances are taken over by the tax office itself and are not "
+	"handed over in a period's batch": "opening_entry",
+	"Journal Entry J-1: entry GL-1: Customer 'Muster AG' is no debtor or creditor number; the name of the party must "
+	"be its number of 5 digits (account length + 1)": "party_number",
+	"Journal Entry J-1: entry GL-1: Supplier 10001 is outside the creditor numbers of SKR03, 70000 to 99999; rename "
+	"it to a creditor number": "party_number",
+	"Journal Entry J-1: entry GL-1: account '1740 - Lohn' has no account number of at most 4 digits (it has "
+	"'17400'); set its account number in the chart of accounts": "account_number",
+	"Journal Entry J-1: entry GL-1: cost centre 'Main - KB' has no KOST1 code in the settings' cost_centers": (
+		"cost_centre"
+	),
+	"Sales Invoice A-1: accounts 8400 are automatic accounts in the adviser's chart; ERPNext books the tax "
+	"explicitly, so the import would compute it a second time. Make them accounts without automatic function at the "
+	"tax office, or allow tax key 40 in the settings": "automatic_account",
+	"Journal Entry J-1: debit 10.00 and credit 9.00 of the entries are not equal": "unbalanced",
+	"Journal Entry J-1: its entries are on two parties; neither may be the centre, since the other's invoice "
+	"reference would be lost. Give a clearing_account in the settings, through which each party keeps its own "
+	"reference": "no_centre",
+	"Journal Entry J-1: its entries have no centre: no single party, no single bank or cash account and no entry "
+	"that alone forms one side. Give a clearing_account in the settings, or allow the pairing in order with "
+	"pairing_fallback: greedy": "no_centre",
+	"Stock Entry S-1: has ledger entries in the period 2026-09; stock vouchers of perpetual inventory are not handed "
+	"over; the app supports bookkeeping without it": "unsupported_type",
+	"company Muster GmbH: its currency is 'USD'; only EUR is handed over": "currency",
+	"Sales Invoice A-1: was handed over in period 2026-10 and is cancelled since; its reversal is in this period. "
+	"A cancellation after a hand-over goes out as a correction, which is not built yet. Book the reversal at the "
+	"tax office by hand and pass the voucher in settled_cancellations to leave its entries out": (
+		"cancelled_after_handover"
+	),
+	"Sales Invoice A-1: is cancelled and only part of it, the original or its reversal, falls into this period. "
+	"Pass it in settled_cancellations to leave out both, the voucher and its reversal, in every period": (
+		"cancelled_across_periods"
+	),
+	"Sales Invoice A-1: went out in hand-over KBM-2026-10 with account length 5, and the batch its reversal would go "
+	"into has account length 4; its reversal is refused, since its rows cannot be turned around as the tax office "
+	"has them": "reversal_refused",
+	"settings: 'client_number' must be an integer 1..99999": "settings",
+	messages.CORRECTION_NOT_BUILT: "correction",
+	messages.CHANGED_SINCE_BUILD: "changed",
+	messages.FILES_CHANGED.format("Sales Invoice A-1"): "changed",
+	messages.IN_REGULAR_HANDOVER.format("Sales Invoice A-1", "KBM-2026-10"): "in_regular_handover",
+	messages.REVERSAL_IN_HANDOVER.format("Sales Invoice A-1", "KBM-2026-10"): "reversal_in_handover",
+	messages.CONNECTOR_REFUSES.format("the connector does not allow company 1001-7"): "connector",
+	messages.BUILD_FAILED: "failed",
+}
+
+
+class RefusalCatalogueTest(TestCase):
+	def test_every_refusal_has_its_code_and_a_way_out(self):
+		for sentence, code in REFUSALS.items():
+			with self.subTest(code=code):
+				(row,) = findings.table(problems=[sentence])
+				self.assertEqual(row["code"], code)
+				self.assertNotEqual(row["code"], "note")
+				self.assertTrue(row["way_out"], row)
+
+	def test_a_refusal_nobody_named_falls_back_to_the_generic_way_out(self):
+		(row,) = findings.table(problems=["Journal Entry J-9: something new went wrong"])
+		self.assertEqual((row["code"], row["way_out"]), ("refused", messages.WAY_OUT_REFUSED))
+		(row,) = findings.table(warnings=["Journal Entry J-9: something worth knowing"])
+		self.assertEqual((row["code"], row["way_out"]), ("note", ""))

@@ -7,7 +7,7 @@ by hand."""
 from decimal import Decimal
 from unittest import TestCase
 
-from kanzleibote import ledger_rows
+from kanzleibote import findings, ledger_rows
 from kanzleibote.ledger_rows import Entry, Row
 from kanzleibote.settings import Settings
 
@@ -490,20 +490,6 @@ class LedgerNumberTest(TestCase):
 				self.assertIn("no debtor or creditor number", result.problems[0])
 				self.assertIn("5 digits (account length + 1)", result.problems[0])
 
-	def test_a_party_of_another_type_on_a_payable_account_is_refused(self):
-		result = rows(
-			party(
-				"GL1",
-				"HR-EMP-0001",
-				credit="1.00",
-				party_type="Employee",
-				account_type="Payable",
-				root_type="Liability",
-			),
-			entry("GL2", "4660", debit="1.00"),
-		)
-		self.assertIn("party type 'Employee'", result.problems[0])
-
 	def test_a_missing_or_too_long_account_number_is_refused(self):
 		result = rows(entry("GL1", "", debit="1.00"), entry("GL2", "12000", credit="1.00"))
 		self.assertEqual(result.rows, [])
@@ -600,3 +586,91 @@ class RefusalTest(TestCase):
 		]
 		for entries in cases:
 			self.assertFalse(any(row.account == row.contra_account for row in rows(*entries).rows))
+
+
+def other(name, number, party_name, debit="0", credit="0", party_type="Employee", account_type="Payable"):
+	"""An entry with a party of a type that has no personal account at the tax office."""
+	return Entry(
+		name,
+		f"Account {number}",
+		number,
+		D(debit),
+		D(credit),
+		party_type,
+		party_name,
+		account_type,
+		"Liability" if account_type == "Payable" else "Asset",
+	)
+
+
+class OtherPartiesTest(TestCase):
+	def test_the_rule_version_names_the_rule_with_other_parties_on_their_accounts(self):
+		self.assertEqual(ledger_rows.RULE_VERSION, "2")
+
+	def test_an_employee_on_a_payable_account_is_a_row_on_the_account_itself(self):
+		result = rows(other("GL1", "1740", "HR-EMP-00001", debit="2500.00"), bank("GL2", credit="2500.00"))
+		self.assertEqual(result.problems, [])
+		self.assertEqual(result.rows, [Row(D("2500.00"), "S", "1740", "1200")])
+
+	def test_the_salary_payment_of_several_employees_is_one_row(self):
+		result = rows(
+			other("GL1", "1740", "HR-EMP-00001", debit="2500.00"),
+			other("GL2", "1740", "HR-EMP-00002", debit="3000.00"),
+			other("GL3", "1740", "HR-EMP-00003", debit="1500.00"),
+			bank("GL4", credit="7000.00"),
+		)
+		self.assertEqual(result.rows, [Row(D("7000.00"), "S", "1740", "1200")])
+
+	def accrual(self, settings=SETTINGS):
+		return rows(
+			entry("GL1", "4120", debit="10000.00", root_type="Expense"),
+			entry("GL2", "4130", debit="2000.00", root_type="Expense"),
+			other("GL3", "1740", "HR-EMP-00001", credit="4000.00"),
+			other("GL4", "1740", "HR-EMP-00002", credit="3000.00"),
+			entry("GL5", "1741", credit="2500.00", root_type="Liability"),
+			entry("GL6", "1742", credit="2500.00", root_type="Liability"),
+			settings=settings,
+		)
+
+	def test_a_salary_accrual_goes_through_the_clearing_account(self):
+		result = self.accrual(changed(clearing_account="1360"))
+		self.assertEqual(result.problems, [])
+		self.assertEqual(
+			sorted(result.rows, key=lambda row: row.account),
+			[
+				Row(D("7000.00"), "H", "1740", "1360"),
+				Row(D("2500.00"), "H", "1741", "1360"),
+				Row(D("2500.00"), "H", "1742", "1360"),
+				Row(D("10000.00"), "S", "4120", "1360"),
+				Row(D("2000.00"), "S", "4130", "1360"),
+			],
+		)
+
+	def test_a_salary_accrual_without_clearing_account_is_refused_with_its_way_out(self):
+		result = self.accrual()
+		self.assertEqual(result.rows, [])
+		(problem,) = result.problems
+		row = findings.parse(problem, findings.REFUSAL)
+		self.assertEqual(row.code, "no_centre")
+		self.assertTrue(row.way_out)
+
+	def test_an_employee_advance_and_a_shareholder_are_rows_on_their_accounts(self):
+		result = rows(
+			other("GL1", "1530", "HR-EMP-00001", debit="500.00", account_type="Receivable"),
+			bank("GL2", credit="500.00"),
+		)
+		self.assertEqual(result.rows, [Row(D("500.00"), "S", "1530", "1200")])
+		result = rows(
+			other("GL1", "1755", "Gesellschafter A", credit="1000.00", party_type="Shareholder"),
+			bank("GL2", debit="1000.00"),
+		)
+		self.assertEqual(result.rows, [Row(D("1000.00"), "H", "1755", "1200")])
+
+	def test_an_employee_on_an_account_without_a_general_ledger_number_is_refused(self):
+		result = rows(other("GL1", "17400", "HR-EMP-00001", debit="1.00"), bank("GL2", credit="1.00"))
+		self.assertIn("has no account number of at most 4 digits", result.problems[0])
+		self.assertEqual(findings.parse(result.problems[0], findings.REFUSAL).code, "account_number")
+
+	def test_customers_and_suppliers_keep_their_personal_accounts(self):
+		result = rows(party("GL1", "70001", credit="119.00"), entry("GL2", "4930", debit="119.00"))
+		self.assertEqual(result.rows, [Row(D("119.00"), "S", "4930", "70001")])
