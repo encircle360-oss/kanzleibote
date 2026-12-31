@@ -39,6 +39,7 @@ CODES = (
 		messages.WAY_OUT_CANCELLED_ACROSS_PERIODS,
 	),
 	("immutable_ledger", r"the immutable ledger is off", messages.WAY_OUT_IMMUTABLE_LEDGER),
+	("schema_invalid", r"fails the vendor's schema", messages.WAY_OUT_SCHEMA_INVALID),
 	("schema_missing", r"cannot be checked against the vendor's schema", messages.WAY_OUT_SCHEMA),
 	("in_regular_handover", r"is in the submitted regular hand-over", messages.WAY_OUT_IN_REGULAR),
 	("changed", r"changed since the last build", messages.WAY_OUT_CHANGED),
