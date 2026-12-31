@@ -129,7 +129,6 @@ WAY_OUT_COST_CENTRE = (
 WAY_OUT_AUTOMATIC = "Have the tax office make these accounts accounts without automatic function, or set Rows on Automatic Accounts to Tax Key 40 in the Tax Adviser Settings, then build again."
 WAY_OUT_UNBALANCED = "Correct the voucher in ERPNext (cancel and amend it) so that its ledger entries balance, then build again."
 WAY_OUT_NO_CENTRE = "Choose a Clearing Account in the Tax Adviser Settings, or set Voucher Without Centre to In Order, then build again."
-WAY_OUT_OPENING = "Date the opening entry before the first period that is handed over, so that it lies outside every hand-over; the tax office carries the opening balances itself, and the app offers no release for an opening entry inside a period it hands over."
 WAY_OUT_CURRENCY = "Only a company whose default currency is EUR is handed over."
 WAY_OUT_UNSUPPORTED = "Cancel the voucher, or book it as a voucher type the app hands over (sales or purchase invoice, payment entry, journal entry), then build again."
 WAY_OUT_VAT_ID = "Enter the customer's VAT id of another EU member state on the invoice, or book it on an account the settings do not list for intra-community supplies, then build again."
@@ -250,7 +249,6 @@ TEXTS = (
 	WAY_OUT_AUTOMATIC,
 	WAY_OUT_UNBALANCED,
 	WAY_OUT_NO_CENTRE,
-	WAY_OUT_OPENING,
 	WAY_OUT_CURRENCY,
 	WAY_OUT_UNSUPPORTED,
 	WAY_OUT_VAT_ID,

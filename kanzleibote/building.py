@@ -349,6 +349,9 @@ def add_late_vouchers(
 			only=group["vouchers"],
 			collective=collective,
 		)
+		left_out = late.data.get("left_out") or []
+		if left_out:
+			result.data["left_out"] = sorted({*(result.data.get("left_out") or []), *left_out})
 		if not late.data["vouchers"]:
 			continue
 		late.notes[:] = [note for note in late.notes if not note.endswith(QUIETLY_LEFT_OUT)]

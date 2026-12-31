@@ -74,7 +74,7 @@ CODES = (
 	("automatic_account", r"are automatic accounts in the adviser's chart", messages.WAY_OUT_AUTOMATIC),
 	("unbalanced", r"of the entries are not equal", messages.WAY_OUT_UNBALANCED),
 	("no_centre", r"have no centre|neither may be the centre", messages.WAY_OUT_NO_CENTRE),
-	("opening_entry", r"is an opening entry", messages.WAY_OUT_OPENING),
+	("opening_left_out", r"opening voucher\(s\) left out", ""),
 	("currency", r"only EUR is handed over", messages.WAY_OUT_CURRENCY),
 	("unsupported_type", r"has ledger entries in the period", messages.WAY_OUT_UNSUPPORTED),
 	("intra_community", r"is no VAT id of another EU member state", messages.WAY_OUT_VAT_ID),

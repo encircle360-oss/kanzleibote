@@ -63,6 +63,10 @@ def period_label(date_from: date, date_to: date) -> str:
 
 REVERSAL_TEXT = "Storno"
 NETS_TO_ZERO = "its ledger entries net to zero; nothing to hand over"
+OPENINGS_LEFT_OUT = (
+	"{0} opening voucher(s) left out ({1}): the tax office carries the opening balances and the open items of the "
+	"earlier years in its own books, so entries marked as opening are not handed over"
+)
 # What a reversal leaves out of its original: the files it links instead, and the due date of an invoice it cancels.
 NOT_REVERSED = ("file", "attachments", "due_date", "document_missing_reason", "keeps_document")
 FILE_KEYS = ("file", "attachments", "document_missing_reason")
@@ -225,13 +229,11 @@ def handover_input(
 	voucher_inputs: list[dict] = []
 	bookings: list[dict] = []
 	nets_to_zero: list[str] = []
+	openings: list[str] = []
 	for facts in vouchers:
 		where = facts.ref
 		if facts.is_opening:
-			problems.append(
-				f"{where}: is an opening entry; the opening balances are taken over by the tax office itself and are "
-				"not handed over in a period's batch"
-			)
+			openings.append(where)
 			continue
 		result = ledger_rows.rows(list(facts.entries), settings, collective)
 		problems += [f"{where}: {problem}" for problem in result.problems]
@@ -304,13 +306,16 @@ def handover_input(
 			{"voucher": where, **booking}
 			for booking in _voucher_rows(facts, found, settings, references, problems)
 		]
+	if openings:
+		notes.append(OPENINGS_LEFT_OUT.format(len(openings), ", ".join(openings)))
 	if problems:
 		raise HandoverRefused(problems)
 	for voucher, rows in linked:
 		voucher_inputs.append(voucher)
 		bookings += rows
 	label = period_label(date_from, date_to)
-	extra = {"left_out": nets_to_zero} if nets_to_zero else {}
+	left_out = [*openings, *nets_to_zero]
+	extra = {"left_out": left_out} if left_out else {}
 	return {
 		**extra,
 		"format": INPUT_FORMAT,

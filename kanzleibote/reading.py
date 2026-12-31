@@ -599,7 +599,15 @@ def read(
 		is_opening = row.get("is_opening") == "Yes" or any(entry.is_opening == "Yes" for entry in rows)
 		recorded = list((record or {}).get("sha256") or []) if (record or {}).get("document_id") else []
 		found.append(
-			facts(doctype, row, entries, files.get((doctype, name), []), recorded, notes, is_opening)
+			facts(
+				doctype,
+				row,
+				entries,
+				files.get((doctype, name), []),
+				recorded,
+				[] if is_opening else notes,
+				is_opening,
+			)
 		)
 	try:
 		data = handover_input(
