@@ -119,6 +119,39 @@ WAY_OUT_CONNECTOR = (
 	"another route in the Tax Adviser Settings; then build again."
 )
 WAY_OUT_FAILED = "The Error Log of the site holds the details; build again once the cause is removed."
+WAY_OUT_PARTY_NUMBER = "Rename the customer or supplier in ERPNext to its debtor or creditor number at the tax office, then build again."
+WAY_OUT_ACCOUNT_NUMBER = (
+	"Give the account its number of the tax office's chart in ERPNext's chart of accounts, then build again."
+)
+WAY_OUT_COST_CENTRE = (
+	"Give the cost centre its KOST1 code under Cost Centres in the Tax Adviser Settings, then build again."
+)
+WAY_OUT_AUTOMATIC = "Have the tax office make these accounts accounts without automatic function, or set Rows on Automatic Accounts to Tax Key 40 in the Tax Adviser Settings, then build again."
+WAY_OUT_UNBALANCED = "Correct the voucher in ERPNext (cancel and amend it) so that its ledger entries balance, then build again."
+WAY_OUT_NO_CENTRE = "Choose a Clearing Account in the Tax Adviser Settings, or set Voucher Without Centre to In Order, then build again."
+WAY_OUT_OPENING = "Date the opening entry before the first period that is handed over, so that it lies outside every hand-over; the tax office carries the opening balances itself, and the app offers no release for an opening entry inside a period it hands over."
+WAY_OUT_CURRENCY = "Only a company whose default currency is EUR is handed over."
+WAY_OUT_UNSUPPORTED = "Cancel the voucher, or book it as a voucher type the app hands over (sales or purchase invoice, payment entry, journal entry), then build again."
+WAY_OUT_VAT_ID = "Enter the customer's VAT id of another EU member state on the invoice, or book it on an account the settings do not list for intra-community supplies, then build again."
+WAY_OUT_CORRECTION = "Book the change at the tax office by hand."
+WAY_OUT_BUILD_AGAIN = "Build this hand-over again; the build leaves out what went out elsewhere."
+WAY_OUT_FILE_NOT_FOUND = "The file of the voucher is missing on the server: attach it to the voucher again in ERPNext, then build again."
+WAY_OUT_FILE_TYPE = (
+	"Attach the document in a type the document store takes (PDF, for example) instead, then build again."
+)
+WAY_OUT_FILE_EMPTY = "The attached file is empty: attach the document again in ERPNext, then build again."
+WAY_OUT_FILE_TOO_LARGE = "Attach the document as a smaller file of at most 20 MB (a scan at a lower resolution, for example), then build again."
+WAY_OUT_NOT_A_PDF = (
+	"The file is named .pdf but holds something else: attach the real PDF of the document, then build again."
+)
+WAY_OUT_TOO_MANY_FILES = "Attach fewer files to the voucher: join the pages into one PDF, then build again."
+WAY_OUT_DATE_OUTSIDE = "A row of the voucher is dated outside the hand-over's period: check the voucher's posting date in ERPNext, then build again."
+WAY_OUT_DUPLICATE_SOURCE = "Two vouchers of the hand-over name the same voucher of ERPNext: build again; if it stays, look at the two vouchers named."
+WAY_OUT_STATE_MISSING = "The registry holds no document id of the voucher this one reverses or keeps: book it at the tax office by hand."
+WAY_OUT_LEGACY_ENTRY = "The registry holds an older entry of the voucher with other files: compare them with the document the tax office has; the app offers no way to correct that entry."
+WAY_OUT_FILES_SINCE_ID = "Restore the files the voucher went out with in ERPNext, then build again; a changed document reaches the tax office only as a correction, which is not built yet."
+WAY_OUT_COLLECTIVE = "Book wages, advances and other balances of parties that are no customers or suppliers on an account of their own, not on the receivables or payables account of customers and suppliers; then build again."
+WAY_OUT_REFUSED = "Read the sentence: it names the voucher and the cause. Change the voucher or the chart of accounts in ERPNext, or the Tax Adviser Settings, then build again."
 
 # Refusals of the app itself, in English like the reasons of the read side.
 IN_REGULAR_HANDOVER = "{0}: is in the submitted regular hand-over {1}"
@@ -211,6 +244,31 @@ TEXTS = (
 	WAY_OUT_SETTINGS,
 	WAY_OUT_FAILED,
 	WAY_OUT_CONNECTOR,
+	WAY_OUT_PARTY_NUMBER,
+	WAY_OUT_ACCOUNT_NUMBER,
+	WAY_OUT_COST_CENTRE,
+	WAY_OUT_AUTOMATIC,
+	WAY_OUT_UNBALANCED,
+	WAY_OUT_NO_CENTRE,
+	WAY_OUT_OPENING,
+	WAY_OUT_CURRENCY,
+	WAY_OUT_UNSUPPORTED,
+	WAY_OUT_VAT_ID,
+	WAY_OUT_CORRECTION,
+	WAY_OUT_BUILD_AGAIN,
+	WAY_OUT_FILE_NOT_FOUND,
+	WAY_OUT_FILE_TYPE,
+	WAY_OUT_FILE_EMPTY,
+	WAY_OUT_FILE_TOO_LARGE,
+	WAY_OUT_NOT_A_PDF,
+	WAY_OUT_TOO_MANY_FILES,
+	WAY_OUT_DATE_OUTSIDE,
+	WAY_OUT_DUPLICATE_SOURCE,
+	WAY_OUT_STATE_MISSING,
+	WAY_OUT_LEGACY_ENTRY,
+	WAY_OUT_FILES_SINCE_ID,
+	WAY_OUT_COLLECTIVE,
+	WAY_OUT_REFUSED,
 	CONNECTIONS_LABEL,
 	LEVEL_REFUSAL,
 	LEVEL_WARNING,

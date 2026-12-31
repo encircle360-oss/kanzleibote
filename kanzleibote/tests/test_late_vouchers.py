@@ -309,7 +309,7 @@ class LateVoucherTest(LateVoucherBase):
 			[
 				r
 				for r in self.findings(doc)
-				if "KB-STE-0001" in r["voucher"] + r["text"] and "stock vouchers" in r["text"]
+				if "KB-STE-0001" in r["voucher"] + r["detail"] and "stock vouchers" in r["detail"]
 			],
 			self.findings(doc),
 		)

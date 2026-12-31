@@ -75,6 +75,7 @@ testpaths = [
     "kanzleibote/tests/test_ledger_rows.py",
     "kanzleibote/tests/test_vouchers.py",
     "kanzleibote/tests/test_findings.py",
+    "kanzleibote/tests/test_refusal_catalogue.py",
     "kanzleibote/tests/test_registry.py",
     "kanzleibote/tests/test_handover_rules.py",
     "kanzleibote/tests/test_desktop.py",

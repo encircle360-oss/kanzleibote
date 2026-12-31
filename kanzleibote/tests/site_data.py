@@ -41,6 +41,12 @@ ACCOUNTS = (
 	("KB Bank", "1200", "Bank Accounts", "Asset", "Bank"),
 	("KB Kasse", "1000", "Cash In Hand", "Asset", "Cash"),
 	("KB Erhaltene Anzahlungen", "1710", "Current Liabilities", "Liability", "Receivable"),
+	("KB Verbindlichkeiten aus Lohn und Gehalt", "1740", "Current Liabilities", "Liability", "Payable"),
+	("KB Verbindlichkeiten Lohnsteuer", "1741", "Duties and Taxes", "Liability", ""),
+	("KB Verbindlichkeiten soziale Sicherheit", "1742", "Current Liabilities", "Liability", ""),
+	("KB Geldtransit", "1360", "Current Assets", "Asset", ""),
+	("KB Gehälter", "4120", "Indirect Expenses", "Expense", "Expense Account"),
+	("KB Gesetzliche soziale Aufwendungen", "4130", "Indirect Expenses", "Expense", "Expense Account"),
 )
 SETTINGS = {
 	"adviser_number": 1001,
@@ -363,6 +369,29 @@ def attach(document, file_name: str, content: bytes = PDF):
 			"attached_to_name": document.name,
 		}
 	).insert(ignore_permissions=True)
+
+
+def employee(first_name: str) -> str:
+	"""An employee of the active company, invented."""
+	found = frappe.db.get_value("Employee", {"first_name": first_name, "company": ACTIVE["company"]})
+	if found:
+		return found
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Employee",
+				"first_name": first_name,
+				"last_name": "Muster",
+				"gender": frappe.get_all("Gender", pluck="name", limit=1)[0],
+				"date_of_birth": "1990-01-01",
+				"date_of_joining": "2020-01-01",
+				"company": ACTIVE["company"],
+				"status": "Active",
+			}
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
 
 
 def journal_entry(posting_date: str, lines: list[tuple[str, float, float]], **values):

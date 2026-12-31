@@ -58,7 +58,7 @@ ERPNext books tax explicitly on tax accounts, so the batch carries the tax as ro
 
 The rule, in `kanzleibote/ledger_rows.py`, writes the rows as a tax office reads a voucher: each account of the voucher against the voucher's party.
 
-1. **Ledger number.** An entry with a Customer or Supplier on a receivable account among the assets or a payable account among the liabilities carries the party's name, which in this family of apps is its debtor or creditor number: digits, account length + 1 of them, debtors from 10000 to 69999 and creditors from 70000 to 99999 at account length 4 (in both charts). A Supplier with a debtor number or a Customer with a creditor number is refused. Any other entry carries its account's number, also an entry with a party on another account: an advance received in a separate party account (a receivable account among the liabilities) stays on that account, and the debtor is not touched.
+1. **Ledger number.** An entry with a Customer or Supplier on a receivable account among the assets or a payable account among the liabilities carries the party's name, which in this family of apps is its debtor or creditor number: digits, account length + 1 of them, debtors from 10000 to 69999 and creditors from 70000 to 99999 at account length 4 (in both charts). A Supplier with a debtor number or a Customer with a creditor number is refused. Any other entry carries its account's number, also an entry with a party of another type than Customer or Supplier (an Employee, a Shareholder), which has no personal account at the tax office, even on a receivable or payable account, and an entry with a party on another account: an advance received in a separate party account (a receivable account among the liabilities) stays on that account, and the debtor is not touched.
 2. **Netting.** The amount of each entry is debit minus credit; entries are netted per ledger number (and cost centre), so that no row moves an account against itself. A party keeps its amounts per invoice it refers to (`against_voucher`).
 3. **The centre.** One ledger number is the centre, and every other one gets one row against it: the voucher's one party; without a party a ledger number that alone forms one side, a bank or cash account first; without that the `clearing_account` of the settings. A voucher with two parties takes the clearing account, or a bank or cash account alone on its side; otherwise it is refused, also with `pairing_fallback: greedy`, since one party as the centre of the other would lose that party's own invoice reference. A bank account that shares its side with other entries is no centre: a payroll entry (wages and social costs in debit; bank, wage tax and social security in credit) would otherwise book wage tax against the bank. A voucher without a centre is refused, unless the settings say `pairing_fallback: greedy`: then both sides are paired in order, with a warning. **Set a clearing account before the first hand-over:** without it, compound journal entries with several entries on both sides (a salary accrual, say) and vouchers of two parties without a bank account alone on its side are refused.
 4. **Parties that are not the centre.** Where the centre is a bank account or the clearing account, each party gets one row per invoice it settles, each with that invoice's reference: a journal entry paying invoices of two customers, or offsetting a debtor against a creditor, keeps every reference.
@@ -100,7 +100,7 @@ The read side collects every problem and refuses the whole hand-over, naming eac
 
 - the immutable ledger is off;
 - an entry on an account without account number, or with more digits than the account length;
-- a party whose name is no debtor or creditor number of account length + 1 digits, or whose number lies in the range of the other party type, or a party of another type than Customer or Supplier on a receivable or payable account;
+- a party whose name is no debtor or creditor number of account length + 1 digits, or whose number lies in the range of the other party type;
 - a voucher whose debit and credit sides differ, or that has no centre while the settings neither give a clearing account nor allow the pairing in order, or that has two parties without a clearing account or a bank account alone on its side;
 - an automatic account, unless the settings allow tax key 40;
 - a cost centre without code, when the settings map cost centres;
@@ -111,6 +111,8 @@ The read side collects every problem and refuses the whole hand-over, naming eac
 - a cancelled voucher that cannot simply be left out ([Cancellations](#cancellations));
 - a company whose currency is not EUR;
 - whatever the format package refuses in the assembled input.
+
+Each refusal shows a code and a way out on the hand-over; a refusal without a code of its own shows the general way out (`refused`).
 
 ## What the app does not support
 

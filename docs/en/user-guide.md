@@ -144,7 +144,16 @@ A submitted regular hand-over offers **Create Accounting Period**. After a quest
 | settings: … | correct the Tax Adviser Settings of the company |
 | has no centre, or two parties | choose a clearing account in the settings |
 
-The sentences of the read side are English, as in the documentation; the way out next to them is in the language of the desk. The other refusals of the read side are listed on the page [ERPNext](erpnext.md#what-is-refused); each names its voucher and its way out.
+The sentences of the read side are English, as in the documentation; the way out next to them is in the language of the desk. The other refusals of the read side are listed on the page [ERPNext](erpnext.md#what-is-refused); each names its voucher and its way out. A refusal no line above names shows the general way out: read the sentence, which names the voucher and the cause, and change the voucher or the chart of accounts in ERPNext or the Tax Adviser Settings.
+
+**Payroll.** An employee, a shareholder or any party other than a customer or supplier has no personal account at the tax office: an entry with such a party, also on a receivable or payable account, is an entry on that account itself, netted per account and cost centre, and the party is not written. A salary payment is one row; a salary accrual has several accounts on both sides and goes through the clearing account, so set it before the first hand-over. In invented figures:
+
+| Entries | Rows |
+|---|---|
+| Payment: 1740 debit 2,500.00 (Anna) and 1,500.00 (Ben), 1200 credit 4,000.00 | 4,000.00 debit 1740 against 1200 |
+| Accrual: 4120 debit 10,000.00, 4130 debit 2,000.00; 1740 credit 4,000.00 (Anna) and 3,000.00 (Ben), 1741 credit 2,500.00, 1742 credit 2,500.00 | with clearing account 1360: 10,000.00 debit 4120, 2,000.00 debit 4130, 7,000.00 credit 1740, 2,500.00 credit 1741 and 2,500.00 credit 1742, each against 1360; without it refused with the way out to choose one |
+
+A payment entry to an employee (an advance, a refund) goes through the same way, like a journal entry. Such an entry must lie on an account of its own (wages payable, advances to staff): on the receivables or payables account that customers or suppliers use, which at the tax office is the collective account fed only through their personal accounts, it is refused with that way out. The app counts as such an account the company's default receivable and payable account, the accounts named for the company on customers, suppliers and their groups, and every receivable or payable account that carries entries of a customer or supplier.
 
 ## Removing the app
 
