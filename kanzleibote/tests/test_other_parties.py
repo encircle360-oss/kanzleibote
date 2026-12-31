@@ -169,4 +169,54 @@ class PayrollTest(HandoverTestCase):
 		self.assertEqual(doc.build_status, "Refused")
 		(refusal,) = [row for row in self.findings(doc) if payment.name in row["voucher"]]
 		self.assertEqual(refusal["code"], "collective_account")
-		self.assertIn("carries a balance of customers or suppliers", refusal["detail"])
+		self.assertIn("carries entries of customers or suppliers", refusal["detail"])
+
+	def second_payables(self) -> str:
+		name = frappe.db.get_value(
+			"Account", {"account_name": "KB Verbindlichkeiten zweites Konto", "company": site_data.COMPANY}
+		)
+		if name:
+			return name
+		parent = frappe.db.get_value("Account", site_data.account("1740"), "parent_account")
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Account",
+					"account_name": "KB Verbindlichkeiten zweites Konto",
+					"account_number": "1610",
+					"parent_account": parent,
+					"company": site_data.COMPANY,
+					"root_type": "Liability",
+					"account_type": "Payable",
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def test_a_payables_account_whose_invoices_are_all_paid_still_counts(self):
+		payables = self.second_payables()
+		invoice = site_data.purchase_invoice(
+			"2026-03-03", [site_data._tax("1576", rate=19)], credit_to=payables
+		)
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+		payment = get_payment_entry("Purchase Invoice", invoice.name, bank_account=site_data.account("1200"))
+		payment.update(
+			{"reference_no": "KB-ZAHLUNG-7", "reference_date": "2026-03-10", "posting_date": "2026-03-10"}
+		)
+		payment.insert(ignore_permissions=True)
+		payment.submit()
+		self.assertIn(payables, reading.collective_accounts(site_data.COMPANY))
+
+	def test_two_suppliers_with_offsetting_balances_still_count(self):
+		payables = self.second_payables()
+		frappe.db.set_value("Supplier", "Muster Ohne Nummer", "disabled", 0)
+		self.payroll(
+			"2026-03-12",
+			[
+				(payables, 0, 100, ("Supplier", site_data.SUPPLIER)),
+				(payables, 100, 0, ("Supplier", "Muster Ohne Nummer")),
+			],
+		)
+		self.assertIn(payables, reading.collective_accounts(site_data.COMPANY))

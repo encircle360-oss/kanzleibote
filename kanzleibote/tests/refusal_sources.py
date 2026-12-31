@@ -57,6 +57,13 @@ def _constants(tree) -> dict[str, str]:
 
 
 def _text_of(node, constants: dict[str, str]) -> str | None:
+	if (
+		isinstance(node, ast.Call)
+		and isinstance(node.func, ast.Attribute)
+		and node.func.attr == "format"
+		and isinstance(node.func.value, ast.Name)
+	):
+		return constants.get(node.func.value.id)
 	if isinstance(node, ast.Name):
 		return constants.get(node.id)
 	return _text(node) or _message(node)

@@ -417,15 +417,37 @@ class AssemblyTest(TestCase):
 		)
 		self.assertEqual(data["vouchers"][0]["document_missing_reason"], "Rechnung nur in Papier")
 
-	def test_opening_entries_are_left_out_with_one_note(self):
+	def test_opening_entries_on_the_first_day_of_the_fiscal_year_are_left_out_with_one_note(self):
 		notes: list[str] = []
-		opening = journal_entry(is_opening=True)
+		opening = journal_entry(is_opening=True, posting_date=date(2026, 1, 1))
 		data = build_input(opening, journal_entry(name="ACC-JV-2026-00002"), notes=notes)
 		self.assertNotIn(opening.ref, [voucher["source"] for voucher in data["vouchers"]])
 		self.assertEqual(data["left_out"], [opening.ref])
 		(note,) = [note for note in notes if "opening" in note]
 		self.assertTrue(note.startswith("1 opening voucher(s)"))
 		self.assertEqual(findings.parse(note, findings.WARNING).code, "opening_left_out")
+
+	def test_an_opening_entry_on_another_day_is_refused_until_a_person_releases_it(self):
+		opening = journal_entry(is_opening=True)
+		with self.assertRaises(HandoverRefused) as refused:
+			build_input(opening, journal_entry(name="ACC-JV-2026-00002"))
+		(problem,) = refused.exception.problems
+		row = findings.parse(problem, findings.REFUSAL)
+		self.assertEqual(row.code, "opening_not_first_day")
+		self.assertTrue(row.way_out)
+		self.assertEqual(
+			findings.release_candidates([findings.asdict(row)]),
+			[("Journal Entry", opening.name, findings.OPENING_ENTRY)],
+		)
+		data = build_input(opening, journal_entry(name="ACC-JV-2026-00002"), released_openings=[opening.ref])
+		self.assertEqual(data["left_out"], [opening.ref])
+
+	def test_a_period_with_nothing_to_hand_over_says_so(self):
+		notes: list[str] = []
+		data = build_input(journal_entry(is_opening=True, posting_date=date(2026, 1, 1)), notes=notes)
+		self.assertEqual(data["vouchers"], [])
+		(note,) = [note for note in notes if note.startswith("nothing to hand over")]
+		self.assertIn("1 opening voucher(s) and 0 voucher(s)", note)
 
 	def test_a_bill_number_that_does_not_fit_belegfeld_1_gives_a_note(self):
 		notes: list[str] = []

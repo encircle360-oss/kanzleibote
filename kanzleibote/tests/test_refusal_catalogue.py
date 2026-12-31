@@ -8,6 +8,8 @@ from kanzleibote import findings, messages
 from kanzleibote.tests import refusal_sources
 
 CATALOGUE = {
+	"{0}: is marked as opening but is dated {1}, not on the first day of the fiscal year ({2}); an opening voucher "
+	"belongs on that day, so confirm that this one is one": "opening_not_first_day",
 	"document.xml fails the vendor's schema: … (line …)": "schema_invalid",
 	"'account_length' must be an integer 4..8": "refused",
 	"'adviser_number' must be an integer 1001..9999999": "refused",
@@ -134,7 +136,7 @@ CATALOGUE = {
 def sample(template: str) -> str:
 	if template.startswith("messages."):
 		return getattr(messages, template.split(".", 1)[1]).format("X", "Y")
-	return template.replace("…", "X")
+	return template.replace("…", "X").format("X", "Y", "Z")
 
 
 class CatalogueTest(TestCase):
