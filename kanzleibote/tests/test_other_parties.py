@@ -10,13 +10,20 @@ from kanzleibote.tests import site_data
 from kanzleibote.tests.test_handover import HandoverTestCase
 
 
+def party_of(person) -> dict:
+	if isinstance(person, tuple):
+		return {"party_type": person[0], "party": person[1]}
+	return {"party_type": "Employee", "party": person} if person else {}
+
+
 def setUpModule():
 	site_data.make()
 
 
 class PayrollTest(HandoverTestCase):
 	def payroll(self, day: str, lines: list[tuple[str, float, float, str]]):
-		"""A Journal Entry of lines (account number, debit, credit, employee or "")."""
+		"""A Journal Entry of lines (account number or name, debit, credit, employee or "", or a tuple of party type
+		and party)."""
 		document = frappe.get_doc(
 			{
 				"doctype": "Journal Entry",
@@ -26,11 +33,11 @@ class PayrollTest(HandoverTestCase):
 				"user_remark": "Gehaelter Beispiel",
 				"accounts": [
 					{
-						"account": site_data.account(number),
+						"account": site_data.account(number) if number.isdigit() else number,
 						"debit_in_account_currency": debit,
 						"credit_in_account_currency": credit,
 						"cost_center": site_data.cost_center(),
-						**({"party_type": "Employee", "party": person} if person else {}),
+						**party_of(person),
 					}
 					for number, debit, credit, person in lines
 				],
@@ -73,7 +80,9 @@ class PayrollTest(HandoverTestCase):
 		(refusal,) = [row for row in self.findings(doc) if accrual.name in row["voucher"]]
 		self.assertEqual(refusal["code"], "no_centre")
 		self.assertTrue(refusal["way_out"])
-		frappe.db.set_value("Tax Adviser Settings", site_data.COMPANY, "clearing_account", site_data.account("1360"))
+		frappe.db.set_value(
+			"Tax Adviser Settings", site_data.COMPANY, "clearing_account", site_data.account("1360")
+		)
 		doc = self.build(doc)
 		self.assertEqual(doc.build_status, "Built", self.findings(doc))
 		self.assertEqual(
@@ -111,3 +120,29 @@ class PayrollTest(HandoverTestCase):
 		doc = self.build(self.handover("2026-07-01", "2026-07-31"))
 		self.assertEqual(doc.build_status, "Built", self.findings(doc))
 		self.assertEqual(self.bookings(doc, payment), [("300.00", "S", "1740", "1200")])
+
+	def test_an_employee_on_the_payables_account_of_the_suppliers_is_refused(self):
+		payables = frappe.db.get_value("Company", site_data.COMPANY, "default_payable_account")
+		anna = site_data.employee("Anna")
+		alone = self.payroll("2026-08-28", [(payables, 0, 500, anna), ("4120", 500, 0, "")])
+		doc = self.build(self.handover("2026-08-01", "2026-08-31"))
+		self.assertEqual(doc.build_status, "Refused")
+		(refusal,) = [row for row in self.findings(doc) if alone.name in row["voucher"]]
+		self.assertEqual(refusal["code"], "collective_account")
+		self.assertTrue(refusal["way_out"])
+
+	def test_an_employee_beside_a_supplier_on_one_payable_account_is_refused(self):
+		ben = site_data.employee("Ben")
+		mixed = self.payroll(
+			"2026-09-28",
+			[
+				("1740", 0, 100, ("Supplier", site_data.SUPPLIER)),
+				("1740", 0, 50, ben),
+				("4930", 150, 0, ""),
+			],
+		)
+		doc = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.assertEqual(doc.build_status, "Refused")
+		self.assertIn(
+			"collective_account", [row["code"] for row in self.findings(doc) if mixed.name in row["voucher"]]
+		)

@@ -674,3 +674,46 @@ class OtherPartiesTest(TestCase):
 	def test_customers_and_suppliers_keep_their_personal_accounts(self):
 		result = rows(party("GL1", "70001", credit="119.00"), entry("GL2", "4930", debit="119.00"))
 		self.assertEqual(result.rows, [Row(D("119.00"), "S", "4930", "70001")])
+
+
+class CollectiveAccountTest(TestCase):
+	def test_an_employee_beside_a_supplier_on_one_payable_account_is_refused(self):
+		supplier = Entry(
+			"GL1", "Account 1600", "", D(0), D("100.00"), "Supplier", "70001", "Payable", "Liability"
+		)
+		result = rows(
+			supplier,
+			Entry(
+				"GL2",
+				"Account 1600",
+				"1600",
+				D(0),
+				D("50.00"),
+				"Employee",
+				"HR-EMP-00001",
+				"Payable",
+				"Liability",
+			),
+			entry("GL3", "4930", debit="150.00"),
+		)
+		self.assertEqual(result.rows, [])
+		(problem,) = result.problems
+		row = findings.parse(problem, findings.REFUSAL)
+		self.assertEqual(row.code, "collective_account")
+		self.assertTrue(row.way_out)
+
+	def test_an_employee_on_an_account_the_company_uses_for_its_suppliers_is_refused(self):
+		result = ledger_rows.rows(
+			[other("GL1", "1600", "HR-EMP-00001", credit="50.00"), entry("GL2", "4930", debit="50.00")],
+			SETTINGS,
+			collective=frozenset({"Account 1600"}),
+		)
+		self.assertIn("customers or suppliers", result.problems[0])
+
+	def test_an_employee_on_an_account_of_its_own_is_a_row(self):
+		result = ledger_rows.rows(
+			[other("GL1", "1740", "HR-EMP-00001", credit="50.00"), entry("GL2", "4930", debit="50.00")],
+			SETTINGS,
+			collective=frozenset({"Account 1600"}),
+		)
+		self.assertEqual(result.rows, [Row(D("50.00"), "S", "4930", "1740")])
