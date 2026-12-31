@@ -15,6 +15,7 @@ RETURNING = {
 	("kanzleibote/building.py", "in_regular"),
 	("kanzleibote/building.py", "reversed_before"),
 	("kanzleibote/delivery.py", "guard_for_build"),
+	("format/kanzleibote_format/schema.py", "problems"),
 }
 
 

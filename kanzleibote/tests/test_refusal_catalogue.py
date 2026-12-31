@@ -8,6 +8,7 @@ from kanzleibote import findings, messages
 from kanzleibote.tests import refusal_sources
 
 CATALOGUE = {
+	"document.xml fails the vendor's schema: … (line …)": "schema_invalid",
 	"'account_length' must be an integer 4..8": "refused",
 	"'adviser_number' must be an integer 1001..9999999": "refused",
 	"'amount' must be positive and not zero; express the direction with 'side'": "refused",
