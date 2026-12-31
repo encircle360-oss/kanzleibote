@@ -18,6 +18,7 @@ from kanzleibote.vouchers import (
 	document_number,
 	eu_vat_id,
 	handover_input,
+	kept,
 	period_label,
 	reversal,
 	reversal_text,
@@ -547,6 +548,27 @@ class ReversalTest(TestCase):
 		self.assertEqual(rows[0]["cost_center"], "100")
 		self.assertFalse(any("due_date" in row for row in rows))
 
+	def test_a_general_reversal_keeps_the_sides_and_marks_each_row(self):
+		_, rows = reversal(ORIGINAL, ROWS, date(2026, 12, 7), general=True)
+		self.assertEqual(
+			[(r["amount"], r["side"], r["account"], r["general_reversal"]) for r in rows],
+			[("100.00", "S", "4930", True), ("19.00", "S", "1576", True)],
+		)
+
+	def test_a_kept_voucher_goes_out_with_its_rows_and_without_its_file(self):
+		voucher, rows = kept({**ORIGINAL, "file": "/a.pdf", "attachments": ["/b.pdf"]}, ROWS)
+		self.assertTrue(voucher["keeps_document"])
+		self.assertFalse({"file", "attachments", "reversal"} & set(voucher))
+		self.assertEqual(voucher["gross_amount"], ORIGINAL["gross_amount"])
+		self.assertEqual(rows, [dict(row) for row in ROWS])
+
+	def test_reversals_as_a_setting(self):
+		self.assertEqual(company_settings.read(RAW).reversals, company_settings.SWAPPED)
+		raw = company_settings.from_record({**RAW, "reversals": "General Reversal"}, "real")
+		self.assertEqual(company_settings.read(raw).reversals, company_settings.GENERAL)
+		with self.assertRaises(HandoverRefused):
+			company_settings.read({**RAW, "reversals": "upside down"})
+
 	def test_the_booking_text_names_the_cancellation(self):
 		self.assertEqual(reversal_text("Muster"), "Storno Muster")
 		self.assertEqual(reversal_text("TEST Muster"), "TEST Storno Muster")
@@ -560,6 +582,6 @@ class ReversalTest(TestCase):
 		self.assertNotIn("net_amount", voucher)
 
 	def test_reversals_go_into_the_input_after_the_vouchers_of_the_period(self):
-		data = build_input(journal_entry(), reversals=[reversal(ORIGINAL, ROWS, date(2026, 11, 20))])
+		data = build_input(journal_entry(), linked=[reversal(ORIGINAL, ROWS, date(2026, 11, 20))])
 		self.assertEqual([v.get("reversal", False) for v in data["vouchers"]], [False, True])
 		self.assertEqual(data["bookings"][-1]["voucher"], "Purchase Invoice ACC-PINV-1")
