@@ -60,7 +60,21 @@ class LateVoucherTest(LateReversalTest):
 		self.assertEqual(names[LATE_BATCH], "Batch")
 		self.assertEqual(names["package-2026-09-Nachtrag.zip"], "Package")
 		rows = self.late_rows(doc, LATE_BATCH)
-		self.assertEqual({(r[9], r[19]) for r in rows}, {("1509", f'BEDI "{row.document_id}"')})
+		self.assertEqual(
+			[(r[0], r[1], r[6], r[7], r[9], r[19]) for r in rows],
+			[
+				(
+					b["amount"].replace(".", ","),
+					b["side"],
+					b["account"],
+					b["contra_account"],
+					"1509",
+					f'BEDI "{row.document_id}"',
+				)
+				for b in part["bookings"]
+			],
+		)
+		self.assertEqual({b["voucher"] for b in part["bookings"]}, {f"Purchase Invoice {invoice.name}"})
 		self.assertEqual(
 			frappe.db.get_value("Document Store ID", row.document_id, "state"), registry.HANDED_OVER
 		)
@@ -217,3 +231,90 @@ class LateVoucherTest(LateReversalTest):
 				},
 			],
 		)
+
+	def ledger_entry(self, voucher_type: str, voucher_no: str, day: str) -> None:
+		"""A posted voucher of a type the app does not hand over, with one ledger entry, written straight to the
+		database: such vouchers need setups the tests do not have."""
+		frappe.get_doc(
+			{"doctype": voucher_type, "name": voucher_no, "company": site_data.COMPANY, "docstatus": 1}
+		).db_insert()
+		for account, debit, credit in (
+			(site_data.account("4930"), 10, 0),
+			(site_data.account("1200"), 0, 10),
+		):
+			frappe.get_doc(
+				{
+					"doctype": "GL Entry",
+					"company": site_data.COMPANY,
+					"posting_date": day,
+					"account": account,
+					"debit": debit,
+					"credit": credit,
+					"debit_in_account_currency": debit,
+					"credit_in_account_currency": credit,
+					"voucher_type": voucher_type,
+					"voucher_no": voucher_no,
+					"is_cancelled": 0,
+				}
+			).db_insert()
+
+	def test_the_year_end_closing_is_never_late(self):
+		self.september()
+		self.ledger_entry("Period Closing Voucher", "KB-PCV-0001", "2026-09-30")
+		self.assertEqual(building.late_vouchers(site_data.COMPANY, "2026-10-01"), [])
+		doc = self.october()
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+
+	def test_a_late_voucher_of_a_kind_not_handed_over_refuses_like_in_its_period_until_it_is_cancelled(self):
+		self.september()
+		self.ledger_entry("Stock Entry", "KB-STE-0001", "2026-09-21")
+		doc = self.october()
+		self.assertEqual(doc.build_status, "Refused")
+		self.assertTrue(
+			[
+				r
+				for r in self.findings(doc)
+				if "KB-STE-0001" in r["voucher"] + r["text"] and "stock vouchers" in r["text"]
+			],
+			self.findings(doc),
+		)
+		(row,) = [
+			row for row in api.waiting(site_data.COMPANY) if row["voucher"] == "Stock Entry KB-STE-0001"
+		]
+		self.assertEqual((row["kind"], row["period"]), (registry.LATE_VOUCHER, "2026-09"))
+		self.assertIn("stock vouchers", row["note"])
+		frappe.db.set_value("Stock Entry", "KB-STE-0001", "docstatus", 2)
+		doc = self.build(doc)
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+
+	def test_a_voucher_whose_entries_were_created_before_the_hand_over_was_built_is_found(self):
+		september = self.september()
+		invoice = self.late("RE-2026-9107")
+		earlier = frappe.utils.add_to_date(september.built_at, seconds=-30)
+		frappe.db.sql("update `tabGL Entry` set creation=%s where voucher_no=%s", (earlier, invoice.name))
+		doc = self.october()
+		self.assertEqual(self.kinds(doc)[invoice.name], registry.LATE_VOUCHER)
+
+	def test_plain_documents_of_a_late_part_carry_its_period_and_mark(self):
+		frappe.db.set_value("Tax Adviser Settings", site_data.COMPANY, "store_version", "New")
+		self.september()
+		self.late("RE-1001")
+		current = site_data.purchase_invoice(
+			"2026-10-04", [site_data._tax("1576", rate=19)], bill_no="RE-1001"
+		)
+		site_data.attach(current, "RE-1001-oktober.pdf")
+		doc = self.submit(self.october())
+		self.assertEqual(doc.docstatus, 1, self.findings(doc))
+		names = [row.file_name for row in doc.files if row.kind == "Plain Document"]
+		self.assertIn("RE-1001.pdf", names)
+		self.assertIn("RE-1001_2026-09-Nachtrag.pdf", names)
+		self.assertEqual(len(names), len(set(names)))
+
+	def test_what_waits_is_shown_only_to_who_may_read_the_settings_of_the_company(self):
+		self.september()
+		self.late()
+		stranger = site_data.make_user(
+			"kanzleibote-waiting@example.com", ["Kanzleibote User"], [site_data.SECOND_COMPANY]
+		)
+		with site_data.as_user(stranger), self.assertRaises(frappe.PermissionError):
+			api.waiting(site_data.COMPANY)
