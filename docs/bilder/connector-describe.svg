@@ -10,7 +10,7 @@
 <text x="16.0" y="60" fill="#dcdfe4">$ curl -H &quot;Authorization: Bearer $TOKEN&quot; http://127.0.0.1:8090/v1</text>
 <text x="16.0" y="78" fill="#dcdfe4">{</text>
 <text x="16.0" y="96" fill="#dcdfe4">  &quot;name&quot;: &quot;Kanzleibote Connector&quot;,</text>
-<text x="16.0" y="114" fill="#dcdfe4">  &quot;version&quot;: &quot;0.1.0&quot;,</text>
+<text x="16.0" y="114" fill="#dcdfe4">  &quot;version&quot;: &quot;0.1.1&quot;,</text>
 <text x="16.0" y="132" fill="#dcdfe4">  &quot;interface&quot;: 1,</text>
 <text x="16.0" y="150" fill="#dcdfe4">  &quot;modes&quot;: [</text>
 <text x="16.0" y="168" fill="#dcdfe4">    &quot;folder&quot;,</text>
