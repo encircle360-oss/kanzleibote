@@ -18,4 +18,4 @@ watches, later others) only carries what was built here. The package needs nothi
 - `__main__`: the command line with `check`, `build` and `plain`
 """
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
