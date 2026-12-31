@@ -1,4 +1,4 @@
-<!-- translated from docs/en/input-format.md sha256 fedc223a6a24ff6d0913bc44b64bb98b25cbfae8836f20ac6af9dd768cce15e6 -->
+<!-- translated from docs/en/input-format.md sha256 cd4878a301d37d9261f44b0b56d3e828d4af44ffc349f5786ce11950b5beb276 -->
 # Eingabeformat
 
 [English](../en/input-format.md)
@@ -124,6 +124,7 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `settled_in_voucher` | nein | `true` für eine Rechnung, die im selben Beleg bezahlt ist, etwa ein Barverkauf an der Kasse: ihre Zeilen lassen das Partnerkonto, wo es begann, statt den Bruttobetrag zu bewegen |
 | `document_missing_reason` | nein | gibt einen Beleg ohne `file` mit der Begründung frei; die Begründung steht in den Warnungen der Übergabe. Neben `file` wird sie abgewiesen |
 | `reversal` | nein | `true` für einen Beleg, der früher übergeben und seitdem storniert wurde: Seine Zeilen kehren die Zeilen um, die die Kanzlei hat, datiert in diesem Zeitraum, und verknüpfen die Beleg-ID, die der Stand für dieselbe `source` (oder `<kind>\|<number>`) hält; er trägt kein `file`, erhält keine neue ID und wird abgewiesen, wenn der Stand den Beleg nicht hält. Seine Beträge sind die des Originals mit umgekehrtem Vorzeichen |
+| `keeps_document` | nein | `true` für einen früher übergebenen Beleg, dessen Zeilen so, wie sie hinausgingen, erneut hinausgehen, in einem Zeitraum, der nach der Stornierung seiner Übergabe neu gebaut wird: Seine Zeilen verknüpfen die Beleg-ID, die der Stand für ihn hält, wie bei einer Umkehrung, und er trägt kein `file`; ein Beleg ist entweder eine Umkehrung oder behält seinen Beleg |
 
 ## Buchungen
 
@@ -140,6 +141,7 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `text` | nein | der Buchungstext; bei 60 Zeichen gekürzt, Zeichen außerhalb von Windows-1252 ersetzt, jeweils mit Warnung |
 | `cost_center` | nein | Feld 37 KOST1, 1 bis 8 Buchstaben und Ziffern |
 | `eu_vat_id` | nein | Feld 40, der EU-Ländercode und die USt-IdNr. des Partners, zum Beispiel `ATU12345678` |
+| `general_reversal` | nein | `true` schreibt `1` in Feld 118 *Generalumkehr (GU)*: Die Zeile behält die Seiten der Zeile, die sie umkehrt, und der Import kehrt sie um; nur für eine Zeile eines Belegs mit `reversal` |
 | `service_date` | nein | Feld 115, das Datum der Lieferung oder Leistung |
 | `due_date` | nein | Feld 117, das Fälligkeitsdatum der Zeile |
 
