@@ -197,7 +197,7 @@ class DataModelTest(TestCase):
 			[],
 		)
 
-	def test_after_submit_only_the_delivery_states_and_the_accounting_period_change(self):
+	def test_after_submit_only_the_accounting_period_changes_through_a_save(self):
 		handover = definitions()["Handover"]
 		self.assertEqual(handover["is_submittable"], 1)
 		changeable = {
@@ -206,11 +206,7 @@ class DataModelTest(TestCase):
 			for fieldname, field in fields(definitions()[name]).items()
 			if field.get("allow_on_submit")
 		}
-		delivery = {"state", "checked_at", "connector_item_id", "mode", "idempotency_key", "reason", "code"}
-		delivery |= {"attempt", "handed_in_at", "retry_count", "retry_since", "history"}
-		self.assertEqual(
-			changeable, {("Handover", "accounting_period")} | {("Handover File", field) for field in delivery}
-		)
+		self.assertEqual(changeable, {("Handover", "accounting_period")})
 
 	def test_the_settings_link_what_erpnext_keeps(self):
 		settings = fields(definitions()["Tax Adviser Settings"])

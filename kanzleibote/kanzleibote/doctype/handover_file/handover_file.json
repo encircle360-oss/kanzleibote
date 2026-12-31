@@ -62,7 +62,6 @@
    "label": "State",
    "options": "Ready\nDownloaded\nRefused\nPlacing\nWaiting\nSending\nGone\nUploaded\nAccepted\nFailed\nNot Placed\nNot Sent\nInterrupted",
    "read_only": 1,
-   "allow_on_submit": 1,
    "in_list_view": 1,
    "columns": 1
   },
@@ -98,8 +97,7 @@
    "fieldname": "checked_at",
    "fieldtype": "Datetime",
    "label": "Last Check",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "connector_section",
@@ -110,23 +108,20 @@
    "fieldname": "connector_item_id",
    "fieldtype": "Data",
    "label": "Item at the Connector",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "mode",
    "fieldtype": "Select",
    "label": "Mode",
    "options": "\nfolder\nmail",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "idempotency_key",
    "fieldtype": "Data",
    "label": "Idempotency Key",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "column_break_connector",
@@ -136,15 +131,13 @@
    "fieldname": "reason",
    "fieldtype": "Small Text",
    "label": "Reason",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "code",
    "fieldtype": "Data",
    "label": "Code",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "retries_section",
@@ -157,15 +150,13 @@
    "fieldtype": "Int",
    "label": "Attempt",
    "read_only": 1,
-   "allow_on_submit": 1,
    "description": "Counts the hand-ins a person asked for after a refusal; each has a key of its own."
   },
   {
    "fieldname": "handed_in_at",
    "fieldtype": "Datetime",
    "label": "Handed In At",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "column_break_retries",
@@ -175,28 +166,25 @@
    "fieldname": "retry_count",
    "fieldtype": "Int",
    "label": "Retries",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "retry_since",
    "fieldtype": "Datetime",
    "label": "Retried Since",
-   "read_only": 1,
-   "allow_on_submit": 1
+   "read_only": 1
   },
   {
    "fieldname": "history",
    "fieldtype": "Long Text",
    "label": "Earlier Items",
    "read_only": 1,
-   "allow_on_submit": 1,
    "description": "Each earlier item at the connector with its outcome, one per line."
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-31 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kanzleibote",
  "name": "Handover File",

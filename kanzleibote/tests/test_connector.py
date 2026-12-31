@@ -3,10 +3,11 @@ description and its guard, a hand-in whose repetition returns the same item, the
 their codes, and that the token appears in no message."""
 
 import io
+import os
 import re
 import secrets
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, mock
 
 from kanzleibote import connector
 from kanzleibote.tests import fake_connector
@@ -117,7 +118,14 @@ class PlaceTest(FakeTestCase):
 		self.assertEqual(str(refused.exception), "company_not_allowed: not allowed")
 
 	def test_what_the_client_refuses_before_it_calls(self):
-		for url in ("ftp://example.invalid", "http://", "https://example.invalid/?a=1", ""):
+		for url in (
+			"ftp://example.invalid",
+			"http://",
+			"https://example.invalid/?a=1",
+			"",
+			"https://someone@example.invalid/",
+			"https://someone:secret@example.invalid/",
+		):
 			with self.subTest(url=url), self.assertRaises(connector.ConnectorError):
 				connector.Connector(url, TOKEN)
 		with self.assertRaises(connector.ConnectorError):
@@ -208,6 +216,22 @@ class RedirectTest(TestCase):
 		self.assertNotIn(TOKEN, str(failed.exception))
 		self.assertEqual(elsewhere.requests, [])
 
+	def test_a_proxy_of_the_environment_is_never_used(self):
+		proxy = FakeConnector("another-token", {COMPANY: {"package": "folder"}})
+		proxy.__enter__()
+		self.addCleanup(proxy.__exit__)
+		fake = FakeConnector(TOKEN, {COMPANY: {"package": "folder"}})
+		fake.__enter__()
+		self.addCleanup(fake.__exit__)
+		environment = dict.fromkeys(("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY"), proxy.url)
+		with (
+			mock.patch.dict(os.environ, {**environment, "no_proxy": "", "NO_PROXY": ""}),
+			mock.patch.object(connector, "OPENER", connector.make_opener()),
+		):
+			self.assertEqual(connector.Connector(fake.url, TOKEN).describe()["interface"], 1)
+		self.assertEqual(proxy.requests, [])
+		self.assertEqual(len(fake.requests), 1)
+
 	def test_an_answer_larger_than_the_cap_is_not_read(self):
 		def huge(request, timeout):
 			return 200, b"x" * (connector.MAX_ANSWER_BYTES + 1)
@@ -276,6 +300,10 @@ class UnusableFolderTest(FakeTestCase):
 			["p.zip: the folder of kind 'package' at the connector cannot take a file"],
 		)
 		self.assertEqual(connector.describe_problems(description, COMPANY, {"other": "a.pdf"}, unusable), [])
+
+	def test_a_staging_folder_that_cannot_be_made_stops_every_folder_kind_of_the_company(self):
+		self.fake.unusable = {COMPANY: {"staging of main": "AccessDeniedException"}}
+		self.assertEqual(connector.unusable_kinds(self.client.company(COMPANY)), {"package", "other"})
 
 
 class LimitsTest(TestCase):
