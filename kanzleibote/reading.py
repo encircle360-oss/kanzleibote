@@ -366,9 +366,12 @@ def collective_accounts(company: str) -> dict[str, str]:
 		)
 		or {}
 	)
-	for field, kind in (("default_receivable_account", "receivable"), ("default_payable_account", "payable")):
-		if defaults.get(field):
-			found[defaults[field]] = f"it is the company's default {kind} account"
+	for default, kind in (
+		("default_receivable_account", "receivable"),
+		("default_payable_account", "payable"),
+	):
+		if defaults.get(default):
+			found[defaults[default]] = f"it is the company's default {kind} account"
 	return found
 
 
