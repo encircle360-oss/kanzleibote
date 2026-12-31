@@ -97,6 +97,10 @@ WAY_OUT_NO_IMAGE = (
 	"Attach the image to the voucher, or enter a reason in its row under Vouchers to release it without one; "
 	"then build again."
 )
+WAY_OUT_REVERSAL_BY_HAND = (
+	"Book the reversal at the tax office by hand, then enter a reason in the voucher's row under Vouchers to leave "
+	"its entries out, and build again."
+)
 WAY_OUT_CANCELLED_AFTER_HANDOVER = (
 	"Correction hand-overs are not built yet: book the reversal at the tax office by hand, then enter a reason in "
 	"the voucher's row under Vouchers to leave its entries out, and build again."
@@ -189,6 +193,7 @@ TEXTS = (
 	STEP_FILES,
 	WAY_OUT_NO_IMAGE,
 	WAY_OUT_CANCELLED_AFTER_HANDOVER,
+	WAY_OUT_REVERSAL_BY_HAND,
 	WAY_OUT_CANCELLED_ACROSS_PERIODS,
 	WAY_OUT_IMMUTABLE_LEDGER,
 	WAY_OUT_SCHEMA,

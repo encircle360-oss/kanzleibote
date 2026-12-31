@@ -107,6 +107,7 @@ class TaxAdviserSettings(Document):
 				"automatic_accounts_mode": self.automatic_accounts_mode,
 				"clearing_account": numbers.get(self.clearing_account) or "" if self.clearing_account else "",
 				"pairing_fallback": self.pairing_fallback,
+				"reversals": self.reversals,
 				"intra_community_accounts": listed("intra_community_accounts"),
 				"cost_centers": {row.cost_center: row.code for row in self.cost_centres or []},
 				"reverse_charge_pairs": {

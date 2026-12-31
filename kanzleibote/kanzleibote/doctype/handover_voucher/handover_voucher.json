@@ -9,6 +9,8 @@
   "voucher_no",
   "document_id",
   "change_kind",
+  "original_handover",
+  "reversal_period",
   "row_count",
   "amount",
   "content_hash",
@@ -49,10 +51,24 @@
    "fieldname": "change_kind",
    "fieldtype": "Select",
    "label": "Change",
-   "options": "New\nRepeated\nReversal\nLeft Out",
+   "options": "New\nRepeated\nReversal\nLate Reversal\nLeft Out",
    "read_only": 1,
    "in_list_view": 1,
    "columns": 1
+  },
+  {
+   "fieldname": "original_handover",
+   "fieldtype": "Data",
+   "label": "Original Hand-over",
+   "read_only": 1,
+   "description": "The hand-over whose rows of the voucher this one turns around or keeps; a name, not a link, so that the original can still be cancelled."
+  },
+  {
+   "fieldname": "reversal_period",
+   "fieldtype": "Data",
+   "label": "Reversal Period",
+   "read_only": 1,
+   "description": "For a late reversal, the period its batch belongs to."
   },
   {
    "fieldname": "row_count",
@@ -107,7 +123,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-31 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kanzleibote",
  "name": "Handover Voucher",

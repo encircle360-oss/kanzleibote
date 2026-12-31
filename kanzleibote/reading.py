@@ -22,13 +22,14 @@ from decimal import Decimal
 import frappe
 import kanzleibote_format
 from frappe.utils import getdate
-from kanzleibote_format import document_files, handover, model
+from kanzleibote_format import accounting, batch, document_files, handover, model
 from kanzleibote_format.document_ids import DocumentIds
 from kanzleibote_format.errors import HandoverRefused
 
 from kanzleibote import findings, vouchers
 from kanzleibote import settings as company_settings
-from kanzleibote.ledger_rows import Entry
+from kanzleibote.ledger_rows import RULE_VERSION, Entry
+from kanzleibote.settings import GENERAL
 from kanzleibote.vouchers import INVOICES, KINDS, VoucherFacts, handover_input
 
 # The attach field the apps of the family keep the PDF of a submitted Sales Invoice in, stored at submit.
@@ -317,6 +318,73 @@ def _cancelled(
 	)
 
 
+def _not_turnable(ref: str, record: Mapping, chosen) -> str | None:
+	"""The problem with turning around the rows a voucher went out with, when they went out with another account
+	length or ledger rule than today's."""
+	length, rule = record.get("account_length"), record.get("rule_version") or ""
+	if (length is None or length == chosen.account_length) and (not rule or rule == RULE_VERSION):
+		return None
+	return (
+		f"{ref}: went out in hand-over {record.get('handover')} with account length {length} under ledger rule "
+		f"{rule or '?'}, and today the company has account length {chosen.account_length} under ledger rule "
+		f"{RULE_VERSION}; its reversal is refused, since its rows cannot be turned around as the tax office has them"
+	)
+
+
+def _late_inputs(
+	data: dict, late: Iterable[Mapping], chosen, notes: list[str], problems: list[str]
+) -> list[dict]:
+	"""The late reversals as inputs of their own, one per period a submitted hand-over covered before, each the
+	input of a batch for that period."""
+	from erpnext.accounts.utils import get_fiscal_year
+
+	groups: dict[tuple, dict] = {}
+	for entry in late:
+		record, ref = entry["record"], entry["ref"]
+		problem = _not_turnable(ref, record, chosen)
+		if problem:
+			problems.append(problem)
+			continue
+		period = vouchers.period_label(entry["date_from"], entry["date_to"])
+		label = f"{period}-{vouchers.REVERSAL_TEXT}"
+		group = groups.setdefault(
+			(entry["date_from"], entry["date_to"]),
+			{
+				**{key: data[key] for key in ("format", "purpose", "documents")},
+				"period": label,
+				"date_from": entry["date_from"].isoformat(),
+				"date_to": entry["date_to"].isoformat(),
+				"company": {
+					**data["company"],
+					"fiscal_year_start": getdate(
+						get_fiscal_year(entry["date_from"], company=data["company"]["name"])[1]
+					).isoformat(),
+				},
+				"batch": {
+					"description": vouchers.batch_description(label, data["purpose"]),
+					"lock": data["batch"]["lock"],
+				},
+				"handover": entry["handover"],
+				"belongs_to": period,
+				"origins": {},
+				"vouchers": [],
+				"bookings": [],
+			},
+		)
+		voucher, rows = vouchers.reversal(
+			record["voucher"], record.get("bookings") or [], entry["day"], chosen.reversals == GENERAL
+		)
+		group["vouchers"].append(voucher)
+		group["bookings"] += rows
+		group["origins"][voucher["source"]] = record.get("handover")
+		notes.append(
+			f"{ref}: late reversal; it went out in hand-over {record.get('handover')} and is cancelled since, its "
+			f"reversal is dated {entry['day']} in period {period}, which hand-over {entry['handover']} handed "
+			"over before, so its rows go out reversed in a batch of their own for that period"
+		)
+	return list(groups.values())
+
+
 def read(
 	company: str,
 	date_from,
@@ -325,12 +393,15 @@ def read(
 	handed_over: HandedOver,
 	releases: Mapping[str, str] | None = None,
 	settled_cancellations: Iterable[str] = (),
+	late: Iterable[Mapping] = (),
+	reversed_in: Callable[[list[str]], Mapping[str, Mapping]] | None = None,
 ) -> ReadResult:
 	"""The input of the hand-over of a company for a period, with notes; HandoverRefused with every problem.
 	handed_over looks up what earlier hand-overs handed over of the vouchers of the period; a voucher handed over
 	keeps the files it went out with, and its cancellation is refused instead of left out. releases gives the
 	reason per voucher ("<doctype> <name>") released without a document image; settled_cancellations names
-	cancelled vouchers whose entries are left out."""
+	cancelled vouchers whose entries are left out. late gives the late reversals (building.late_reversals), and
+	reversed_in the reversal a submitted hand-over carries of a cancelled voucher whose original this period holds."""
 	date_from, date_to = getdate(date_from), getdate(date_to)
 	chosen = company_settings.read(settings)
 	problems: list[str] = []
@@ -371,7 +442,17 @@ def read(
 	files = _files(names)
 	records = handed_over([key for key in by_voucher if key[0] in DOCTYPES]) if by_voucher else {}
 	found: list[VoucherFacts] = []
-	reversals: list[tuple[dict, list[dict]]] = []
+	linked: list[tuple[dict, list[dict]]] = []
+	origins: dict[str, str] = {}
+	cancelled_here = [
+		f"{doctype} {name}"
+		for (doctype, name) in by_voucher
+		if doctype in DOCTYPES
+		and documents[doctype][name].docstatus != 1
+		and f"{doctype} {name}" not in records
+		and date_from <= getdate(documents[doctype][name].posting_date) <= date_to
+	]
+	reversals_elsewhere = reversed_in(cancelled_here) if reversed_in and cancelled_here else {}
 	for (doctype, name), rows in by_voucher.items():
 		if doctype not in DOCTYPES:
 			continue
@@ -381,11 +462,30 @@ def read(
 		if row.docstatus != 1:
 			original = date_from <= getdate(row.posting_date) <= date_to
 			if record and record.get("voucher") and not original and ref not in settled:
+				problem = _not_turnable(ref, record, chosen)
+				if problem:
+					problems.append(problem)
+					continue
 				day = max(getdate(entry.posting_date) for entry in rows)
-				reversals.append(vouchers.reversal(record["voucher"], record.get("bookings") or [], day))
+				voucher, reversed_rows = vouchers.reversal(
+					record["voucher"], record.get("bookings") or [], day, chosen.reversals == GENERAL
+				)
+				linked.append((voucher, reversed_rows))
+				origins[voucher["source"]] = record.get("handover")
 				notes.append(
-					f"{ref}: cancelled after its hand-over in period {record.get('period')}; its rows go out reversed "
-					"on the day of the cancellation, linked to its document"
+					f"{ref}: cancelled after its hand-over {record.get('handover')} of period {record.get('period')}; "
+					"its rows go out reversed on the day of the cancellation, linked to its document"
+				)
+				continue
+			if ref in reversals_elsewhere and ref not in settled:
+				elsewhere = reversals_elsewhere[ref]
+				voucher, kept_rows = vouchers.kept(elsewhere["voucher"], elsewhere["bookings"])
+				linked.append((voucher, kept_rows))
+				origins[voucher["source"]] = elsewhere["original"]
+				notes.append(
+					f"{ref}: cancelled, and its reversal went out in hand-over {elsewhere['handover']}; this period "
+					f"keeps the rows hand-over {elsewhere['original']} handed over, the ones that reversal turned "
+					"around, linked to its document"
 				)
 				continue
 			problem = _cancelled(ref, record, rows, settled, notes, original)
@@ -425,8 +525,13 @@ def read(
 			notes,
 			references=_references(found),
 			releases=releases,
-			reversals=reversals,
+			linked=linked,
 		)
+		if origins:
+			data["origins"] = origins
+		late_inputs = _late_inputs(data, late, chosen, notes, problems)
+		if late_inputs:
+			data["late_reversals"] = late_inputs
 	except HandoverRefused as exc:
 		problems += exc.problems
 	if problems:
@@ -468,6 +573,28 @@ def _references(found: list[VoucherFacts]) -> dict[tuple[str, str], str]:
 	}
 
 
+def all_vouchers(data: Mapping) -> list[dict]:
+	"""The vouchers of an input and of its late reversals."""
+	return [*data["vouchers"], *(v for late in data.get("late_reversals") or [] for v in late["vouchers"])]
+
+
+def origins(data: Mapping) -> dict[str, str]:
+	"""The original hand-over of each reversed or kept voucher of an input and its late reversals, by source."""
+	found = dict(data.get("origins") or {})
+	for late in data.get("late_reversals") or []:
+		found.update(late.get("origins") or {})
+	return found
+
+
+def late_periods(data: Mapping) -> dict[str, str]:
+	"""The period label each late reversal of an input belongs to, by source."""
+	return {
+		voucher["source"]: late["belongs_to"]
+		for late in data.get("late_reversals") or []
+		for voucher in late["vouchers"]
+	}
+
+
 def assemble(
 	data: Mapping,
 	notes: Iterable[str],
@@ -484,13 +611,25 @@ def assemble(
 	period = model.load(copy.deepcopy(data))
 	period.warnings.extend(notes)
 	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
+	created_at = created_at or handover.now()
 	built = handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
+	for late in data.get("late_reversals") or []:
+		late_period = model.load(copy.deepcopy(late))
+		accounting.check(late_period)
+		linked = late_period.company.store_version != "new"
+		assigned, _ = DocumentIds.from_state(
+			document_ids, late_period.company.client, late_period.purpose
+		).assign(late_period, created_at, False, issue_ids=linked)
+		content, warnings = batch.build(late_period, assigned, created_at)
+		built.files += (handover.HandoverFile(batch.file_name(late_period.label), content),)
+		built.warnings += [*late_period.warnings, *warnings]
+		built.bookings += len(late_period.bookings)
 	return Built(
 		built,
 		data,
 		kanzleibote_format.__version__,
 		dict(files),
-		findings.table(warnings=built.warnings, vouchers=[voucher["id"] for voucher in data["vouchers"]]),
+		findings.table(warnings=built.warnings, vouchers=[voucher["id"] for voucher in all_vouchers(data)]),
 	)
 
 
@@ -509,5 +648,5 @@ def build(
 	"""Read and assemble in one step; document_ids gives the state of the document ids of the sources of the input's
 	vouchers."""
 	result = read(company, date_from, date_to, settings, handed_over, releases, settled_cancellations)
-	state = document_ids([voucher["source"] for voucher in result.data["vouchers"]])
+	state = document_ids([voucher["source"] for voucher in all_vouchers(result.data)])
 	return assemble(result.data, result.notes, result.files, state, created_at, require_schema)

@@ -29,6 +29,8 @@ NEW = "New"
 REPEATED = "Repeated"
 LEFT_OUT = "Left Out"
 REVERSAL = "Reversal"
+LATE_REVERSAL = "Late Reversal"
+REVERSALS = (REVERSAL, LATE_REVERSAL)
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,9 @@ class HandedOver:
 	# The voucher and its rows as the hand-over's stored input has them, what a later reversal turns around.
 	voucher: dict | None = None
 	bookings: tuple[dict, ...] = ()
+	# The account length and the ledger rule the voucher's rows went out with.
+	account_length: int | None = None
+	rule_version: str = ""
 
 
 def ref(voucher_type: str, voucher_no: str) -> str:
@@ -105,6 +110,8 @@ def handed_over(records: Iterable[HandedOver]) -> dict[str, dict]:
 				"document_id": record.document_id or None,
 				"voucher": record.voucher,
 				"bookings": list(record.bookings),
+				"account_length": record.account_length,
+				"rule_version": record.rule_version,
 			},
 		)
 	return found
