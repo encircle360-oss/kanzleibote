@@ -106,7 +106,8 @@ def _effect_on(account: str, rows: list[Booking]) -> Decimal:
 	"""The net movement of the rows on an account; positive is debit."""
 	effect = Decimal(0)
 	for row in rows:
-		debit_on_account = row.side == "S"
+		# A general reversal moves its amount against the side it names.
+		debit_on_account = (row.side == "S") != row.general_reversal
 		if row.account == account:
 			effect += row.amount if debit_on_account else -row.amount
 		if row.contra_account == account:

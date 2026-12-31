@@ -143,7 +143,7 @@ class DocumentIds:
 		entry = self.vouchers.get(legacy)
 		if entry is None:
 			return key, None
-		if entry.get("sha256") != digests:
+		if entry.get("sha256") != digests and not voucher.links_held_document:
 			problems.append(
 				f"voucher {voucher.id} ({voucher.number}): the state holds an entry {legacy!r} from before vouchers "
 				"carried a source, and its files differ from the entry's, so it is not taken over and no id is issued. Compare the entry "
@@ -173,10 +173,11 @@ class DocumentIds:
 			key, entry = issued._entry(voucher, digests, problems)
 			if len(problems) > before:
 				continue
-			if voucher.reversal:
+			if voucher.links_held_document:
 				if entry is None:
+					what = "reverses a voucher" if voucher.reversal else "goes out again as a voucher"
 					problems.append(
-						f"{where}: reverses a voucher the state of document ids does not hold, so the document of its "
+						f"{where}: {what} the state of document ids does not hold, so the document of its "
 						"rows is unknown. Give the state of the data set the voucher was handed over in."
 					)
 				elif entry.get("guid") and issue_ids:

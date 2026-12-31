@@ -80,6 +80,14 @@ class Voucher:
 	# A voucher handed over before and cancelled since: its rows reverse the rows the tax office has, and they link
 	# the document id the state holds for it; it carries no file.
 	reversal: bool = False
+	# A voucher handed over before whose rows go out again as they went out, in a period built anew: they link the
+	# document id the state holds for it; it carries no file.
+	keeps_document: bool = False
+
+	@property
+	def links_held_document(self) -> bool:
+		"""Its rows link the document id the state holds for it, and it carries no file of its own."""
+		return self.reversal or self.keeps_document
 
 
 @dataclass(frozen=True)
@@ -99,6 +107,8 @@ class Booking:
 	due_date: date | None = None
 	service_date: date | None = None
 	eu_vat_id: str = ""
+	# Field 118: the row reverses the row of the same sides handed over before (Generalumkehr).
+	general_reversal: bool = False
 
 
 @dataclass(frozen=True)
@@ -418,13 +428,24 @@ def _read_vouchers(
 		seen_sources.add(source)
 		missing_reason = reader.text(entry, "document_missing_reason", where, required=False).strip()
 		reversal = _flag(entry, "reversal", where, reader)
-		if reversal and files:
+		keeps_document = _flag(entry, "keeps_document", where, reader)
+		if reversal and keeps_document:
+			reader.fail(where, "a voucher is either a reversal or keeps its document, not both")
+		elif reversal and files:
 			reader.fail(
 				where, "a reversal carries no file; its rows link the document of the voucher it reverses"
+			)
+		elif keeps_document and files:
+			reader.fail(
+				where, "a voucher that keeps its document carries no file; its rows link that document"
 			)
 		elif reversal:
 			warnings.append(
 				f"{where}: reverses the voucher handed over before; its rows link that voucher's document"
+			)
+		elif keeps_document:
+			warnings.append(
+				f"{where}: goes out again with the rows handed over before; its rows link that voucher's document"
 			)
 		elif files and missing_reason:
 			reader.fail(where, "'document_missing_reason' is given, but the voucher has a document image")
@@ -471,6 +492,7 @@ def _read_vouchers(
 				settled=_flag(entry, "settled_in_voucher", where, reader),
 				document_number=reader.text(entry, "document_number", where, required=False) or number,
 				reversal=reversal,
+				keeps_document=keeps_document,
 			)
 		)
 	return vouchers
@@ -512,6 +534,9 @@ def _read_bookings(
 		if booking_date and not date_from <= booking_date <= date_to:
 			reader.fail(where, f"date {booking_date} lies outside the period {date_from}..{date_to}")
 		document_number = entry.get("document_number") or (voucher.document_number if voucher else "")
+		general_reversal = _flag(entry, "general_reversal", where, reader)
+		if general_reversal and voucher is not None and not voucher.reversal:
+			reader.fail(where, "'general_reversal' marks a row of a reversal only")
 		bookings.append(
 			Booking(
 				index=index,
@@ -529,6 +554,7 @@ def _read_bookings(
 				due_date=reader.day(entry, "due_date", where, required=False),
 				service_date=reader.day(entry, "service_date", where, required=False),
 				eu_vat_id=reader.text(entry, "eu_vat_id", where, required=False),
+				general_reversal=general_reversal,
 			)
 		)
 	return bookings
