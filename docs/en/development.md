@@ -25,7 +25,7 @@ Each part adds its own tests and its own CI workflow when it arrives.
 
 ## The format package as a dependency
 
-The app names the format package in `pyproject.toml` as `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, a commit of this repository whose folder `format/` it needs, until the format package has a release. A change to `format/` that the app uses is followed by a commit that moves this pin to it. The tests without a bench install `./format` from the checkout, and the Frappe site job installs it from the checkout over the pinned commit, so that the site tests always run against the format package of the same commit. A pinned commit of a branch stays reachable once that branch is merged with a merge commit; the pin then moves to the merge commit on `main`. While the repository is private, the Frappe site job lets git fetch this repository with the token of the run, for this repository only; once it is public, those two lines of the job go and anybody can install the app with bench as it is.
+The app names the format package in `pyproject.toml` as `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, a commit of this repository whose folder `format/` it needs, until the format package has a release. A change to `format/` that the app uses is followed by a commit that moves this pin to it. The tests without a bench install `./format` from the checkout, and the Frappe site job installs it from the checkout over the pinned commit, so that the site tests always run against the format package of the same commit. A pinned commit of a branch stays reachable once that branch is merged with a merge commit; the pin then moves to the merge commit on `main`. The Frappe site job installs the app with the pinned format package anonymously over the network, as `bench get-app` from a tag in a container build does, so a pin that does not resolve fails there.
 
 ## Files of other vendors
 
@@ -38,6 +38,10 @@ The pictures of the [User guide](user-guide.md) under `docs/bilder/en` and `docs
 ## Translations
 
 The user interface has English source texts and German translations. The documentation is English under `docs/en/` with a German mirror under `docs/de/`; `README.md` and `CHANGELOG.md` have `README.de.md` and `CHANGELOG.de.md`. The first line of a German page names the SHA-256 of the English page it was translated from, so `test_docs.py` fails when an English page changes until its mirror follows; the failing test shows the line to write.
+
+## A release
+
+The app, the connector and the desktop share one version, set in `kanzleibote/__init__.py` and `connector/build.gradle.kts` (the desktop takes it from its build argument `VERSION`); the format package keeps a version of its own, in `format/kanzleibote_format/__init__.py`, and the app pins it by the commit that sets that version. A release moves both to the new version, sets the format package to a release version of its own in a commit of its own when it changed since its last release, so that no hand-over records a development version, and moves the app's pin to that commit, turns the section *Unreleased* of both changelogs into the section of that version with its date, and leaves an empty *Unreleased* above it. After its pull request is merged, the tag `v<version>` goes on that commit of `main`. No workflow runs on a tag and nothing is published by one: the app is installed from the tag with `bench get-app`, and the images of the desktop and the connector are built from it.
 
 ## A change
 

@@ -6,10 +6,12 @@ All notable changes to Kanzleibote are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-31
+
 ### Added
 
 - The repository with its licence, the READMEs in English and German with what Kanzleibote is and is not, the documentation pages Overview, Development and Disclaimer in both languages, the rules for contributions, the linters and the security checks.
-- The format package kanzleibote-format in `format/`, installable on its own: the booking batch in the DATEV format, the document package with a document id per voucher, the plain document files and the state of the document ids, from the documented input format `kanzleibote-handover/1`, with the command line `check`, `build` and `plain`, the fetch of the vendor's schema into a local cache, the pages The format package (a guide with pictures made by `format/scripts/make_pictures.py`), Hand-over and Input format in both languages.
+- The format package kanzleibote-format 0.1.0 in `format/`, installable on its own and pinned by the app at the commit of that version: the booking batch in the DATEV format, the document package with a document id per voucher, the plain document files and the state of the document ids, from the documented input format `kanzleibote-handover/1`, with the command line `check`, `build` and `plain`, the fetch of the vendor's schema into a local cache, the pages The format package (a guide with pictures made by `format/scripts/make_pictures.py`), Hand-over and Input format in both languages.
 - For a data set on the new store version the format package builds the batch without document links next to the plain files, and plain files are named by invoice number.
 - The state of the document ids lives outside the output folder, one file per data set in the user's data folder; it is saved with the new ids marked pending before any file is written and confirmed afterwards, a build holds a lock on it, it records every voucher handed over, with or without an id, and it is keyed by the voucher's optional `source`; states of the format `kanzleibote-document-ids/1` are read and written back as `/2`.
 - A write removes only the files an earlier write of the same period put into the folder and writes all files of a hand-over or none; a state inside the output folder is refused.

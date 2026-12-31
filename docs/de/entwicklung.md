@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 c0e5d9035ea6c5019c9790f60e81bff5c07882d4010e76169baea061581cc179 -->
+<!-- translated from docs/en/development.md sha256 3ef0e51cae2762d6d974723c91b9285ab269cba373337dc06649e4027a1b32e8 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -26,7 +26,7 @@ Jeder Teil bringt seine eigenen Tests und seinen eigenen CI-Workflow mit, wenn e
 
 ## Das Formatpaket als Abhängigkeit
 
-Die App nennt das Formatpaket in `pyproject.toml` als `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, einen Commit dieses Repositorys, dessen Ordner `format/` sie braucht, bis das Formatpaket ein Release hat. Auf eine Änderung an `format/`, die die App nutzt, folgt ein Commit, der diese Festlegung auf ihn verschiebt. Die Tests ohne Bench installieren `./format` aus dem Checkout, und der Job mit der Frappe-Site installiert es aus dem Checkout über den festgelegten Commit, so dass die Tests der Site immer gegen das Formatpaket desselben Commits laufen. Ein festgelegter Commit eines Branches bleibt erreichbar, wenn der Branch mit einem Merge-Commit gemergt wird; die Festlegung wandert dann auf den Merge-Commit auf `main`. Solange das Repository privat ist, lässt der Job mit der Frappe-Site git dieses Repository mit dem Token des Laufs holen, nur für dieses Repository; ist es öffentlich, entfallen diese zwei Zeilen des Jobs, und jeder kann die App so, wie sie ist, mit bench installieren.
+Die App nennt das Formatpaket in `pyproject.toml` als `kanzleibote-format @ git+https://github.com/encircle360-oss/kanzleibote@<commit>#subdirectory=format`, einen Commit dieses Repositorys, dessen Ordner `format/` sie braucht, bis das Formatpaket ein Release hat. Auf eine Änderung an `format/`, die die App nutzt, folgt ein Commit, der diese Festlegung auf ihn verschiebt. Die Tests ohne Bench installieren `./format` aus dem Checkout, und der Job mit der Frappe-Site installiert es aus dem Checkout über den festgelegten Commit, so dass die Tests der Site immer gegen das Formatpaket desselben Commits laufen. Ein festgelegter Commit eines Branches bleibt erreichbar, wenn der Branch mit einem Merge-Commit gemergt wird; die Festlegung wandert dann auf den Merge-Commit auf `main`. Der Job mit der Frappe-Site installiert die App mit dem gepinnten Formatpaket anonym über das Netz, wie es `bench get-app` von einem Tag in einem Container-Build tut, so dass ein Pin, der sich nicht auflösen lässt, dort fehlschlägt.
 
 ## Dateien anderer Hersteller
 
@@ -39,6 +39,10 @@ Die Bilder der [Anleitung](anleitung.md) unter `docs/bilder/en` und `docs/bilder
 ## Übersetzungen
 
 Die Benutzeroberfläche hat englische Quelltexte und deutsche Übersetzungen. Die Dokumentation ist englisch unter `docs/en/` mit einem deutschen Spiegel unter `docs/de/`; `README.md` und `CHANGELOG.md` haben `README.de.md` und `CHANGELOG.de.md`. Die erste Zeile einer deutschen Seite nennt den SHA-256 der englischen Seite, aus der sie übersetzt wurde, so dass `test_docs.py` fehlschlägt, wenn sich eine englische Seite ändert, bis ihr Spiegel folgt; der fehlschlagende Test zeigt die zu schreibende Zeile.
+
+## Ein Release
+
+Die App, der Connector und der Desktop teilen eine Version, gesetzt in `kanzleibote/__init__.py` und `connector/build.gradle.kts` (der Desktop nimmt sie aus seinem Build-Argument `VERSION`); das Formatpaket behält eine eigene Version, in `format/kanzleibote_format/__init__.py`, und die App pinnt es am Commit, der diese Version setzt. Ein Release setzt beide auf die neue Version, setzt das Formatpaket in einem eigenen Commit auf eine eigene Release-Version, wenn es sich seit seinem letzten Release geändert hat, damit keine Übergabe eine Entwicklungsversion festhält, und setzt den Pin der App auf diesen Commit, macht aus dem Abschnitt *Unreleased* beider Changelogs den Abschnitt dieser Version mit ihrem Datum und lässt darüber einen leeren Abschnitt *Unreleased*. Nach dem Merge seines Pull Requests kommt der Tag `v<Version>` auf diesen Commit von `main`. Kein Workflow läuft bei einem Tag, und keiner veröffentlicht etwas: Die App wird mit `bench get-app` vom Tag installiert, und die Images des Desktops und des Connectors werden daraus gebaut.
 
 ## Eine Änderung
 
