@@ -76,6 +76,7 @@ class StateTest(TestCase):
 					"voucher": {"id": "Sales Invoice S-1"},
 					"bookings": [{"voucher": "Sales Invoice S-1", "amount": "1.00"}],
 					"account_length": 5,
+					"late": False,
 				},
 				"Journal Entry J-1": {
 					"period": "2026-10",
@@ -85,6 +86,7 @@ class StateTest(TestCase):
 					"voucher": None,
 					"bookings": [],
 					"account_length": None,
+					"late": False,
 				},
 			},
 		)
