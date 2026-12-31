@@ -427,7 +427,7 @@ General Reversal,Generalumkehr
 Late Reversal,Späte Umkehrung
 Original Hand-over,Ursprüngliche Übergabe,Handover Voucher
 Reversal Period,Zeitraum der Umkehrung,Handover Voucher
-"How a voucher cancelled after its hand-over goes out: its rows with their sides swapped, or with their sides kept and the batch format's general-reversal marker (field 118) set on each row.","Wie ein nach seiner Übergabe stornierter Beleg hinausgeht: seine Zeilen mit getauschten Seiten oder mit beibehaltenen Seiten und dem Generalumkehr-Kennzeichen des Stapelformats (Feld 118) an jeder Zeile."
+"How a voucher cancelled after its hand-over goes out: its rows with their sides swapped, or swapped and marked as general reversal in field 118 of the batch format. Before the general reversal is used for real, have the tax office confirm the result with one imported reversal.","Wie ein nach seiner Übergabe stornierter Beleg hinausgeht: seine Zeilen mit getauschten Seiten, oder getauscht und in Feld 118 des Stapelformats als Generalumkehr gekennzeichnet. Bevor die Generalumkehr im Ernst genutzt wird, lassen Sie die Kanzlei das Ergebnis an einer importierten Umkehrung bestätigen."
 "The hand-over whose rows of the voucher this one turns around or keeps; a name, not a link, so that the original can still be cancelled.","Die Übergabe, deren Zeilen des Belegs diese umkehrt oder beibehält; ein Name, keine Verknüpfung, damit die ursprüngliche weiter storniert werden kann."
 "For a late reversal, the period its batch belongs to.","Bei einer späten Umkehrung der Zeitraum, zu dem ihr Stapel gehört."
 Reversals As,Umkehrungen als

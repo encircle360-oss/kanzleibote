@@ -91,7 +91,6 @@ def handed_over_lookup(company: str, purpose: str, exclude: str = "", purposes=N
 				row.voucher_no,
 				row.content_hash,
 				row.document_id,
-				handover.ledger_rule_version,
 			)
 			.where(
 				(handover.docstatus == 1)
@@ -116,7 +115,6 @@ def handed_over_lookup(company: str, purpose: str, exclude: str = "", purposes=N
 				r.content_hash or "",
 				r.document_id or "",
 				*inputs.get((r.name, registry.ref(r.voucher_type, r.voucher_no)), (None, (), None)),
-				r.ledger_rule_version or "",
 			)
 			for r in found
 		)
@@ -193,6 +191,22 @@ def reversed_elsewhere(company: str):
 	return lookup
 
 
+def closed_fiscal_year(company: str, date_from, date_to) -> str | None:
+	"""The fiscal year of a period when a submitted Period Closing Voucher of the company closed it."""
+	found = frappe.get_all(
+		"Period Closing Voucher",
+		filters={
+			"company": company,
+			"docstatus": 1,
+			"period_start_date": ["<=", date_from],
+			"period_end_date": [">=", date_to],
+		},
+		pluck="fiscal_year",
+		limit=1,
+	)
+	return found[0] if found else None
+
+
 def late_reversals(company: str, date_from, settled: Iterable[str] = ()) -> list[dict]:
 	"""The vouchers handed over in a submitted regular hand-over and cancelled since whose reversal is dated before
 	date_from in a period a submitted regular hand-over has already covered, and that no submitted hand-over carries
@@ -265,6 +279,7 @@ def late_reversals(company: str, date_from, settled: Iterable[str] = ()) -> list
 					"handover": covering[0].name,
 					"date_from": getdate(covering[0].date_from),
 					"date_to": getdate(covering[0].date_to),
+					"closed_year": closed_fiscal_year(company, covering[0].date_from, covering[0].date_to),
 				}
 			)
 	return found
@@ -283,6 +298,42 @@ def in_regular(company: str, vouchers, exclude: str) -> list[str]:
 		messages.IN_REGULAR_HANDOVER.format(voucher, record["handover"])
 		for voucher, record in records.items()
 	]
+
+
+def reversed_before(company: str, data: dict, exclude: str) -> list[str]:
+	"""A refusal for each reversal of an input, ordinary or late, that a submitted regular or correction hand-over of
+	the company carries already."""
+	wanted = {voucher["source"] for voucher in reading.all_vouchers(data) if voucher.get("reversal")}
+	if not wanted:
+		return []
+	handover = frappe.qb.DocType(HANDOVER)
+	row = frappe.qb.DocType("Handover Voucher")
+	found = (
+		frappe.qb.from_(row)
+		.join(handover)
+		.on(row.parent == handover.name)
+		.select(handover.name, row.voucher_type, row.voucher_no)
+		.where(
+			(handover.docstatus == 1)
+			& (handover.company == company)
+			& (handover.name != exclude)
+			& (handover.purpose.isin([registry.REGULAR, registry.CORRECTION]))
+			& (row.parenttype == HANDOVER)
+			& (row.change_kind.isin(registry.REVERSALS))
+			& (row.voucher_no.isin(sorted(registry.split(source)[1] for source in wanted)))
+		)
+		.run(as_dict=True)
+	)
+	return [
+		messages.REVERSAL_IN_HANDOVER.format(registry.ref(r.voucher_type, r.voucher_no), r.name)
+		for r in found
+		if registry.ref(r.voucher_type, r.voucher_no) in wanted
+	]
+
+
+def already_out(company: str, data: dict, exclude: str) -> list[str]:
+	"""The vouchers and reversals of an input that a submitted hand-over of the company carries already."""
+	return in_regular(company, regular_vouchers(data), exclude) + reversed_before(company, data, exclude)
 
 
 def live_ids(company: str, purpose: str, vouchers) -> list[registry.LiveId]:
@@ -451,9 +502,7 @@ def build(name: str, company: str) -> None:
 		)
 		data = handover_rules.delivered_elsewhere(result.data, settings_doc.routes())
 		vouchers = [registry.split(voucher["source"]) for voucher in reading.all_vouchers(data)]
-		if doc.purpose == registry.REGULAR and (
-			problems := in_regular(company, regular_vouchers(data), name)
-		):
+		if doc.purpose == registry.REGULAR and (problems := already_out(company, data, name)):
 			raise HandoverRefused(problems)
 		progress(name, 50, messages.BUILD_TITLE, messages.STEP_BUILDING)
 		live = live_ids(company, doc.purpose, vouchers)
@@ -582,9 +631,7 @@ def submit(name: str, company: str) -> None:
 			raise HandoverRefused([messages.CHANGED_SINCE_BUILD])
 		data = json.loads(doc.input_json)
 		vouchers = [registry.split(voucher["source"]) for voucher in reading.all_vouchers(data)]
-		if doc.purpose == registry.REGULAR and (
-			problems := in_regular(company, regular_vouchers(data), name)
-		):
+		if doc.purpose == registry.REGULAR and (problems := already_out(company, data, name)):
 			raise HandoverRefused(problems)
 		live = live_ids(company, doc.purpose, vouchers)
 		records = handed_over_lookup(company, doc.purpose)(vouchers)
@@ -635,7 +682,7 @@ def submit(name: str, company: str) -> None:
 	# The commit released the lock; another submit of the company may have finished in between.
 	lock_company(company)
 	doc = frappe.get_doc(HANDOVER, name)
-	if doc.purpose == registry.REGULAR and (problems := in_regular(company, regular_vouchers(data), name)):
+	if doc.purpose == registry.REGULAR and (problems := already_out(company, data, name)):
 		doc.update({"build_status": NOT_BUILT, "findings": json.dumps(findings.table(problems))})
 		doc.flags.from_build_job = True
 		doc.save()

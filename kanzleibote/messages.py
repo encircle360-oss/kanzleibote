@@ -122,6 +122,13 @@ WAY_OUT_FAILED = "The Error Log of the site holds the details; build again once 
 
 # Refusals of the app itself, in English like the reasons of the read side.
 IN_REGULAR_HANDOVER = "{0}: is in the submitted regular hand-over {1}"
+REVERSAL_IN_HANDOVER = (
+	"{0}: its reversal is in the submitted hand-over {1} already; build this hand-over again"
+)
+LATE_IN_CLOSED_YEAR = (
+	"late batch for period {0}: it belongs to fiscal year {1}, which a Period Closing Voucher has closed; check with "
+	"the tax office before this hand-over goes out"
+)
 CORRECTION_NOT_BUILT = (
 	"correction hand-overs are not built yet: a change after a submitted regular hand-over is booked at the tax "
 	"office by hand until they are"

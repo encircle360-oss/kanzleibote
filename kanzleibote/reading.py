@@ -26,9 +26,9 @@ from kanzleibote_format import accounting, batch, document_files, handover, mode
 from kanzleibote_format.document_ids import DocumentIds
 from kanzleibote_format.errors import HandoverRefused
 
-from kanzleibote import findings, vouchers
+from kanzleibote import findings, messages, vouchers
 from kanzleibote import settings as company_settings
-from kanzleibote.ledger_rows import RULE_VERSION, Entry
+from kanzleibote.ledger_rows import Entry
 from kanzleibote.settings import GENERAL
 from kanzleibote.vouchers import INVOICES, KINDS, VoucherFacts, handover_input
 
@@ -318,17 +318,26 @@ def _cancelled(
 	)
 
 
-def _not_turnable(ref: str, record: Mapping, chosen) -> str | None:
-	"""The problem with turning around the rows a voucher went out with, when they went out with another account
-	length or ledger rule than today's."""
-	length, rule = record.get("account_length"), record.get("rule_version") or ""
-	if (length is None or length == chosen.account_length) and (not rule or rule == RULE_VERSION):
+def _not_turnable(ref: str, record: Mapping, length: int) -> str | None:
+	"""The problem with turning around the rows a voucher went out with: the stored input does not hold them, or they
+	went out with another account length than the batch they would go into."""
+	if not record.get("voucher"):
+		return (
+			f"{ref}: the stored input of hand-over {record.get('handover')} does not hold the voucher; its reversal "
+			"is refused, since the rows the tax office has are unknown"
+		)
+	stored = record.get("account_length")
+	if stored is None or stored == length:
 		return None
 	return (
-		f"{ref}: went out in hand-over {record.get('handover')} with account length {length} under ledger rule "
-		f"{rule or '?'}, and today the company has account length {chosen.account_length} under ledger rule "
-		f"{RULE_VERSION}; its reversal is refused, since its rows cannot be turned around as the tax office has them"
+		f"{ref}: went out in hand-over {record.get('handover')} with account length {stored}, and the batch its "
+		f"reversal would go into has account length {length}; its reversal is refused, since its rows cannot be "
+		"turned around as the tax office has them"
 	)
+
+
+def closed_year_note(period: str, year: str) -> str:
+	return messages.LATE_IN_CLOSED_YEAR.format(period, year)
 
 
 def _late_inputs(
@@ -341,7 +350,9 @@ def _late_inputs(
 	groups: dict[tuple, dict] = {}
 	for entry in late:
 		record, ref = entry["record"], entry["ref"]
-		problem = _not_turnable(ref, record, chosen)
+		length = record.get("account_length") or chosen.account_length
+		group = groups.get((entry["date_from"], entry["date_to"]))
+		problem = _not_turnable(ref, record, group["company"]["account_length"] if group else length)
 		if problem:
 			problems.append(problem)
 			continue
@@ -356,6 +367,7 @@ def _late_inputs(
 				"date_to": entry["date_to"].isoformat(),
 				"company": {
 					**data["company"],
+					"account_length": length,
 					"fiscal_year_start": getdate(
 						get_fiscal_year(entry["date_from"], company=data["company"]["name"])[1]
 					).isoformat(),
@@ -377,6 +389,9 @@ def _late_inputs(
 		group["vouchers"].append(voucher)
 		group["bookings"] += rows
 		group["origins"][voucher["source"]] = record.get("handover")
+		if entry.get("closed_year") and not group.get("closed_year"):
+			group["closed_year"] = entry["closed_year"]
+			notes.append(closed_year_note(period, entry["closed_year"]))
 		notes.append(
 			f"{ref}: late reversal; it went out in hand-over {record.get('handover')} and is cancelled since, its "
 			f"reversal is dated {entry['day']} in period {period}, which hand-over {entry['handover']} handed "
@@ -461,8 +476,8 @@ def read(
 		record = records.get(ref)
 		if row.docstatus != 1:
 			original = date_from <= getdate(row.posting_date) <= date_to
-			if record and record.get("voucher") and not original and ref not in settled:
-				problem = _not_turnable(ref, record, chosen)
+			if record and not original and ref not in settled:
+				problem = _not_turnable(ref, record, chosen.account_length)
 				if problem:
 					problems.append(problem)
 					continue

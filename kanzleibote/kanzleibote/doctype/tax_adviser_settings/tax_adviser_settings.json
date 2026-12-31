@@ -142,7 +142,7 @@
    "options": "Swapped Sides\nGeneral Reversal",
    "default": "Swapped Sides",
    "reqd": 1,
-   "description": "How a voucher cancelled after its hand-over goes out: its rows with their sides swapped, or with their sides kept and the batch format's general-reversal marker (field 118) set on each row."
+   "description": "How a voucher cancelled after its hand-over goes out: its rows with their sides swapped, or swapped and marked as general reversal in field 118 of the batch format. Before the general reversal is used for real, have the tax office confirm the result with one imported reversal."
   },
   {
    "fieldname": "accounts_section",

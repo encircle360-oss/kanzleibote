@@ -21,6 +21,7 @@ FORMAT_PACKAGE = re.compile(r"^voucher (?P<voucher>.+?) \((?P<number>[^()]*)\): 
 CODES = (
 	("released", r"released with the reason", ""),
 	("reversal_refused", r"its reversal is refused", messages.WAY_OUT_REVERSAL_BY_HAND),
+	("late_in_closed_year", r"which a Period Closing Voucher has closed", ""),
 	("late_reversal", r"late reversal;", ""),
 	("kept", r"this period keeps the rows|goes out again with the rows handed over before", ""),
 	("reversed", r"its rows go out reversed|reverses the voucher handed over before", ""),

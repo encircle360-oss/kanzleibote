@@ -59,9 +59,8 @@ class HandedOver:
 	# The voucher and its rows as the hand-over's stored input has them, what a later reversal turns around.
 	voucher: dict | None = None
 	bookings: tuple[dict, ...] = ()
-	# The account length and the ledger rule the voucher's rows went out with.
+	# The account length the voucher's rows went out with.
 	account_length: int | None = None
-	rule_version: str = ""
 
 
 def ref(voucher_type: str, voucher_no: str) -> str:
@@ -111,7 +110,6 @@ def handed_over(records: Iterable[HandedOver]) -> dict[str, dict]:
 				"voucher": record.voucher,
 				"bookings": list(record.bookings),
 				"account_length": record.account_length,
-				"rule_version": record.rule_version,
 			},
 		)
 	return found

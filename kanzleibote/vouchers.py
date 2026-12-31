@@ -63,7 +63,7 @@ def period_label(date_from: date, date_to: date) -> str:
 
 REVERSAL_TEXT = "Storno"
 # What a reversal leaves out of its original: the files it links instead, and the due date of an invoice it cancels.
-NOT_REVERSED = ("file", "attachments", "due_date", "document_missing_reason")
+NOT_REVERSED = ("file", "attachments", "due_date", "document_missing_reason", "keeps_document")
 FILE_KEYS = ("file", "attachments", "document_missing_reason")
 
 
@@ -87,7 +87,8 @@ def reversal(
 	"""A voucher handed over before and cancelled since, as the input of the period of its cancellation: the rows the
 	tax office has, turned around and dated on the day of the cancellation, with the original's Belegfeld 1; the
 	voucher with the opposite amounts, without file, marked as a reversal so that its rows link its document. As a
-	general reversal the rows keep their sides and carry the batch format's marker instead."""
+	general reversal the rows also carry the batch format's marker, with which the import posts each as a negative
+	amount on the side of the row it reverses."""
 	voucher = {key: value for key, value in original.items() if key not in NOT_REVERSED}
 	voucher.update(date=day.isoformat(), reversal=True, gross_amount=_negated(original["gross_amount"]))
 	for key in ("net_amount", "tax_amount"):
@@ -96,7 +97,7 @@ def reversal(
 	rows = [
 		{
 			**{key: value for key, value in booking.items() if key != "due_date"},
-			"side": booking["side"] if general else ("H" if booking["side"] == "S" else "S"),
+			"side": "H" if booking["side"] == "S" else "S",
 			"date": day.isoformat(),
 			"text": reversal_text(booking["text"]),
 			**({"general_reversal": True} if general else {}),
