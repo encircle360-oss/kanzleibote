@@ -14,6 +14,9 @@ from kanzleibote import messages
 
 REFUSAL = "refusal"
 WARNING = "warning"
+# A sentence no pattern names: a warning stays a plain note, a refusal gets the generic way out.
+NOTE = "note"
+REFUSED = "refused"
 READ_SIDE = re.compile(r"^(?P<doctype>[A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*) (?P<name>\S+): (?P<text>.*)$", re.S)
 INDEXED = re.compile(r"^vouchers\[(?P<index>\d+)\]: (?P<text>.*)$", re.S)
 FORMAT_PACKAGE = re.compile(r"^voucher (?P<voucher>.+?) \((?P<number>[^()]*)\): (?P<text>.*)$", re.S)
@@ -43,7 +46,22 @@ CODES = (
 	("settings", r"^settings: ", messages.WAY_OUT_SETTINGS),
 	("connector", r"^connector: ", messages.WAY_OUT_CONNECTOR),
 	("failed", re.escape(messages.BUILD_FAILED), messages.WAY_OUT_FAILED),
-	("correction", r"^correction hand-overs are not built yet", ""),
+	("correction", r"^correction hand-overs are not built yet", messages.WAY_OUT_CORRECTION),
+	("reversal_in_handover", r"its reversal is in the submitted hand-over", messages.WAY_OUT_BUILD_AGAIN),
+	(
+		"party_number",
+		r"is no debtor or creditor number|is outside the (debtor|creditor) numbers",
+		messages.WAY_OUT_PARTY_NUMBER,
+	),
+	("account_number", r"has no account number of at most", messages.WAY_OUT_ACCOUNT_NUMBER),
+	("cost_centre", r"has no KOST1 code", messages.WAY_OUT_COST_CENTRE),
+	("automatic_account", r"are automatic accounts in the adviser's chart", messages.WAY_OUT_AUTOMATIC),
+	("unbalanced", r"of the entries are not equal", messages.WAY_OUT_UNBALANCED),
+	("no_centre", r"have no centre|neither may be the centre", messages.WAY_OUT_NO_CENTRE),
+	("opening_entry", r"is an opening entry", messages.WAY_OUT_OPENING),
+	("currency", r"only EUR is handed over", messages.WAY_OUT_CURRENCY),
+	("unsupported_type", r"has ledger entries in the period", messages.WAY_OUT_UNSUPPORTED),
+	("intra_community", r"is no VAT id of another EU member state", messages.WAY_OUT_VAT_ID),
 	("no_stored_pdf", r"no stored PDF", ""),
 	("later_files", r"attached after its first hand-over", ""),
 	("file_left_out", r"; left out$", ""),
@@ -83,7 +101,7 @@ def code_of(text: str) -> tuple[str, str]:
 	for code, pattern, way_out in CODES:
 		if re.search(pattern, text):
 			return code, way_out
-	return "note", ""
+	return NOTE, ""
 
 
 def parse(sentence: str, level: str, vouchers: Sequence[str] = ()) -> Finding:
@@ -97,6 +115,8 @@ def parse(sentence: str, level: str, vouchers: Sequence[str] = ()) -> Finding:
 	elif match := READ_SIDE.match(sentence):
 		voucher, text = f"{match['doctype']} {match['name']}", match["text"]
 	code, way_out = code_of(text)
+	if code == NOTE and level == REFUSAL:
+		code, way_out = REFUSED, messages.WAY_OUT_REFUSED
 	shown = re.split(r"; |\. ", text, maxsplit=1)[0] if way_out else text
 	return Finding(voucher, level, code, shown, text, way_out)
 

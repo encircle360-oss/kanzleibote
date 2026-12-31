@@ -119,6 +119,23 @@ WAY_OUT_CONNECTOR = (
 	"another route in the Tax Adviser Settings; then build again."
 )
 WAY_OUT_FAILED = "The Error Log of the site holds the details; build again once the cause is removed."
+WAY_OUT_PARTY_NUMBER = "Rename the customer or supplier in ERPNext to its debtor or creditor number at the tax office, then build again."
+WAY_OUT_ACCOUNT_NUMBER = (
+	"Give the account its number of the tax office's chart in ERPNext's chart of accounts, then build again."
+)
+WAY_OUT_COST_CENTRE = (
+	"Give the cost centre its KOST1 code under Cost Centres in the Tax Adviser Settings, then build again."
+)
+WAY_OUT_AUTOMATIC = "Have the tax office make these accounts accounts without automatic function, or set Rows on Automatic Accounts to Tax Key 40 in the Tax Adviser Settings, then build again."
+WAY_OUT_UNBALANCED = "Correct the voucher in ERPNext (cancel and amend it) so that its ledger entries balance, then build again."
+WAY_OUT_NO_CENTRE = "Choose a Clearing Account in the Tax Adviser Settings, or set Voucher Without Centre to In Order, then build again."
+WAY_OUT_OPENING = "The tax office takes over the opening balances itself: cancel the opening entry or date it before the periods that are handed over, then build again."
+WAY_OUT_CURRENCY = "Only a company whose default currency is EUR is handed over."
+WAY_OUT_UNSUPPORTED = "Cancel the voucher, or book it as a voucher type the app hands over (sales or purchase invoice, payment entry, journal entry), then build again."
+WAY_OUT_VAT_ID = "Enter the customer's VAT id of another EU member state on the invoice, or book it on an account the settings do not list for intra-community supplies, then build again."
+WAY_OUT_CORRECTION = "Book the change at the tax office by hand."
+WAY_OUT_BUILD_AGAIN = "Build this hand-over again; the build leaves out what went out elsewhere."
+WAY_OUT_REFUSED = "Read the sentence: it names the voucher and the cause. Change the voucher or the chart of accounts in ERPNext, or the Tax Adviser Settings, then build again."
 
 # Refusals of the app itself, in English like the reasons of the read side.
 IN_REGULAR_HANDOVER = "{0}: is in the submitted regular hand-over {1}"
@@ -211,6 +228,19 @@ TEXTS = (
 	WAY_OUT_SETTINGS,
 	WAY_OUT_FAILED,
 	WAY_OUT_CONNECTOR,
+	WAY_OUT_PARTY_NUMBER,
+	WAY_OUT_ACCOUNT_NUMBER,
+	WAY_OUT_COST_CENTRE,
+	WAY_OUT_AUTOMATIC,
+	WAY_OUT_UNBALANCED,
+	WAY_OUT_NO_CENTRE,
+	WAY_OUT_OPENING,
+	WAY_OUT_CURRENCY,
+	WAY_OUT_UNSUPPORTED,
+	WAY_OUT_VAT_ID,
+	WAY_OUT_CORRECTION,
+	WAY_OUT_BUILD_AGAIN,
+	WAY_OUT_REFUSED,
 	CONNECTIONS_LABEL,
 	LEVEL_REFUSAL,
 	LEVEL_WARNING,

@@ -8,7 +8,8 @@ refused, or written with tax key 40 ("Aufhebung der Automatik") when the setting
 1. Each entry gets a ledger number: an entry with a Customer or Supplier on a receivable account of the assets or a
    payable account of the liabilities the party's name, which in this family of apps is the debtor or creditor number
    (account length + 1 digits, in the range of its party type); any other entry its account's number (at most account
-   length digits), also an advance in a separate party account.
+   length digits), also an advance in a separate party account and an entry with a party of another type (Employee,
+   Shareholder, …), which has no personal account at the tax office.
 2. Its amount is debit minus credit in the company's currency. Entries are netted per ledger number (and cost centre),
    so that no row moves one account against itself; a party keeps its amounts per invoice it refers to.
 3. A star: one ledger number is the centre and every other one gets one row against it. The centre is the voucher's
@@ -30,7 +31,7 @@ from decimal import Decimal
 from kanzleibote.settings import GREEDY, KEY_40, Settings
 
 # Stored with every hand-over; it changes whenever the same ledger entries would give other rows.
-RULE_VERSION = "1"
+RULE_VERSION = "2"
 PARTY_TYPES = ("Customer", "Supplier")
 LIFT_AUTOMATIC = "40"
 PARTY_ACCOUNTS = {("Receivable", "Asset"), ("Payable", "Liability")}
@@ -94,18 +95,18 @@ def personal_range(party_type: str, settings: Settings) -> range:
 
 
 def is_party_entry(entry: Entry) -> bool:
-	return bool(entry.party) and (entry.account_type, entry.root_type) in PARTY_ACCOUNTS
+	"""A Customer or Supplier on a receivable or payable account, which has a personal account at the tax office; a
+	party of any other type (Employee, Shareholder, …) has none, and its entry is one on the account itself."""
+	return (
+		entry.party_type in PARTY_TYPES
+		and bool(entry.party)
+		and (entry.account_type, entry.root_type) in PARTY_ACCOUNTS
+	)
 
 
 def ledger_number(entry: Entry, settings: Settings) -> tuple[str, str | None]:
 	"""The ledger number of an entry and the problem with it, if any."""
 	if is_party_entry(entry):
-		if entry.party_type not in PARTY_TYPES:
-			return "", (
-				f"entry {entry.name}: party type {entry.party_type!r} of party {entry.party!r} on the receivable or "
-				f"payable account {entry.account!r} has no debtor or creditor number; only Customer and Supplier "
-				"are handed over"
-			)
 		if not re.fullmatch(rf"[1-9]\d{{{settings.personal_length - 1}}}", entry.party):
 			return "", (
 				f"entry {entry.name}: {entry.party_type} {entry.party!r} is no debtor or creditor number; the name "
