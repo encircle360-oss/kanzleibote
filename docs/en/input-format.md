@@ -122,6 +122,8 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `attachments` | no | further files stapled to the same document; only with `file` |
 | `settled_in_voucher` | no | `true` for an invoice paid within its own voucher, such as a sale at the till: its rows leave the partner account where it began instead of moving the gross amount |
 | `document_missing_reason` | no | releases a voucher without `file` with the reason; the reason is in the warnings of the hand-over. Refused next to `file` |
+| `reversal` | no | `true` for a voucher handed over before and cancelled since: its rows reverse the rows the tax office has, dated in this period, and link the document id the state holds for the same `source` (or `<kind>\|<number>`); it carries no `file`, gets no new id, and is refused when the state does not hold the voucher. Its amounts are those of the original with the opposite sign |
+| `keeps_document` | no | `true` for a voucher handed over before whose rows go out again as they went out, in a period built anew after its hand-over was cancelled: its rows link the document id the state holds for it, like a reversal, and it carries no `file`; a voucher is either a reversal or keeps its document |
 
 ## Bookings
 
@@ -138,6 +140,7 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `text` | no | the booking text; cut at 60 characters, characters outside Windows-1252 replaced, each with a warning |
 | `cost_center` | no | field 37 KOST1, 1 to 8 letters and digits |
 | `eu_vat_id` | no | field 40, the EU country code and VAT id of the partner, for example `ATU12345678` |
+| `general_reversal` | no | `true` writes `1` into field 118 *Generalumkehr (GU)*: the row is written like any reversal, with the sides of the row it reverses swapped and the plain tax key, and the import posts it as a negative amount on the side of that row; only for a row of a voucher with `reversal` |
 | `service_date` | no | field 115, the date of the supply or service |
 | `due_date` | no | field 117, the due date of the row |
 

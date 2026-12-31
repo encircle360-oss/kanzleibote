@@ -18,6 +18,9 @@ KEY_40 = "key_40"
 AUTOMATIC_ACCOUNT_MODES = (REFUSE, KEY_40)
 GREEDY = "greedy"
 PAIRING_FALLBACKS = (REFUSE, GREEDY)
+SWAPPED = "swapped"
+GENERAL = "general"
+REVERSAL_MODES = (SWAPPED, GENERAL)
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,7 @@ class Settings:
 	cost_centers: Mapping[str, str] = field(default_factory=dict)
 	intra_community_accounts: frozenset[str] = frozenset()
 	reverse_charge_pairs: Mapping[str, str] = field(default_factory=dict)
+	reversals: str = SWAPPED
 
 	@property
 	def personal_length(self) -> int:
@@ -141,6 +145,7 @@ def read(raw: Mapping) -> Settings:
 		cost_centers=_cost_centers(raw, problems),
 		intra_community_accounts=_accounts(raw, "intra_community_accounts", problems, required=False),
 		reverse_charge_pairs=_reverse_charge_pairs(raw, problems),
+		reversals=_choice(raw, "reversals", REVERSAL_MODES, SWAPPED, problems),
 	)
 	if problems:
 		raise HandoverRefused(problems)
@@ -152,6 +157,7 @@ STORE_VERSION_OPTIONS = {"Previous": "previous", "New": "new"}
 DOCUMENT_STATE_OPTIONS = {"Inbox": "inbox", "Filed": "filed"}
 AUTOMATIC_ACCOUNTS_OPTIONS = {"Refuse": REFUSE, "Tax Key 40": KEY_40}
 PAIRING_FALLBACK_OPTIONS = {"Refuse": REFUSE, "In Order": GREEDY}
+REVERSAL_OPTIONS = {"Swapped Sides": SWAPPED, "General Reversal": GENERAL}
 
 
 def from_record(values: Mapping, purpose: str) -> dict:
@@ -181,5 +187,6 @@ def from_record(values: Mapping, purpose: str) -> dict:
 		"cost_centers": dict(values.get("cost_centers") or {}),
 		"intra_community_accounts": sorted(values.get("intra_community_accounts") or []),
 		"reverse_charge_pairs": dict(values.get("reverse_charge_pairs") or {}),
+		"reversals": REVERSAL_OPTIONS.get(values.get("reversals"), values.get("reversals")),
 	}
 	return {key: value for key, value in raw.items() if value is not None}

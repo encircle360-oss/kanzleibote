@@ -18,6 +18,7 @@
   "batch_lock",
   "column_break_batch",
   "document_state",
+  "reversals",
   "accounts_section",
   "tax_accounts",
   "automatic_accounts",
@@ -133,6 +134,15 @@
    "default": "Filed",
    "reqd": 1,
    "description": "Where a delivered document lands in the document store."
+  },
+  {
+   "fieldname": "reversals",
+   "fieldtype": "Select",
+   "label": "Reversals As",
+   "options": "Swapped Sides\nGeneral Reversal",
+   "default": "Swapped Sides",
+   "reqd": 1,
+   "description": "How a voucher cancelled after its hand-over goes out: its rows with their sides swapped, or swapped and marked as general reversal in field 118 of the batch format. Before the general reversal is used for real, have the tax office confirm the result with one imported reversal."
   },
   {
    "fieldname": "accounts_section",
@@ -298,7 +308,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-31 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kanzleibote",
  "name": "Tax Adviser Settings",

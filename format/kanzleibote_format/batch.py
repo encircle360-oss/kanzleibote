@@ -217,6 +217,7 @@ def booking_values(
 		40: booking.eu_vat_id,
 		115: _day(booking.service_date),
 		117: _day(booking.due_date),
+		118: "1" if booking.general_reversal else "",
 	}
 
 

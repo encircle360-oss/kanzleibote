@@ -18,7 +18,10 @@ from kanzleibote.vouchers import (
 	document_number,
 	eu_vat_id,
 	handover_input,
+	kept,
 	period_label,
+	reversal,
+	reversal_text,
 )
 
 RAW = {
@@ -485,3 +488,105 @@ class AssemblyTest(TestCase):
 		)
 		(row,) = build_input(facts, settings=chosen)["bookings"]
 		self.assertEqual(row["cost_center"], "100")
+
+
+ORIGINAL = {
+	"id": "Purchase Invoice ACC-PINV-1",
+	"source": "Purchase Invoice ACC-PINV-1",
+	"kind": "incoming_invoice",
+	"number": "ACC-PINV-1",
+	"document_number": "RE-1",
+	"date": "2026-11-03",
+	"partner_name": "Muster Lieferant GmbH",
+	"partner_account": "70001",
+	"gross_amount": "119.00",
+	"net_amount": "100.00",
+	"tax_amount": "19.00",
+	"currency": "EUR",
+	"due_date": "2026-12-03",
+	"file": "/files/re-1.pdf",
+	"attachments": [],
+}
+ROW = {
+	"voucher": "Purchase Invoice ACC-PINV-1",
+	"side": "S",
+	"contra_account": "70001",
+	"tax_key": "",
+	"date": "2026-11-03",
+	"document_number": "RE-1",
+	"text": "Muster Lieferant GmbH",
+	"due_date": "2026-12-03",
+}
+ROWS = (
+	dict(ROW, amount="100.00", account="4930", cost_center="100"),
+	dict(ROW, amount="19.00", account="1576"),
+)
+
+
+class ReversalTest(TestCase):
+	def test_the_rows_the_tax_office_has_turned_around_on_the_day_of_the_cancellation(self):
+		voucher, rows = reversal(ORIGINAL, ROWS, date(2026, 12, 7))
+		keys = ("id", "source", "date", "gross_amount", "net_amount", "tax_amount", "reversal")
+		self.assertEqual(
+			{key: voucher[key] for key in keys},
+			{
+				"id": "Purchase Invoice ACC-PINV-1",
+				"source": "Purchase Invoice ACC-PINV-1",
+				"date": "2026-12-07",
+				"gross_amount": "-119.00",
+				"net_amount": "-100.00",
+				"tax_amount": "-19.00",
+				"reversal": True,
+			},
+		)
+		self.assertFalse({"file", "attachments", "due_date"} & set(voucher))
+		self.assertEqual(
+			[(r["amount"], r["side"], r["account"], r["date"], r["document_number"]) for r in rows],
+			[("100.00", "H", "4930", "2026-12-07", "RE-1"), ("19.00", "H", "1576", "2026-12-07", "RE-1")],
+		)
+		self.assertEqual(rows[0]["text"], "Storno Muster Lieferant GmbH")
+		self.assertEqual(rows[0]["cost_center"], "100")
+		self.assertFalse(any("due_date" in row for row in rows))
+
+	def test_a_general_reversal_swaps_the_sides_like_any_reversal_and_marks_each_row(self):
+		_, rows = reversal(ORIGINAL, ROWS, date(2026, 12, 7), general=True)
+		self.assertEqual(
+			[(r["amount"], r["side"], r["account"], r["tax_key"], r["general_reversal"]) for r in rows],
+			[(b["amount"], "H", b["account"], b["tax_key"], True) for b in ROWS],
+		)
+
+	def test_a_reversal_of_a_kept_voucher_is_a_reversal_only(self):
+		voucher, _ = reversal({**ORIGINAL, "keeps_document": True}, ROWS, date(2026, 12, 7))
+		self.assertTrue(voucher["reversal"])
+		self.assertNotIn("keeps_document", voucher)
+
+	def test_a_kept_voucher_goes_out_with_its_rows_and_without_its_file(self):
+		voucher, rows = kept({**ORIGINAL, "file": "/a.pdf", "attachments": ["/b.pdf"]}, ROWS)
+		self.assertTrue(voucher["keeps_document"])
+		self.assertFalse({"file", "attachments", "reversal"} & set(voucher))
+		self.assertEqual(voucher["gross_amount"], ORIGINAL["gross_amount"])
+		self.assertEqual(rows, [dict(row) for row in ROWS])
+
+	def test_reversals_as_a_setting(self):
+		self.assertEqual(company_settings.read(RAW).reversals, company_settings.SWAPPED)
+		raw = company_settings.from_record({**RAW, "reversals": "General Reversal"}, "real")
+		self.assertEqual(company_settings.read(raw).reversals, company_settings.GENERAL)
+		with self.assertRaises(HandoverRefused):
+			company_settings.read({**RAW, "reversals": "upside down"})
+
+	def test_the_booking_text_names_the_cancellation(self):
+		self.assertEqual(reversal_text("Muster"), "Storno Muster")
+		self.assertEqual(reversal_text("TEST Muster"), "TEST Storno Muster")
+		self.assertEqual(len(reversal_text("x" * 80)), 60)
+
+	def test_a_zero_amount_stays_without_sign_and_a_missing_amount_stays_missing(self):
+		voucher, _ = reversal({**ORIGINAL, "gross_amount": "0.00"}, (), date(2026, 12, 7))
+		self.assertEqual(voucher["gross_amount"], "0.00")
+		without_net = {key: value for key, value in ORIGINAL.items() if key != "net_amount"}
+		voucher, _ = reversal(without_net, (), date(2026, 12, 7))
+		self.assertNotIn("net_amount", voucher)
+
+	def test_reversals_go_into_the_input_after_the_vouchers_of_the_period(self):
+		data = build_input(journal_entry(), linked=[reversal(ORIGINAL, ROWS, date(2026, 11, 20))])
+		self.assertEqual([v.get("reversal", False) for v in data["vouchers"]], [False, True])
+		self.assertEqual(data["bookings"][-1]["voucher"], "Purchase Invoice ACC-PINV-1")

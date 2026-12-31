@@ -393,6 +393,7 @@ File of the Voucher,Datei des Belegs,Handover File
 Files Created At,Dateien erstellt am,Handover
 Kanzleibote: the mail about hand-over {0} could not be sent,Kanzleibote: Die E-Mail zur Übergabe {0} konnte nicht gesendet werden
 Lock on import set by {0} through the tax office page.,Festschreiben beim Import eingestellt von {0} über die Seite der Kanzlei.
+Reversal,Umkehrung
 A file of the same name lies in the watched folder; the sweep tries again once the upload program has taken it.,"Eine Datei desselben Namens liegt im überwachten Ordner; der Lauf versucht es erneut, sobald das Upload-Programm sie genommen hat."
 Attempt,Versuch
 Attempts,Versuche
@@ -419,3 +420,16 @@ Retried Since,Erneut versucht seit,Handover File
 Retries,Erneute Versuche,Handover File
 Too many downloads in a short time; try again in a minute.,Zu viele Downloads in kurzer Zeit; versuchen Sie es in einer Minute erneut.
 The address of the connector carries no user name or password; enter the token in its own field.,Die Adresse des Connectors enthält keinen Benutzernamen und kein Passwort; tragen Sie das Token in sein eigenes Feld ein.
+"Book the reversal at the tax office by hand, then enter a reason in the voucher's row under Vouchers to leave its entries out, and build again.","Buchen Sie die Umkehrung bei der Kanzlei von Hand, tragen Sie dann in der Zeile des Belegs unter Belege einen Grund ein, um seine Einträge auszulassen, und erstellen Sie erneut."
+Reversals As,Umkehrungen als,Tax Adviser Settings
+Swapped Sides,Getauschte Seiten
+General Reversal,Generalumkehr
+Late Reversal,Späte Umkehrung
+Original Hand-over,Ursprüngliche Übergabe,Handover Voucher
+Reversal Period,Zeitraum der Umkehrung,Handover Voucher
+"How a voucher cancelled after its hand-over goes out: its rows with their sides swapped, or swapped and marked as general reversal in field 118 of the batch format. Before the general reversal is used for real, have the tax office confirm the result with one imported reversal.","Wie ein nach seiner Übergabe stornierter Beleg hinausgeht: seine Zeilen mit getauschten Seiten, oder getauscht und in Feld 118 des Stapelformats als Generalumkehr gekennzeichnet. Bevor die Generalumkehr im Ernst genutzt wird, lassen Sie die Kanzlei das Ergebnis an einer importierten Umkehrung bestätigen."
+"The hand-over whose rows of the voucher this one turns around or keeps; a name, not a link, so that the original can still be cancelled.","Die Übergabe, deren Zeilen des Belegs diese umkehrt oder beibehält; ein Name, keine Verknüpfung, damit die ursprüngliche weiter storniert werden kann."
+"For a late reversal, the period its batch belongs to.","Bei einer späten Umkehrung der Zeitraum, zu dem ihr Stapel gehört."
+Reversals As,Umkehrungen als
+Original Hand-over,Ursprüngliche Übergabe
+Reversal Period,Zeitraum der Umkehrung

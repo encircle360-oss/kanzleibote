@@ -97,6 +97,10 @@ WAY_OUT_NO_IMAGE = (
 	"Attach the image to the voucher, or enter a reason in its row under Vouchers to release it without one; "
 	"then build again."
 )
+WAY_OUT_REVERSAL_BY_HAND = (
+	"Book the reversal at the tax office by hand, then enter a reason in the voucher's row under Vouchers to leave "
+	"its entries out, and build again."
+)
 WAY_OUT_CANCELLED_AFTER_HANDOVER = (
 	"Correction hand-overs are not built yet: book the reversal at the tax office by hand, then enter a reason in "
 	"the voucher's row under Vouchers to leave its entries out, and build again."
@@ -118,6 +122,13 @@ WAY_OUT_FAILED = "The Error Log of the site holds the details; build again once 
 
 # Refusals of the app itself, in English like the reasons of the read side.
 IN_REGULAR_HANDOVER = "{0}: is in the submitted regular hand-over {1}"
+REVERSAL_IN_HANDOVER = (
+	"{0}: its reversal is in the submitted hand-over {1} already; build this hand-over again"
+)
+LATE_IN_CLOSED_YEAR = (
+	"late batch for period {0}: it belongs to fiscal year {1}, which a Period Closing Voucher has closed; check with "
+	"the tax office before this hand-over goes out"
+)
 CORRECTION_NOT_BUILT = (
 	"correction hand-overs are not built yet: a change after a submitted regular hand-over is booked at the tax "
 	"office by hand until they are"
@@ -189,6 +200,7 @@ TEXTS = (
 	STEP_FILES,
 	WAY_OUT_NO_IMAGE,
 	WAY_OUT_CANCELLED_AFTER_HANDOVER,
+	WAY_OUT_REVERSAL_BY_HAND,
 	WAY_OUT_CANCELLED_ACROSS_PERIODS,
 	WAY_OUT_IMMUTABLE_LEDGER,
 	WAY_OUT_SCHEMA,

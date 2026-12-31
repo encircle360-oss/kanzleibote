@@ -8,6 +8,7 @@ made again after a cancelled one gets the next free suffix `-2`, `-3`; an amende
 import copy
 import hashlib
 import json
+import re
 from collections.abc import Iterable, Mapping
 
 from kanzleibote import messages, registry
@@ -17,6 +18,7 @@ DOWNLOAD = "Download"
 CONNECTOR = "Connector"
 ELSEWHERE = "Delivered Elsewhere"
 BATCH = "Batch"
+LATE_BATCH = re.compile(r"EXTF_Buchungsstapel_[0-9-]+-Storno\.csv")
 PACKAGE = "Package"
 PLAIN_DOCUMENT = "Plain Document"
 # The routes of the documents of each kind of voucher in the settings, by the kind of the input format.
@@ -97,7 +99,9 @@ def delivered_elsewhere(data: Mapping, routes: Mapping[str, str]) -> dict:
 
 
 def file_kind(file_name: str, batch_name: str) -> str:
-	if file_name == batch_name:
+	"""The kind of a file of a hand-over: its batch, a batch of late reversals for an earlier period, a package
+	part or a plain document."""
+	if file_name == batch_name or LATE_BATCH.fullmatch(file_name):
 		return BATCH
 	if file_name.startswith("package-") and file_name.endswith(".zip"):
 		return PACKAGE
