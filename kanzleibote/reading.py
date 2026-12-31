@@ -23,6 +23,7 @@ from decimal import Decimal
 
 import frappe
 import kanzleibote_format
+from frappe.query_builder.functions import Sum
 from frappe.utils import getdate
 from kanzleibote_format import accounting, batch, document_files, handover, model
 from kanzleibote_format.document_ids import DocumentIds
@@ -324,37 +325,51 @@ def _cancelled(
 	)
 
 
-def collective_accounts(company: str) -> frozenset[str]:
-	"""The receivable and payable accounts of the company that customers or suppliers use: its default receivable and
-	payable account, the accounts the customers, suppliers and their groups name for it, and every such account that
-	carries a ledger entry of a customer or supplier, in one query."""
-	defaults = frappe.db.get_value(
-		"Company", company, ["default_receivable_account", "default_payable_account"], as_dict=True
-	)
-	named = frappe.get_all(
+def collective_accounts(company: str) -> dict[str, str]:
+	"""The receivable and payable accounts of the company that customers or suppliers use, each with the reason it
+	counts: its default receivable and payable account, the accounts the customers, suppliers and their groups name
+	for it, and every such account on which the entries of customers and suppliers leave a balance, so that a mistake
+	cancelled since counts no more."""
+	found: dict[str, str] = {}
+	entry = frappe.qb.DocType("GL Entry")
+	account = frappe.qb.DocType("Account")
+	balance = Sum(entry.debit - entry.credit)
+	for name in (
+		frappe.qb.from_(entry)
+		.join(account)
+		.on(entry.account == account.name)
+		.select(entry.account)
+		.where(
+			(entry.company == company)
+			& (entry.is_cancelled == 0)
+			& (entry.party_type.isin(["Customer", "Supplier"]))
+			& (account.account_type.isin(["Receivable", "Payable"]))
+		)
+		.groupby(entry.account)
+		.having(balance != 0)
+		.run(pluck=True)
+	):
+		found[name] = "it carries a balance of customers or suppliers"
+	for row in frappe.get_all(
 		"Party Account",
 		filters={
 			"company": company,
 			"parenttype": ["in", ["Customer", "Supplier", "Customer Group", "Supplier Group"]],
 		},
-		pluck="account",
-	)
-	entry = frappe.qb.DocType("GL Entry")
-	account = frappe.qb.DocType("Account")
-	used = (
-		frappe.qb.from_(entry)
-		.join(account)
-		.on(entry.account == account.name)
-		.select(entry.account)
-		.distinct()
-		.where(
-			(entry.company == company)
-			& (entry.party_type.isin(["Customer", "Supplier"]))
-			& (account.account_type.isin(["Receivable", "Payable"]))
+		fields=["account", "parenttype", "parent"],
+	):
+		if row.account:
+			found[row.account] = f"it is named for the company on {row.parenttype} {row.parent}"
+	defaults = (
+		frappe.db.get_value(
+			"Company", company, ["default_receivable_account", "default_payable_account"], as_dict=True
 		)
-		.run(pluck=True)
+		or {}
 	)
-	return frozenset(name for name in (*(defaults or {}).values(), *named, *used) if name)
+	for field, kind in (("default_receivable_account", "receivable"), ("default_payable_account", "payable")):
+		if defaults.get(field):
+			found[defaults[field]] = f"it is the company's default {kind} account"
+	return found
 
 
 def _not_turnable(ref: str, record: Mapping, length: int) -> str | None:
@@ -452,7 +467,7 @@ def read(
 	reversals_out: Callable[[list[str]], Mapping[str, str]] | None = None,
 	only: set[tuple[str, str]] | None = None,
 	covered: Callable[[object], str | None] | None = None,
-	collective: frozenset[str] | None = None,
+	collective: Mapping[str, str] | None = None,
 ) -> ReadResult:
 	"""The input of the hand-over of a company for a period, with notes; HandoverRefused with every problem.
 	handed_over looks up what earlier hand-overs handed over of the vouchers of the period; a voucher handed over

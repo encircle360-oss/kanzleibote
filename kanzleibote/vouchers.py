@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from types import MappingProxyType
 
 from kanzleibote_format.batch import BOOKING_TEXT_MAX, DOCUMENT_FIELD_1, EU_VAT_ID
 from kanzleibote_format.errors import HandoverRefused
@@ -215,7 +216,7 @@ def handover_input(
 	references: Mapping[tuple[str, str], str] | None = None,
 	releases: Mapping[str, str] | None = None,
 	linked: Iterable[tuple[dict, list[dict]]] = (),
-	collective: frozenset[str] = frozenset(),
+	collective: Mapping[str, str] = MappingProxyType({}),
 ) -> dict:
 	"""The input of the format package; HandoverRefused with every problem of every voucher. references gives the
 	Belegfeld 1 of the invoices that payments settle, releases the reason for each voucher released without a
