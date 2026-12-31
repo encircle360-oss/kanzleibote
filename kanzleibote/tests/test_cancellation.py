@@ -376,6 +376,28 @@ class LateReversalTest(HandoverTestCase):
 			[row for row in self.findings(september) if "build this hand-over again" in row["text"]]
 		)
 
+	def test_a_period_built_again_after_the_late_reversal_went_out_leaves_the_reversal_out(self):
+		invoice = self.voucher("2026-07-24", "RE-2026-7012")
+		self.handed_over("2026-07-01", "2026-07-31")
+		self.voucher("2026-08-24", "RE-2026-8012")
+		august = self.handed_over("2026-08-01", "2026-08-31")
+		self.cancel_on(invoice, "2026-08-26")
+		self.voucher("2026-09-24", "RE-2026-9012")
+		september = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.assertIn(registry.LATE_REVERSAL, [row.change_kind for row in september.vouchers])
+		august.reload()
+		august.cancel()
+		again = self.build(self.handover("2026-08-01", "2026-08-31"))
+		self.assertIn(registry.REVERSAL, [row.change_kind for row in again.vouchers])
+		september = self.submit(september)
+		self.assertEqual(september.docstatus, 1, self.findings(september))
+		again = self.build(again)
+		self.assertEqual(again.build_status, "Built", self.findings(again))
+		self.assertNotIn(invoice.name, [row.voucher_no for row in again.vouchers])
+		notes = [row["text"] for row in self.findings(again) if row["code"] == "reversal_out"]
+		self.assertTrue([text for text in notes if september.name in text], notes)
+		self.assertEqual(self.submit(again).docstatus, 1, self.findings(again))
+
 	def test_a_kept_voucher_can_be_reversed_again(self):
 		invoice = self.voucher("2026-08-23", "RE-2026-8011")
 		august = self.handed_over("2026-08-01", "2026-08-31")
