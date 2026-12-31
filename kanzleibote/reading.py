@@ -37,9 +37,13 @@ from kanzleibote.vouchers import INVOICES, KINDS, VoucherFacts, handover_input
 # The attach field the apps of the family keep the PDF of a submitted Sales Invoice in, stored at submit.
 STORED_PDF_FIELD = "invoice_pdf"
 DOCTYPES = tuple(KINDS)
+# The tax office closes the year in its own program, so the closing entries ERPNext books are no part of a hand-over.
+YEAR_END_CLOSING = "Period Closing Voucher"
+YEAR_END_CLOSING_LEFT_OUT = (
+	"closes the fiscal year in ERPNext; the tax office closes the year in its own program, so its entries are left "
+	"out of the hand-over"
+)
 UNSUPPORTED = {
-	"Period Closing Voucher": "closes the fiscal year in ERPNext; the tax office closes the year in its own program, "
-	"so it is not handed over",
 	"Expense Claim": "expense claims are not handed over; book the claim as a Journal Entry or Purchase Invoice",
 }
 STOCK = (
@@ -460,8 +464,13 @@ def read(
 	for doctype, name in by_voucher:
 		if doctype in DOCTYPES:
 			names[doctype].append(name)
+		elif doctype == YEAR_END_CLOSING:
+			notes.append(f"{doctype} {name}: {YEAR_END_CLOSING_LEFT_OUT}")
 		else:
-			problems.append(f"{doctype} {name}: has ledger entries in the period; {unsupported(doctype)}")
+			problems.append(
+				f"{doctype} {name}: has ledger entries in the period {vouchers.period_label(date_from, date_to)}; "
+				f"{unsupported(doctype)}"
+			)
 	documents = {doctype: _vouchers(doctype, names[doctype]) for doctype in DOCTYPES}
 	files = _files(names)
 	records = handed_over([key for key in by_voucher if key[0] in DOCTYPES]) if by_voucher else {}
@@ -528,6 +537,8 @@ def read(
 			problem = _cancelled(ref, record, rows, settled, notes, original)
 			if problem:
 				problems.append(problem)
+			continue
+		if only is not None and _nets_to_zero(rows):
 			continue
 		if record and record.get("late"):
 			notes.append(

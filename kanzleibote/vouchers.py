@@ -214,13 +214,15 @@ def handover_input(
 ) -> dict:
 	"""The input of the format package; HandoverRefused with every problem of every voucher. references gives the
 	Belegfeld 1 of the invoices that payments settle, releases the reason for each voucher released without a
-	document image, by "<doctype> <name>"."""
+	document image, by "<doctype> <name>". A voucher whose entries net to zero is named under left_out, so that the
+	hand-over records it as left out and no later build takes it as late."""
 	problems: list[str] = []
 	notes = notes if notes is not None else []
 	references = references or {}
 	releases = releases or {}
 	voucher_inputs: list[dict] = []
 	bookings: list[dict] = []
+	nets_to_zero: list[str] = []
 	for facts in vouchers:
 		where = facts.ref
 		if facts.is_opening:
@@ -237,6 +239,7 @@ def handover_input(
 		found = result.rows
 		if not found:
 			notes.append(f"{where}: {NETS_TO_ZERO}")
+			nets_to_zero.append(where)
 			continue
 		if (
 			facts.doctype == "Purchase Invoice"
@@ -305,7 +308,9 @@ def handover_input(
 		voucher_inputs.append(voucher)
 		bookings += rows
 	label = period_label(date_from, date_to)
+	extra = {"left_out": nets_to_zero} if nets_to_zero else {}
 	return {
+		**extra,
 		"format": INPUT_FORMAT,
 		"period": label,
 		"date_from": date_from.isoformat(),

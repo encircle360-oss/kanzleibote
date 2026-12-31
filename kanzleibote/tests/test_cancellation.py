@@ -142,10 +142,8 @@ class CancellationTest(HandoverTestCase):
 		self.assertTrue(kinds[amended.name][1])
 
 
-class LateReversalTest(HandoverTestCase):
-	"""A reversal dated in a period a submitted hand-over covered before goes out with the next regular hand-over, in a
-	batch of its own for that period. The immutable ledger books a reversal on the day of the cancellation; a test
-	moves its entries into the period it needs, as a cancellation booked back into that period would date them."""
+class LateBase(HandoverTestCase):
+	"""Helpers for hand-overs of earlier periods; a test class takes them from here, so that no test runs twice."""
 
 	def voucher(self, day: str, bill_no: str):
 		invoice = site_data.purchase_invoice(day, [site_data._tax("1576", rate=19)], bill_no=bill_no)
@@ -173,6 +171,17 @@ class LateReversalTest(HandoverTestCase):
 		self.assertEqual(row.kind, "Batch")
 		content = frappe.get_doc("File", row.file).get_content(encodings=[])
 		return list(csv.reader(io.StringIO(content.decode("cp1252"), newline=""), delimiter=";"))[2:]
+
+	def stored_length(self, doc, length: int) -> None:
+		data = json.loads(doc.input_json)
+		data["company"]["account_length"] = length
+		frappe.db.set_value("Handover", doc.name, "input_json", json.dumps(data))
+
+
+class LateReversalTest(LateBase):
+	"""A reversal dated in a period a submitted hand-over covered before goes out with the next regular hand-over, in a
+	batch of its own for that period. The immutable ledger books a reversal on the day of the cancellation; a test
+	moves its entries into the period it needs, as a cancellation booked back into that period would date them."""
 
 	def test_cancelled_after_the_later_period_went_out_it_goes_out_late_and_only_once(self):
 		invoice = self.voucher("2026-08-10", "RE-2026-8001")
@@ -261,11 +270,6 @@ class LateReversalTest(HandoverTestCase):
 		self.assertEqual(len(building.late_reversals(site_data.COMPANY, "2026-09-01")), 1)
 		frappe.db.set_value("Handover", august.name, "purpose", registry.TEST)
 		self.assertEqual(building.late_reversals(site_data.COMPANY, "2026-09-01"), [])
-
-	def stored_length(self, doc, length: int) -> None:
-		data = json.loads(doc.input_json)
-		data["company"]["account_length"] = length
-		frappe.db.set_value("Handover", doc.name, "input_json", json.dumps(data))
 
 	def test_another_account_length_refuses_the_reversal_until_a_person_releases_it(self):
 		invoice = self.voucher("2026-08-16", "RE-2026-8004")

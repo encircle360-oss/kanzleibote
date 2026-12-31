@@ -10,7 +10,7 @@ import frappe
 
 from kanzleibote import api, building, reading, registry
 from kanzleibote.tests import site_data
-from kanzleibote.tests.test_cancellation import LateReversalTest
+from kanzleibote.tests.test_cancellation import LateBase
 
 LATE_BATCH = "EXTF_Buchungsstapel_2026-09-Nachtrag.csv"
 
@@ -19,7 +19,9 @@ def setUpModule():
 	site_data.make()
 
 
-class LateVoucherTest(LateReversalTest):
+class LateVoucherBase(LateBase):
+	"""Helpers for late vouchers."""
+
 	def september(self):
 		self.voucher("2026-09-03", "RE-2026-9101")
 		return self.handed_over("2026-09-01", "2026-09-30")
@@ -34,6 +36,65 @@ class LateVoucherTest(LateReversalTest):
 	def kinds(self, doc) -> dict[str, str]:
 		return {row.voucher_no: row.change_kind for row in doc.vouchers}
 
+	def ledger_entry(self, voucher_type: str, voucher_no: str, day: str) -> None:
+		"""A posted voucher of a type the app does not hand over, with one ledger entry, written straight to the
+		database: such vouchers need setups the tests do not have."""
+		frappe.get_doc(
+			{"doctype": voucher_type, "name": voucher_no, "company": site_data.COMPANY, "docstatus": 1}
+		).db_insert()
+		for account, debit, credit in (
+			(site_data.account("4930"), 10, 0),
+			(site_data.account("1200"), 0, 10),
+		):
+			frappe.get_doc(
+				{
+					"doctype": "GL Entry",
+					"company": site_data.COMPANY,
+					"posting_date": day,
+					"account": account,
+					"debit": debit,
+					"credit": credit,
+					"debit_in_account_currency": debit,
+					"credit_in_account_currency": credit,
+					"voucher_type": voucher_type,
+					"voucher_no": voucher_no,
+					"is_cancelled": 0,
+				}
+			).db_insert()
+
+	def zero_journal(self, name: str, day: str, number: str = "4930") -> None:
+		"""A posted Journal Entry whose ledger entries net to zero on one account, written straight to the database:
+		ERPNext merges such entries away when it posts them itself."""
+		frappe.get_doc(
+			{
+				"doctype": "Journal Entry",
+				"name": name,
+				"company": site_data.COMPANY,
+				"posting_date": day,
+				"voucher_type": "Journal Entry",
+				"title": "Nullbuchung",
+				"docstatus": 1,
+			}
+		).db_insert()
+		for debit, credit in ((10, 0), (0, 10)):
+			frappe.get_doc(
+				{
+					"doctype": "GL Entry",
+					"company": site_data.COMPANY,
+					"posting_date": day,
+					"account": site_data.account(number),
+					"debit": debit,
+					"credit": credit,
+					"debit_in_account_currency": debit,
+					"credit_in_account_currency": credit,
+					"voucher_type": "Journal Entry",
+					"voucher_no": name,
+					"is_cancelled": 0,
+				}
+			).db_insert()
+
+
+class LateVoucherTest(LateVoucherBase):
 	def test_a_voucher_posted_into_a_handed_over_period_goes_out_late_once(self):
 		september = self.september()
 		invoice = self.late()
@@ -232,32 +293,6 @@ class LateVoucherTest(LateReversalTest):
 			],
 		)
 
-	def ledger_entry(self, voucher_type: str, voucher_no: str, day: str) -> None:
-		"""A posted voucher of a type the app does not hand over, with one ledger entry, written straight to the
-		database: such vouchers need setups the tests do not have."""
-		frappe.get_doc(
-			{"doctype": voucher_type, "name": voucher_no, "company": site_data.COMPANY, "docstatus": 1}
-		).db_insert()
-		for account, debit, credit in (
-			(site_data.account("4930"), 10, 0),
-			(site_data.account("1200"), 0, 10),
-		):
-			frappe.get_doc(
-				{
-					"doctype": "GL Entry",
-					"company": site_data.COMPANY,
-					"posting_date": day,
-					"account": account,
-					"debit": debit,
-					"credit": credit,
-					"debit_in_account_currency": debit,
-					"credit_in_account_currency": credit,
-					"voucher_type": voucher_type,
-					"voucher_no": voucher_no,
-					"is_cancelled": 0,
-				}
-			).db_insert()
-
 	def test_the_year_end_closing_is_never_late(self):
 		self.september()
 		self.ledger_entry("Period Closing Voucher", "KB-PCV-0001", "2026-09-30")
@@ -318,3 +353,59 @@ class LateVoucherTest(LateReversalTest):
 		)
 		with site_data.as_user(stranger), self.assertRaises(frappe.PermissionError):
 			api.waiting(site_data.COMPANY)
+
+
+class LateQueryTest(LateVoucherBase):
+	def test_the_ledger_query_returns_only_vouchers_no_hand_over_carries(self):
+		self.voucher("2026-09-04", "RE-2026-9201")
+		self.voucher("2026-09-05", "RE-2026-9202")
+		september = self.september()
+		invoice = self.late("RE-2026-9203")
+		covering = frappe.get_all(
+			"Handover", filters={"name": september.name}, fields=["name", "date_from", "date_to"]
+		)
+		self.assertEqual(
+			list(building.uncarried(site_data.COMPANY, covering)), [("Purchase Invoice", invoice.name)]
+		)
+
+	def test_a_voucher_whose_entries_net_to_zero_is_recorded_as_left_out_and_never_late(self):
+		self.zero_journal("KB-JV-0001", "2026-09-06")
+		september = self.september()
+		row = next(row for row in september.vouchers if row.voucher_no == "KB-JV-0001")
+		self.assertEqual(row.change_kind, registry.LEFT_OUT)
+		self.assertEqual(building.late_vouchers(site_data.COMPANY, "2026-10-01"), [])
+
+	def test_a_voucher_netting_to_zero_from_before_is_left_out_of_the_late_read_before_any_check(self):
+		self.september()
+		self.zero_journal("KB-JV-0002", "2026-09-07", "1200")
+		frappe.db.set_value("Account", site_data.account("1200"), "account_number", "")
+		doc = self.october()
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		self.assertNotIn("KB-JV-0002", [row.voucher_no for row in doc.vouchers])
+		self.assertFalse([r for r in self.findings(doc) if "KB-JV-0002" in r["voucher"] + r["text"]])
+
+	def test_a_late_voucher_of_a_type_not_handed_over_names_its_period(self):
+		self.september()
+		self.ledger_entry("Stock Entry", "KB-STE-0002", "2026-09-23")
+		doc = self.october()
+		(refusal,) = [r for r in self.findings(doc) if "KB-STE-0002" in r["voucher"] + r["text"]]
+		self.assertIn("in the period 2026-09", refusal["text"])
+
+
+class YearEndClosingTest(LateVoucherBase):
+	def test_a_period_with_the_year_end_closing_builds_without_its_entries(self):
+		invoice = self.voucher("2026-12-05", "RE-2026-1205")
+		self.ledger_entry("Period Closing Voucher", "KB-PCV-0002", "2026-12-30")
+		doc = self.build(self.handover("2026-12-01", "2026-12-30"))
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		self.assertEqual([row.voucher_no for row in doc.vouchers], [invoice.name])
+		data = json.loads(doc.input_json)
+		self.assertFalse([b for b in data["bookings"] if "KB-PCV-0002" in b["voucher"]])
+		(note,) = [row for row in self.findings(doc) if row["code"] == "year_end_closing"]
+		self.assertIn("KB-PCV-0002", note["voucher"] + note["text"])
+		doc = self.submit(doc)
+		self.assertEqual(doc.docstatus, 1, self.findings(doc))
+		(batch,) = [row for row in doc.files if row.kind == "Batch"]
+		content = frappe.get_doc("File", batch.file).get_content(encodings=[]).decode("cp1252")
+		self.assertNotIn("KB-PCV-0002", content)
+		self.assertEqual(len(content.splitlines()) - 2, len(data["bookings"]))
