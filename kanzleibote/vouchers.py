@@ -211,11 +211,13 @@ def handover_input(
 	references: Mapping[tuple[str, str], str] | None = None,
 	releases: Mapping[str, str] | None = None,
 	linked: Iterable[tuple[dict, list[dict]]] = (),
+	collective: frozenset[str] = frozenset(),
 ) -> dict:
 	"""The input of the format package; HandoverRefused with every problem of every voucher. references gives the
 	Belegfeld 1 of the invoices that payments settle, releases the reason for each voucher released without a
 	document image, by "<doctype> <name>". A voucher whose entries net to zero is named under left_out, so that the
-	hand-over records it as left out and no later build takes it as late."""
+	hand-over records it as left out and no later build takes it as late. collective names the receivable and
+	payable accounts the company uses for customers and suppliers (ledger_rows.rows)."""
 	problems: list[str] = []
 	notes = notes if notes is not None else []
 	references = references or {}
@@ -231,7 +233,7 @@ def handover_input(
 				"not handed over in a period's batch"
 			)
 			continue
-		result = ledger_rows.rows(list(facts.entries), settings)
+		result = ledger_rows.rows(list(facts.entries), settings, collective)
 		problems += [f"{where}: {problem}" for problem in result.problems]
 		notes += [f"{where}: {warning}" for warning in result.warnings]
 		if result.problems:

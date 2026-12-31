@@ -331,7 +331,9 @@ def closed_fiscal_year(company: str, date_from, date_to) -> str | None:
 	return found[0] if found else None
 
 
-def add_late_vouchers(result, company: str, date_from, mapping, lookup, without_image, settled) -> None:
+def add_late_vouchers(
+	result, company: str, date_from, mapping, lookup, without_image, settled, collective=None
+) -> None:
 	"""The late vouchers (late_vouchers) as inputs of their own on the read result, one per earlier period, with
 	their document images and a note that names how many and for which periods."""
 	parts = []
@@ -345,6 +347,7 @@ def add_late_vouchers(result, company: str, date_from, mapping, lookup, without_
 			without_image,
 			settled,
 			only=group["vouchers"],
+			collective=collective,
 		)
 		if not late.data["vouchers"]:
 			continue
@@ -671,6 +674,7 @@ def build(name: str, company: str) -> None:
 		lookup = handed_over_lookup(company, doc.purpose)
 		mapping = settings_doc.as_mapping(registry.FORMAT_PURPOSES[doc.purpose])
 		regular = doc.purpose == registry.REGULAR
+		collective = reading.collective_accounts(company)
 		result = reading.read(
 			company,
 			doc.date_from,
@@ -683,9 +687,12 @@ def build(name: str, company: str) -> None:
 			reversed_elsewhere(company),
 			reversals_out(company, name),
 			covered=covered_by(company),
+			collective=collective,
 		)
 		if regular:
-			add_late_vouchers(result, company, doc.date_from, mapping, lookup, without_image, settled)
+			add_late_vouchers(
+				result, company, doc.date_from, mapping, lookup, without_image, settled, collective
+			)
 		data = handover_rules.delivered_elsewhere(result.data, settings_doc.routes())
 		for part in data.get("late_vouchers") or []:
 			part.update(handover_rules.delivered_elsewhere(part, settings_doc.routes()))
