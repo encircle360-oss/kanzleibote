@@ -1,4 +1,4 @@
-<!-- translated from docs/en/input-format.md sha256 cd4878a301d37d9261f44b0b56d3e828d4af44ffc349f5786ce11950b5beb276 -->
+<!-- translated from docs/en/input-format.md sha256 02a0e5cc0f1fc27a340fe87ab92ef7bf0fee45254a98e2969756930c12ccd373 -->
 # Eingabeformat
 
 [English](../en/input-format.md)
@@ -141,7 +141,7 @@ Die Kontonummern folgen nur zur Veranschaulichung üblicher SKR03-Praxis; welche
 | `text` | nein | der Buchungstext; bei 60 Zeichen gekürzt, Zeichen außerhalb von Windows-1252 ersetzt, jeweils mit Warnung |
 | `cost_center` | nein | Feld 37 KOST1, 1 bis 8 Buchstaben und Ziffern |
 | `eu_vat_id` | nein | Feld 40, der EU-Ländercode und die USt-IdNr. des Partners, zum Beispiel `ATU12345678` |
-| `general_reversal` | nein | `true` schreibt `1` in Feld 118 *Generalumkehr (GU)*: Die Zeile behält die Seiten der Zeile, die sie umkehrt, und der Import kehrt sie um; nur für eine Zeile eines Belegs mit `reversal` |
+| `general_reversal` | nein | `true` schreibt `1` in Feld 118 *Generalumkehr (GU)*: Die Zeile wird wie jede Umkehrung geschrieben, mit getauschten Seiten der Zeile, die sie umkehrt, und dem einfachen Steuerschlüssel, und der Import bucht sie als negativen Betrag auf der Seite dieser Zeile; nur für eine Zeile eines Belegs mit `reversal` |
 | `service_date` | nein | Feld 115, das Datum der Lieferung oder Leistung |
 | `due_date` | nein | Feld 117, das Fälligkeitsdatum der Zeile |
 

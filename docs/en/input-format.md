@@ -140,7 +140,7 @@ The account numbers follow common SKR03 usage for illustration only; which accou
 | `text` | no | the booking text; cut at 60 characters, characters outside Windows-1252 replaced, each with a warning |
 | `cost_center` | no | field 37 KOST1, 1 to 8 letters and digits |
 | `eu_vat_id` | no | field 40, the EU country code and VAT id of the partner, for example `ATU12345678` |
-| `general_reversal` | no | `true` writes `1` into field 118 *Generalumkehr (GU)*: the row keeps the sides of the row it reverses and the import turns it around; only for a row of a voucher with `reversal` |
+| `general_reversal` | no | `true` writes `1` into field 118 *Generalumkehr (GU)*: the row is written like any reversal, with the sides of the row it reverses swapped and the plain tax key, and the import posts it as a negative amount on the side of that row; only for a row of a voucher with `reversal` |
 | `service_date` | no | field 115, the date of the supply or service |
 | `due_date` | no | field 117, the due date of the row |
 
