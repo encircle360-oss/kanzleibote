@@ -419,3 +419,4 @@ Handed In At,Eingereicht am,Handover File
 Retried Since,Erneut versucht seit,Handover File
 Retries,Erneute Versuche,Handover File
 Too many downloads in a short time; try again in a minute.,Zu viele Downloads in kurzer Zeit; versuchen Sie es in einer Minute erneut.
+The address of the connector carries no user name or password; enter the token in its own field.,Die Adresse des Connectors enthält keinen Benutzernamen und kein Passwort; tragen Sie das Token in sein eigenes Feld ein.

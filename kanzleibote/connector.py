@@ -5,8 +5,9 @@ The connector delivers each file in the mode its own configuration sets for the 
 folder or by e-mail; the call names only the company as `<adviser>-<client>`, the kind and the file. A hand-in
 carries an idempotency key derived from the hand-over file, so that a repeated call returns the same item and never
 hands the file in twice. The bearer token goes into the Authorization header and nowhere else: no message, refusal
-or exception of this module names it, and no redirect is followed, since the connector never redirects and a client
-that follows one would hand the header to another host."""
+or exception of this module names it, no redirect is followed, since the connector never redirects and a client
+that follows one would hand the header to another host, and no proxy of the environment is used, since a proxy
+would see the header of a plain http address."""
 
 import hashlib
 import json
@@ -46,6 +47,10 @@ STATES = {
 OPEN_STATES = ("placing", "waiting", "sending", "gone")
 FAILED_STATES = ("failed", "not_placed", "not_sent", "interrupted")
 MODES = ("folder", "mail")
+# The connector reports a site's staging folder that cannot be made under this name; no kind of the site can then
+# take a file in folder mode.
+STAGING = "staging of "
+USERINFO = "the address of the connector must carry no user name or password; the token goes in its own field"
 
 
 class ConnectorError(Exception):
@@ -135,7 +140,10 @@ def idempotency_key(handover: str, row: str, sha256: str, attempt: int = 0) -> s
 def unusable_kinds(company: Mapping) -> set[str]:
 	"""The kinds of a company (GET /v1/companies/{company}) whose folder no file can be linked into."""
 	unusable = set((company.get("unusable_folders") or {}).keys())
-	return {entry.get("kind") for entry in company.get("kinds") or [] if entry.get("folder") in unusable}
+	kinds = company.get("kinds") or []
+	if any(folder.startswith(STAGING) for folder in unusable):
+		return {entry.get("kind") for entry in kinds if entry.get("mode") == "folder"}
+	return {entry.get("kind") for entry in kinds if entry.get("folder") in unusable}
 
 
 def describe_problems(
@@ -204,7 +212,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 		return None
 
 
-OPENER = urllib.request.build_opener(NoRedirect())
+def make_opener() -> urllib.request.OpenerDirector:
+	"""An opener that goes straight to the address, whatever proxy the environment names, and follows no redirect."""
+	return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+
+OPENER = make_opener()
 
 
 def _read(stream) -> bytes:
@@ -230,6 +243,8 @@ class Connector:
 			raise ConnectorError(
 				"the address of the connector must be an http or https address without a query"
 			)
+		if "@" in parsed.netloc:
+			raise ConnectorError(USERINFO)
 		if not token:
 			raise ConnectorError("the token of the connector is not set")
 		self.base_url = base_url.rstrip("/")

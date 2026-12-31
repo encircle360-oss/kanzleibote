@@ -323,3 +323,32 @@ class PortalTest(HandoverTestCase):
 		(job,) = [job for job in self.enqueued if job.get("job_id") == f"kanzleibote-notify-{doc.name}"]
 		self.assertEqual((job["name"], job["enqueue_after_commit"]), (doc.name, True))
 		self.assertIs(building.schema_required(), False)
+
+
+class DownloadLimitTest(HandoverTestCase):
+	def test_the_own_counter_lets_no_burst_through_and_keeps_its_minute(self):
+		calls = []
+		limited = portal.per_user_limit(lambda: calls.append(1))
+		frappe.cache.delete(portal.download_key())
+		self.addCleanup(frappe.cache.delete, portal.download_key())
+		limited()
+		frappe.cache.expire(portal.download_key(), 5)
+		for _ in range(portal.LIMIT - 1):
+			limited()
+		self.assertLessEqual(
+			frappe.cache.ttl(portal.download_key()), 5, "only the first call sets the minute"
+		)
+		with self.assertRaises(frappe.TooManyRequestsError):
+			limited()
+		self.assertEqual(len(calls), portal.LIMIT)
+		self.assertEqual(int(frappe.cache.get(portal.download_key())), portal.LIMIT + 1)
+
+	def test_a_count_without_expiry_gets_one(self):
+		limited = portal.per_user_limit(lambda: None)
+		frappe.cache.delete(portal.download_key())
+		self.addCleanup(frappe.cache.delete, portal.download_key())
+		frappe.cache.incrby(portal.download_key(), 3)
+		self.assertEqual(frappe.cache.ttl(portal.download_key()), -1)
+		limited()
+		self.assertTrue(0 < frappe.cache.ttl(portal.download_key()) <= 60)
+		self.assertEqual(int(frappe.cache.get(portal.download_key())), 4)

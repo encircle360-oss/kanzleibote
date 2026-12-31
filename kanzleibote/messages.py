@@ -40,7 +40,12 @@ UNINSTALL_REFUSED = (
 CONNECTOR_NOT_SET = "the address or the token of the connector is not set in Kanzleibote Settings"
 CONNECTOR_REFUSES = "connector: {0}"
 CONNECTOR_UNREACHABLE = "connector: {0}; the files go to the connector once it answers"
+CONNECTOR_URL_USERINFO = (
+	"The address of the connector carries no user name or password; enter the token in its own field."
+)
 DELIVERY_GAVE_UP = "the sweep tried for two days and stopped; Deliver to the Connector tries again"
+DELIVERY_NOT_AGAIN = "the connector reports the item as {0} now, so the file was not handed in again"
+DELIVERY_NOT_ASKED = "the connector was not asked for the item's state ({0}), so the file was not handed in again; try again later"
 DELIVERY_NO_RESULT = (
 	"the connector names no result for this file after seven days and is not asked any more; check at the tax office "
 	"whether the document arrived"
@@ -130,6 +135,7 @@ LEVEL_REFUSAL = "Refusal"
 LEVEL_WARNING = "Warning"
 
 TEXTS = (
+	CONNECTOR_URL_USERINFO,
 	NO_SETTINGS,
 	SETTINGS_ACCOUNT_OTHER_COMPANY,
 	SETTINGS_ACCOUNT_WITHOUT_NUMBER,
