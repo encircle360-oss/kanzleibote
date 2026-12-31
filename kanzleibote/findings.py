@@ -48,6 +48,7 @@ CODES = (
 	("later_files", r"attached after its first hand-over", ""),
 	("file_left_out", r"; left out$", ""),
 	("nets_to_zero", r"net to zero", ""),
+	("year_end_closing", r"closes the fiscal year in ERPNext; the tax office closes the year", ""),
 	("bill_number", r"does not fit Belegfeld 1", ""),
 	(
 		"cancelled_left_out",

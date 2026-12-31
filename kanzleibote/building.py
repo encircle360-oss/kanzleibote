@@ -22,6 +22,7 @@ from frappe.query_builder.functions import Max, Min
 from frappe.utils import getdate, now_datetime
 from kanzleibote_format import batch, schema
 from kanzleibote_format.errors import HandoverRefused
+from pypika.terms import ExistsCriterion
 
 from kanzleibote import delivery, findings, handover_rules, ledger_rows, messages, reading, registry
 from kanzleibote import vouchers as vouchers_module
@@ -199,14 +200,52 @@ def reversed_elsewhere(company: str):
 # A voucher of an earlier period that the normal read leaves out without a row stays out of the late read quietly.
 QUIETLY_LEFT_OUT = vouchers_module.NETS_TO_ZERO
 # The year-end closing is never handed over and so never late: the tax office closes the year in its own program.
-NEVER_LATE = ("Period Closing Voucher",)
+NEVER_LATE = (reading.YEAR_END_CLOSING,)
+
+
+def uncarried(company: str, covering: list) -> dict[tuple[str, str], object]:
+	"""The vouchers with ledger entries in the covered periods that no row of a submitted regular or correction
+	hand-over of the company carries, with the day of their first entry there: the database leaves out every voucher
+	carried, so only the few late ones come back."""
+	entry = frappe.qb.DocType("GL Entry")
+	handover = frappe.qb.DocType(HANDOVER)
+	row = frappe.qb.DocType("Handover Voucher")
+	carried = (
+		frappe.qb.from_(row)
+		.join(handover)
+		.on(row.parent == handover.name)
+		.select(row.name)
+		.where(
+			(handover.docstatus == 1)
+			& (handover.company == company)
+			& (handover.purpose.isin([registry.REGULAR, registry.CORRECTION]))
+			& (row.parenttype == HANDOVER)
+			& (row.voucher_type == entry.voucher_type)
+			& (row.voucher_no == entry.voucher_no)
+		)
+	)
+	posted = (
+		frappe.qb.from_(entry)
+		.select(entry.voucher_type, entry.voucher_no, Min(entry.posting_date))
+		.where(
+			(entry.company == company)
+			& (entry.is_cancelled == 0)
+			& (entry.voucher_type.notin(NEVER_LATE))
+			& Criterion.any(entry.posting_date[cover.date_from : cover.date_to] for cover in covering)
+			& ~ExistsCriterion(carried)
+		)
+		.groupby(entry.voucher_type, entry.voucher_no)
+		.run()
+	)
+	return {(voucher_type, name): getdate(day) for voucher_type, name, day in posted}
 
 
 def late_vouchers(company: str, date_from, released: Iterable[str] = ()) -> list[dict]:
 	"""The vouchers of the periods that submitted regular or correction hand-overs of the company covered before
 	date_from that no submitted hand-over carries (with any row), no person released and that are not cancelled: one
 	entry per such period with the hand-over that covered it and the vouchers, whatever fiscal year it lies in. One
-	ledger query for all covered periods and one lookup of the hand-over rows and of the states for all vouchers."""
+	ledger query for all covered periods that leaves out the carried vouchers in the database, and one lookup of the
+	states per voucher type for the few that come back."""
 	covering = frappe.get_all(
 		HANDOVER,
 		filters={
@@ -220,44 +259,14 @@ def late_vouchers(company: str, date_from, released: Iterable[str] = ()) -> list
 	)
 	if not covering:
 		return []
-	entry = frappe.qb.DocType("GL Entry")
-	posted = (
-		frappe.qb.from_(entry)
-		.select(entry.voucher_type, entry.voucher_no, Min(entry.posting_date))
-		.where(
-			(entry.company == company)
-			& (entry.is_cancelled == 0)
-			& (entry.voucher_type.notin(NEVER_LATE))
-			& Criterion.any(entry.posting_date[cover.date_from : cover.date_to] for cover in covering)
-		)
-		.groupby(entry.voucher_type, entry.voucher_no)
-		.run()
-	)
 	released = set(released)
 	found = {
-		(voucher_type, name): getdate(day)
-		for voucher_type, name, day in posted
-		if registry.ref(voucher_type, name) not in released
+		voucher: day
+		for voucher, day in uncarried(company, covering).items()
+		if registry.ref(*voucher) not in released
 	}
 	if not found:
 		return []
-	handover = frappe.qb.DocType(HANDOVER)
-	row = frappe.qb.DocType("Handover Voucher")
-	carried = {
-		(r.voucher_type, r.voucher_no)
-		for r in frappe.qb.from_(row)
-		.join(handover)
-		.on(row.parent == handover.name)
-		.select(row.voucher_type, row.voucher_no)
-		.where(
-			(handover.docstatus == 1)
-			& (handover.company == company)
-			& (handover.purpose.isin([registry.REGULAR, registry.CORRECTION]))
-			& (row.parenttype == HANDOVER)
-			& (row.voucher_no.isin(sorted({name for _, name in found})))
-		)
-		.run(as_dict=True)
-	}
 	submitted = {
 		(voucher_type, name)
 		for voucher_type in sorted({voucher_type for voucher_type, _ in found})
@@ -269,7 +278,7 @@ def late_vouchers(company: str, date_from, released: Iterable[str] = ()) -> list
 	}
 	groups: dict[str, dict] = {}
 	for voucher, day in sorted(found.items()):
-		if voucher in carried or voucher not in submitted:
+		if voucher not in submitted:
 			continue
 		cover = next(c for c in covering if getdate(c.date_from) <= day <= getdate(c.date_to))
 		group = groups.setdefault(
@@ -737,6 +746,13 @@ def store(doc, built: reading.Built, live: list[registry.LiveId], settings_doc) 
 				**_release(release),
 			}
 		)
+	present = {(row["voucher_type"], row["voucher_no"]) for row in rows}
+	for source in data.get("left_out") or []:
+		voucher_type, voucher_no = registry.split(source)
+		if (voucher_type, voucher_no) not in present and (voucher_type, voucher_no) not in previous:
+			rows.append(
+				{"voucher_type": voucher_type, "voucher_no": voucher_no, "change_kind": registry.LEFT_OUT}
+			)
 	for (voucher_type, voucher_no), release in previous.items():
 		if release.release_reason and release.release_kind == findings.SETTLED_CANCELLATION:
 			rows.append(
