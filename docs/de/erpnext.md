@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 49c6a1bf28ebef3cd54bf9ff4d859d0f63336fce0bb6625bbea43bb34d81674e -->
+<!-- translated from docs/en/erpnext.md sha256 70458cf92efb35afe71469dbf04c6172ab2a920c7ad4a50f193064403d1ed85e -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -124,7 +124,7 @@ Jede Abweisung zeigt in der Übergabe einen Code und einen Ausweg; eine Abweisun
 
 ## Eröffnungsbuchungen
 
-Ein als Eröffnung markierter Beleg (`is_opening`, der Beleg oder einer seiner Einträge) wird aus jeder Übergabe ausgelassen und als *Ausgelassen* geführt, mit einem Hinweis je Übergabe, der nennt, wie viele: Die Kanzlei führt die Eröffnungssalden und die offenen Posten der früheren Jahre in ihren eigenen Büchern. Keine andere Prüfung wird an ihm gemacht, und kein Bild von ihm geht hinaus. Eine Zahlung einer Eröffnungsrechnung geht normal mit dem Belegfeld 1 der Rechnung hinaus. ([Die erste Übergabe nach dem Start der Bücher](anleitung.md#die-erste-übergabe-nach-dem-start-der-bücher))
+Ein als Eröffnung markierter Beleg (`is_opening`, der Beleg oder einer seiner Einträge), der auf dem ersten Tag eines Geschäftsjahres datiert ist, wird aus jeder Übergabe ausgelassen und als *Ausgelassen* geführt, mit einem Hinweis je Übergabe, der nennt, wie viele; an jedem anderen Tag wird er abgewiesen, bis eine Person ihn mit einem Grund freigibt (Freigabe *Eröffnungsbuchung*). Ein Zeitraum ohne anderes wird ohne Dateien erstellt und gebucht. Der Grund: Die Kanzlei führt die Eröffnungssalden und die offenen Posten der früheren Jahre in ihren eigenen Büchern. Keine andere Prüfung wird an ihm gemacht, und kein Bild von ihm geht hinaus. Eine Zahlung einer Eröffnungsrechnung geht normal mit dem Belegfeld 1 der Rechnung hinaus. ([Die erste Übergabe nach dem Start der Bücher](anleitung.md#die-erste-übergabe-nach-dem-start-der-bücher))
 
 ## Stornierungen
 

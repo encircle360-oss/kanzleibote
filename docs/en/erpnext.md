@@ -123,7 +123,7 @@ Each refusal shows a code and a way out on the hand-over; a refusal without a co
 
 ## Opening entries
 
-A voucher marked as opening (`is_opening`, the voucher or any of its entries) is left out of every hand-over and recorded as *Left Out*, with one note per hand-over that names how many: the tax office carries the opening balances and the open items of the earlier years in its own books. No other check is made on it, and no image of it goes out. A payment of an opening invoice goes out normally with the invoice's Belegfeld 1. ([The first hand-over after starting the books](user-guide.md#the-first-hand-over-after-starting-the-books))
+A voucher marked as opening (`is_opening`, the voucher or any of its entries) and dated on the first day of a fiscal year is left out of every hand-over and recorded as *Left Out*, with one note per hand-over that names how many; on any other day it is refused until a person releases it with a reason (release *Opening Entry*). A period with nothing else is built and submitted without files. The reason: the tax office carries the opening balances and the open items of the earlier years in its own books. No other check is made on it, and no image of it goes out. A payment of an opening invoice goes out normally with the invoice's Belegfeld 1. ([The first hand-over after starting the books](user-guide.md#the-first-hand-over-after-starting-the-books))
 
 ## Cancellations
 
