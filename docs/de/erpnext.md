@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 caccb635e31f512baa17914c5c950ef89f8d3363e3df1a8c22240d5d88e25c49 -->
+<!-- translated from docs/en/erpnext.md sha256 39dd5b493557846e62eb2f0d8b18214a37999289e3cd06fae006ad8c953defd3 -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -59,7 +59,7 @@ ERPNext bucht Steuer ausdrücklich auf Steuerkonten; der Stapel trägt die Steue
 
 Die Regel, in `kanzleibote/ledger_rows.py`, schreibt die Zeilen so, wie eine Kanzlei einen Beleg liest: jedes Konto des Belegs gegen die Partei des Belegs.
 
-1. **Kontonummer.** Ein Eintrag mit einem Customer oder Supplier auf einem Forderungskonto unter den Aktiva oder einem Verbindlichkeitskonto unter den Passiva trägt den Namen der Partei, der in dieser App-Familie ihre Debitoren- oder Kreditorennummer ist: Ziffern, Sachkontenlänge + 1 davon, Debitoren von 10000 bis 69999 und Kreditoren von 70000 bis 99999 bei Sachkontenlänge 4 (in beiden Kontenrahmen). Ein Supplier mit einer Debitorennummer oder ein Customer mit einer Kreditorennummer wird abgewiesen. Jeder andere Eintrag trägt die Nummer seines Kontos, auch ein Eintrag mit einer Partei auf einem anderen Konto: eine erhaltene Anzahlung auf einem eigenen Personenkonto (ein Forderungskonto unter den Passiva) bleibt auf diesem Konto, und der Debitor wird nicht berührt.
+1. **Kontonummer.** Ein Eintrag mit einem Customer oder Supplier auf einem Forderungskonto unter den Aktiva oder einem Verbindlichkeitskonto unter den Passiva trägt den Namen der Partei, der in dieser App-Familie ihre Debitoren- oder Kreditorennummer ist: Ziffern, Sachkontenlänge + 1 davon, Debitoren von 10000 bis 69999 und Kreditoren von 70000 bis 99999 bei Sachkontenlänge 4 (in beiden Kontenrahmen). Ein Supplier mit einer Debitorennummer oder ein Customer mit einer Kreditorennummer wird abgewiesen. Jeder andere Eintrag trägt die Nummer seines Kontos, auch ein Eintrag mit einer Partei eines anderen Typs als Customer oder Supplier (ein Employee, ein Shareholder), die bei der Kanzlei kein Personenkonto hat, selbst auf einem Forderungs- oder Verbindlichkeitskonto, und ein Eintrag mit einer Partei auf einem anderen Konto: eine erhaltene Anzahlung auf einem eigenen Personenkonto (ein Forderungskonto unter den Passiva) bleibt auf diesem Konto, und der Debitor wird nicht berührt.
 2. **Saldieren.** Der Betrag jedes Eintrags ist Soll minus Haben; Einträge werden je Kontonummer (und Kostenstelle) saldiert, so dass keine Zeile ein Konto gegen sich selbst bewegt. Eine Partei behält ihre Beträge je Rechnung, auf die sie sich bezieht (`against_voucher`).
 3. **Das Zentrum.** Eine Kontonummer ist das Zentrum, und jede andere bekommt eine Zeile dagegen: die eine Partei des Belegs; ohne Partei eine Kontonummer, die allein eine Seite bildet, ein Bank- oder Kassenkonto zuerst; ohne das das `clearing_account` der Einstellungen. Ein Beleg mit zwei Parteien nimmt das Verrechnungskonto oder ein Bank- oder Kassenkonto, das allein eine Seite bildet; sonst wird er abgewiesen, auch mit `pairing_fallback: greedy`, da eine Partei als Zentrum der anderen deren eigene Rechnungsreferenz verlöre. Ein Bankkonto, das seine Seite mit anderen Einträgen teilt, ist kein Zentrum: Ein Lohnbuchungssatz (Löhne und Sozialkosten im Soll; Bank, Lohnsteuer und Sozialversicherung im Haben) würde sonst die Lohnsteuer gegen die Bank buchen. Ein Beleg ohne Zentrum wird abgewiesen, außer die Einstellungen sagen `pairing_fallback: greedy`: dann werden beide Seiten der Reihe nach gepaart, mit Warnung. **Legen Sie vor der ersten Übergabe ein Verrechnungskonto fest:** Ohne es werden zusammengesetzte Buchungssätze mit mehreren Einträgen auf beiden Seiten (etwa eine Lohnabgrenzung) und Belege zweier Parteien ohne ein Bankkonto, das allein eine Seite bildet, abgewiesen.
 4. **Parteien, die nicht das Zentrum sind.** Ist das Zentrum ein Bankkonto oder das Verrechnungskonto, bekommt jede Partei eine Zeile je Rechnung, die sie ausgleicht, jede mit der Referenz dieser Rechnung: Ein Buchungssatz, der Rechnungen zweier Kunden bezahlt oder einen Debitor gegen einen Kreditor aufrechnet, behält jede Referenz.
@@ -101,7 +101,7 @@ Die Leseseite sammelt jedes Problem und weist die ganze Übergabe ab, mit jedem 
 
 - das unveränderliche Hauptbuch ist ausgeschaltet;
 - ein Eintrag auf einem Konto ohne Kontonummer oder mit mehr Stellen als die Sachkontenlänge;
-- eine Partei, deren Name keine Debitoren- oder Kreditorennummer mit Sachkontenlänge + 1 Stellen ist, oder deren Nummer im Bereich des anderen Parteityps liegt, oder eine Partei eines anderen Typs als Customer oder Supplier auf einem Forderungs- oder Verbindlichkeitskonto;
+- eine Partei, deren Name keine Debitoren- oder Kreditorennummer mit Sachkontenlänge + 1 Stellen ist, oder deren Nummer im Bereich des anderen Parteityps liegt;
 - ein Beleg, dessen Soll- und Habenseite verschieden sind, oder der kein Zentrum hat, während die Einstellungen weder ein Verrechnungskonto nennen noch die Paarung der Reihe nach erlauben, oder der zwei Parteien ohne Verrechnungskonto und ohne ein Bankkonto hat, das allein eine Seite bildet;
 - ein Automatikkonto, außer die Einstellungen erlauben den Steuerschlüssel 40;
 - eine Kostenstelle ohne Code, wenn die Einstellungen Kostenstellen abbilden;
@@ -112,6 +112,8 @@ Die Leseseite sammelt jedes Problem und weist die ganze Übergabe ab, mit jedem 
 - ein stornierter Beleg, der nicht einfach weggelassen werden kann ([Stornierungen](#stornierungen));
 - ein Unternehmen, dessen Währung nicht EUR ist;
 - was das Formatpaket an der zusammengesetzten Eingabe abweist.
+
+Jede Abweisung zeigt in der Übergabe einen Code und einen Ausweg; eine Abweisung ohne eigenen Code zeigt den allgemeinen Ausweg (`refused`).
 
 ## Was die App nicht unterstützt
 

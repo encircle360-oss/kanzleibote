@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 c7674accfa3fd33f932a66fd3b163de05c4aabfc00169fd3569e82cb44b701e2 -->
+<!-- translated from CHANGELOG.md sha256 2662e3cbc73c5eaaa847de09026ad44164af3748a3b1ebe537db1af764482b97 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,11 @@
 Alle nennenswerten Änderungen an Kanzleibote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Geändert
+
+- Ein Eintrag mit einer Partei eines anderen Typs als Customer oder Supplier (ein Employee, ein Shareholder) ist ein Eintrag auf seinem Konto selbst, auch auf einem Forderungs- oder Verbindlichkeitskonto, statt einer Abweisung: Lohnbuchungssätze und Zahlungen an Mitarbeiter gehen hinaus, eine Gehaltsabgrenzung über das Verrechnungskonto; die Version der Hauptbuchregel ist 2.
+- Jede Abweisung in einer Übergabe hat einen Code und einen Ausweg; eine Abweisung ohne eigenen Code zeigt den allgemeinen Ausweg.
 
 ## [0.1.0] - 2026-12-31
 

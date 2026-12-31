@@ -1,4 +1,4 @@
-<!-- translated from docs/en/user-guide.md sha256 961bf5e4471854d690c80a432b61083cfbd07ec1183f630c2e6e94eb4785f9fa -->
+<!-- translated from docs/en/user-guide.md sha256 31292ad276bdca16f09a1c62db912b6834fbdc7fe7ad5e1d3ef586bf9fea03f8 -->
 # Anleitung
 
 [English](../en/user-guide.md)
@@ -145,7 +145,16 @@ Eine gebuchte reguläre Übergabe bietet **Buchungszeitraum anlegen** an. Nach e
 | settings: … | die Einstellungen Steuerkanzlei des Unternehmens korrigieren |
 | has no centre, or two parties | in den Einstellungen ein Verrechnungskonto wählen |
 
-Die Sätze der Leseseite sind Englisch, wie in der Dokumentation; der Ausweg daneben steht in der Sprache des Desks. Die übrigen Ablehnungen der Leseseite stehen auf der Seite [ERPNext](erpnext.md#was-abgewiesen-wird); jede nennt ihren Beleg und ihren Ausweg.
+Die Sätze der Leseseite sind Englisch, wie in der Dokumentation; der Ausweg daneben steht in der Sprache des Desks. Die übrigen Ablehnungen der Leseseite stehen auf der Seite [ERPNext](erpnext.md#was-abgewiesen-wird); jede nennt ihren Beleg und ihren Ausweg. Eine Abweisung, die keine Zeile oben nennt, zeigt den allgemeinen Ausweg: den Satz lesen, der den Beleg und die Ursache nennt, und den Beleg oder den Kontenplan in ERPNext oder die Einstellungen Steuerkanzlei ändern.
+
+**Lohn und Gehalt.** Ein Mitarbeiter, ein Gesellschafter oder jede andere Partei als ein Kunde oder Lieferant hat kein Personenkonto bei der Kanzlei: Ein Eintrag mit einer solchen Partei, auch auf einem Forderungs- oder Verbindlichkeitskonto, ist ein Eintrag auf diesem Konto selbst, je Konto und Kostenstelle saldiert, und die Partei wird nicht geschrieben. Eine Gehaltszahlung ist eine Zeile; eine Gehaltsabgrenzung hat mehrere Konten auf beiden Seiten und geht über das Verrechnungskonto, das daher vor der ersten Übergabe gesetzt sein sollte. In erfundenen Zahlen:
+
+| Einträge | Zeilen |
+|---|---|
+| Zahlung: 1740 Soll 2.500,00 (Anna) und 1.500,00 (Ben), 1200 Haben 4.000,00 | 4.000,00 Soll 1740 gegen 1200 |
+| Abgrenzung: 4120 Soll 10.000,00, 4130 Soll 2.000,00; 1740 Haben 4.000,00 (Anna) und 3.000,00 (Ben), 1741 Haben 2.500,00, 1742 Haben 2.500,00 | mit Verrechnungskonto 1360: 10.000,00 Soll 4120, 2.000,00 Soll 4130, 7.000,00 Haben 1740, 2.500,00 Haben 1741 und 2.500,00 Haben 1742, je gegen 1360; ohne es abgewiesen mit dem Ausweg, eines zu wählen |
+
+Eine Zahlung an einen Mitarbeiter (ein Vorschuss, eine Erstattung) geht ebenso hindurch, wie ein Buchungssatz.
 
 ## Die App entfernen
 
