@@ -6,6 +6,8 @@ All notable changes to Kanzleibote are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-31
+
 ### Changed
 
 - An entry with a party of another type than Customer or Supplier (an Employee, a Shareholder) is an entry on its account itself, also on a receivable or payable account, instead of a refusal: payroll journal entries and payments to employees go out, a salary accrual through the clearing account, and such an entry on the receivables or payables account of customers or suppliers stays refused; the ledger rule version is 2.
