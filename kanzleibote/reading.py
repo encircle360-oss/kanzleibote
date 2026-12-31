@@ -12,8 +12,10 @@ per period, not one per voucher.
 """
 
 import copy
+import dataclasses
 import json
 import os
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -277,7 +279,7 @@ def _nets_to_zero(entries: Iterable) -> bool:
 	return not any(totals.values())
 
 
-def _unsupported(doctype: str) -> str:
+def unsupported(doctype: str) -> str:
 	if doctype in UNSUPPORTED:
 		return UNSUPPORTED[doctype]
 	if doctype in STOCK:
@@ -411,6 +413,8 @@ def read(
 	late: Iterable[Mapping] = (),
 	reversed_in: Callable[[list[str]], Mapping[str, Mapping]] | None = None,
 	reversals_out: Callable[[list[str]], Mapping[str, str]] | None = None,
+	only: set[tuple[str, str]] | None = None,
+	covered: Callable[[object], str | None] | None = None,
 ) -> ReadResult:
 	"""The input of the hand-over of a company for a period, with notes; HandoverRefused with every problem.
 	handed_over looks up what earlier hand-overs handed over of the vouchers of the period; a voucher handed over
@@ -418,7 +422,9 @@ def read(
 	reason per voucher ("<doctype> <name>") released without a document image; settled_cancellations names
 	cancelled vouchers whose entries are left out. late gives the late reversals (building.late_reversals), and
 	reversed_in the reversal a submitted hand-over carries of a cancelled voucher whose original this period holds;
-	reversals_out names the submitted hand-over that carries the reversal of a voucher already, which leaves it out."""
+	reversals_out names the submitted hand-over that carries the reversal of a voucher already, which leaves it out.
+	only limits the read to these vouchers (the late vouchers of an earlier period), and covered names the submitted
+	hand-over whose period holds a day, so that a voucher posted late and cancelled before it went out is left out."""
 	date_from, date_to = getdate(date_from), getdate(date_to)
 	chosen = company_settings.read(settings)
 	problems: list[str] = []
@@ -448,13 +454,14 @@ def read(
 	}
 	by_voucher: dict[tuple[str, str], list] = defaultdict(list)
 	for row in gl_entries:
-		by_voucher[(row.voucher_type, row.voucher_no)].append(row)
+		if only is None or (row.voucher_type, row.voucher_no) in only:
+			by_voucher[(row.voucher_type, row.voucher_no)].append(row)
 	names: dict[str, list[str]] = defaultdict(list)
 	for doctype, name in by_voucher:
 		if doctype in DOCTYPES:
 			names[doctype].append(name)
 		else:
-			problems.append(f"{doctype} {name}: has ledger entries in the period; {_unsupported(doctype)}")
+			problems.append(f"{doctype} {name}: has ledger entries in the period; {unsupported(doctype)}")
 	documents = {doctype: _vouchers(doctype, names[doctype]) for doctype in DOCTYPES}
 	files = _files(names)
 	records = handed_over([key for key in by_voucher if key[0] in DOCTYPES]) if by_voucher else {}
@@ -511,9 +518,21 @@ def read(
 					"around, linked to its document"
 				)
 				continue
+			cover = covered(row.posting_date) if covered and not record and not original else None
+			if cover and ref not in settled:
+				notes.append(
+					f"{ref}: posted into the period of hand-over {cover} after it was built and cancelled before it "
+					"went out; it and its reversal are left out"
+				)
+				continue
 			problem = _cancelled(ref, record, rows, settled, notes, original)
 			if problem:
 				problems.append(problem)
+			continue
+		if record and record.get("late"):
+			notes.append(
+				f"{ref}: went out late, for this period, in hand-over {record.get('handover')}; it is left out here"
+			)
 			continue
 		entries = tuple(
 			Entry(
@@ -596,25 +615,57 @@ def _references(found: list[VoucherFacts]) -> dict[tuple[str, str], str]:
 	}
 
 
+LATE_PARTS = ("late_vouchers", "late_reversals")
+LATE_VOUCHERS_SUFFIX = "Nachtrag"
+INDEXED_WARNING = re.compile(r"^vouchers\[(\d+)\]: ")
+
+
+def late_parts(data: Mapping) -> list[dict]:
+	"""The inputs of an input's batches for earlier periods: its late vouchers, then its late reversals."""
+	return [part for key in LATE_PARTS for part in data.get(key) or []]
+
+
 def all_vouchers(data: Mapping) -> list[dict]:
-	"""The vouchers of an input and of its late reversals."""
-	return [*data["vouchers"], *(v for late in data.get("late_reversals") or [] for v in late["vouchers"])]
+	"""The vouchers of an input and of its batches for earlier periods."""
+	return [*data["vouchers"], *(v for part in late_parts(data) for v in part["vouchers"])]
+
+
+def late_voucher_sources(data: Mapping) -> set[str]:
+	return {voucher["source"] for part in data.get("late_vouchers") or [] for voucher in part["vouchers"]}
+
+
+def _marked(file: handover.HandoverFile, label: str) -> handover.HandoverFile:
+	"""A plain document of a late part with the part's period and mark in its name, as its batch and package carry
+	them, so that no name of the late part meets a name of the hand-over's own period."""
+	if file.name == batch.file_name(label) or file.name.startswith("package-"):
+		return file
+	stem, dot, extension = file.name.rpartition(".")
+	return dataclasses.replace(
+		file, name=f"{stem}_{label}{dot}{extension}" if dot else f"{file.name}_{label}"
+	)
+
+
+def _named(warnings: Iterable[str], part: Mapping) -> list[str]:
+	"""The warnings of an input for an earlier period with each voucher named by its source, not by its place in
+	that input."""
+	return [
+		INDEXED_WARNING.sub(lambda match: f"{part['vouchers'][int(match[1])]['source']}: ", warning)
+		for warning in warnings
+	]
 
 
 def origins(data: Mapping) -> dict[str, str]:
 	"""The original hand-over of each reversed or kept voucher of an input and its late reversals, by source."""
 	found = dict(data.get("origins") or {})
-	for late in data.get("late_reversals") or []:
+	for late in late_parts(data):
 		found.update(late.get("origins") or {})
 	return found
 
 
 def late_periods(data: Mapping) -> dict[str, str]:
-	"""The period label each late reversal of an input belongs to, by source."""
+	"""The period label each late voucher and late reversal of an input belongs to, by source."""
 	return {
-		voucher["source"]: late["belongs_to"]
-		for late in data.get("late_reversals") or []
-		for voucher in late["vouchers"]
+		voucher["source"]: late["belongs_to"] for late in late_parts(data) for voucher in late["vouchers"]
 	}
 
 
@@ -636,6 +687,21 @@ def assemble(
 	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
 	created_at = created_at or handover.now()
 	built = handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
+	for late in data.get("late_vouchers") or []:
+		late_period = model.load(copy.deepcopy(late))
+		late_built = handover.build_package(
+			late_period,
+			DocumentIds.from_state(
+				built.document_ids.to_state(), late_period.company.client, late_period.purpose
+			),
+			created_at=created_at,
+			require_schema=require_schema,
+		)
+		built.files += tuple(_marked(file, late_period.label) for file in late_built.files)
+		built.document_ids = late_built.document_ids
+		built.warnings += _named(late_built.warnings, late)
+		built.documents += late_built.documents
+		built.bookings += late_built.bookings
 	for late in data.get("late_reversals") or []:
 		late_period = model.load(copy.deepcopy(late))
 		accounting.check(late_period)
@@ -645,7 +711,7 @@ def assemble(
 		).assign(late_period, created_at, False, issue_ids=linked)
 		content, warnings = batch.build(late_period, assigned, created_at)
 		built.files += (handover.HandoverFile(batch.file_name(late_period.label), content),)
-		built.warnings += [*late_period.warnings, *warnings]
+		built.warnings += _named([*late_period.warnings, *warnings], late)
 		built.bookings += len(late_period.bookings)
 	return Built(
 		built,

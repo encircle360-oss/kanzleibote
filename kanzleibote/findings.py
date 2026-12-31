@@ -23,6 +23,7 @@ CODES = (
 	("reversal_refused", r"its reversal is refused", messages.WAY_OUT_REVERSAL_BY_HAND),
 	("late_in_closed_year", r"which a Period Closing Voucher has closed", ""),
 	("late_reversal", r"late reversal;", ""),
+	("late_voucher", r"^late vouchers:|went out late, for this period", ""),
 	("reversal_out", r"already; it is left out of this period", ""),
 	("kept", r"this period keeps the rows|goes out again with the rows handed over before", ""),
 	("reversed", r"its rows go out reversed|reverses the voucher handed over before", ""),
@@ -48,7 +49,11 @@ CODES = (
 	("file_left_out", r"; left out$", ""),
 	("nets_to_zero", r"net to zero", ""),
 	("bill_number", r"does not fit Belegfeld 1", ""),
-	("cancelled_left_out", r"cancelled within the period|settled outside the hand-over", ""),
+	(
+		"cancelled_left_out",
+		r"cancelled within the period|settled outside the hand-over|cancelled before it went out",
+		"",
+	),
 	("schema_skipped", r"was not checked against the vendor's schema", ""),
 )
 # The codes whose voucher a person releases with a reason on the hand-over, and how.

@@ -129,6 +129,7 @@ LATE_IN_CLOSED_YEAR = (
 	"late batch for period {0}: it belongs to fiscal year {1}, which a Period Closing Voucher has closed; check with "
 	"the tax office before this hand-over goes out"
 )
+LATE_VOUCHERS = "late vouchers: {0} voucher(s) posted into periods already handed over go out in batches of their own for {1}"
 CORRECTION_NOT_BUILT = (
 	"correction hand-overs are not built yet: a change after a submitted regular hand-over is booked at the tax "
 	"office by hand until they are"

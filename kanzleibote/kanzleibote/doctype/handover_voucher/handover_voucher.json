@@ -51,7 +51,7 @@
    "fieldname": "change_kind",
    "fieldtype": "Select",
    "label": "Change",
-   "options": "New\nRepeated\nReversal\nLate Reversal\nLeft Out",
+   "options": "New\nRepeated\nReversal\nLate Voucher\nLate Reversal\nLeft Out",
    "read_only": 1,
    "in_list_view": 1,
    "columns": 1
@@ -66,9 +66,9 @@
   {
    "fieldname": "reversal_period",
    "fieldtype": "Data",
-   "label": "Reversal Period",
+   "label": "Belongs to Period",
    "read_only": 1,
-   "description": "For a late reversal, the period its batch belongs to."
+   "description": "For a late voucher or a late reversal, the earlier period its batch belongs to."
   },
   {
    "fieldname": "row_count",
@@ -123,7 +123,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-31 02:00:00.000000",
+ "modified": "2026-12-31 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kanzleibote",
  "name": "Handover Voucher",

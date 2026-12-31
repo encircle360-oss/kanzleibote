@@ -30,6 +30,7 @@ REPEATED = "Repeated"
 LEFT_OUT = "Left Out"
 REVERSAL = "Reversal"
 LATE_REVERSAL = "Late Reversal"
+LATE_VOUCHER = "Late Voucher"
 REVERSALS = (REVERSAL, LATE_REVERSAL)
 
 
@@ -61,6 +62,8 @@ class HandedOver:
 	bookings: tuple[dict, ...] = ()
 	# The account length the voucher's rows went out with.
 	account_length: int | None = None
+	# It went out late, in a batch of its own for its period inside a later hand-over.
+	late: bool = False
 
 
 def ref(voucher_type: str, voucher_no: str) -> str:
@@ -110,6 +113,7 @@ def handed_over(records: Iterable[HandedOver]) -> dict[str, dict]:
 				"voucher": record.voucher,
 				"bookings": list(record.bookings),
 				"account_length": record.account_length,
+				"late": record.late,
 			},
 		)
 	return found

@@ -26,7 +26,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_datetime, now_datetime
 
-from kanzleibote import connector, handover_rules, messages
+from kanzleibote import connector, handover_rules, messages, reading
 from kanzleibote.api import content_of
 from kanzleibote.kanzleibote.doctype.tax_adviser_settings.tax_adviser_settings import for_company
 
@@ -69,7 +69,7 @@ def voucher_kinds(doc) -> dict[str, str]:
 	data = json.loads(doc.input_json or "{}")
 	records = json.loads(doc.file_records or "{}")
 	kinds = {}
-	for voucher in data.get("vouchers", []):
+	for voucher in reading.all_vouchers(data) if data else ():
 		for path in (voucher.get("file"), *(voucher.get("attachments") or [])):
 			if path in records:
 				kinds[records[path]] = voucher["kind"]
@@ -354,7 +354,7 @@ def guard_for_build(settings_doc, built) -> tuple[list[str], list[str]]:
 	data = built.data
 	kinds_of_paths = {
 		path: voucher["kind"]
-		for voucher in data["vouchers"]
+		for voucher in reading.all_vouchers(data)
 		for path in (voucher.get("file"), *(voucher.get("attachments") or []))
 		if path
 	}

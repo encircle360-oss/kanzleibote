@@ -130,6 +130,10 @@ class RoutesTest(TestCase):
 			handover_rules.file_kind("EXTF_Buchungsstapel_2026-10-Storno.csv", batch),
 			handover_rules.BATCH,
 		)
+		self.assertEqual(
+			handover_rules.file_kind("EXTF_Buchungsstapel_2026-10-Nachtrag.csv", batch),
+			handover_rules.BATCH,
+		)
 		routes = {"route_batch": "Download", "route_incoming_invoices": "Delivered Elsewhere"}
 		self.assertEqual(handover_rules.route(handover_rules.BATCH, "", routes), "Download")
 		self.assertEqual(handover_rules.route(handover_rules.PACKAGE, "", {}), "Download")

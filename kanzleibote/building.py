@@ -17,12 +17,14 @@ from collections.abc import Iterable
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Max
+from frappe.query_builder import Criterion
+from frappe.query_builder.functions import Max, Min
 from frappe.utils import getdate, now_datetime
 from kanzleibote_format import batch, schema
 from kanzleibote_format.errors import HandoverRefused
 
 from kanzleibote import delivery, findings, handover_rules, ledger_rows, messages, reading, registry
+from kanzleibote import vouchers as vouchers_module
 from kanzleibote.commands import SCHEMA_FOLDER
 from kanzleibote.kanzleibote.doctype.handover.handover import BUILT, NOT_BUILT, REFUSED
 from kanzleibote.kanzleibote.doctype.tax_adviser_settings.tax_adviser_settings import for_company
@@ -91,6 +93,7 @@ def handed_over_lookup(company: str, purpose: str, exclude: str = "", purposes=N
 				row.voucher_no,
 				row.content_hash,
 				row.document_id,
+				row.change_kind,
 			)
 			.where(
 				(handover.docstatus == 1)
@@ -115,6 +118,7 @@ def handed_over_lookup(company: str, purpose: str, exclude: str = "", purposes=N
 				r.content_hash or "",
 				r.document_id or "",
 				*inputs.get((r.name, registry.ref(r.voucher_type, r.voucher_no)), (None, (), None)),
+				r.change_kind == registry.LATE_VOUCHER,
 			)
 			for r in found
 		)
@@ -132,16 +136,17 @@ def stored_inputs(handovers: set[str]) -> dict[tuple[str, str], tuple[dict, tupl
 		fields=["name", "input_json"],
 		as_list=True,
 	):
-		data = json.loads(text or "{}")
-		for voucher in data.get("vouchers", []):
-			rows = tuple(
-				booking for booking in data.get("bookings", []) if booking["voucher"] == voucher["id"]
-			)
-			found[(name, voucher.get("source") or voucher["id"])] = (
-				voucher,
-				rows,
-				(data.get("company") or {}).get("account_length"),
-			)
+		stored = json.loads(text or "{}")
+		for data in (stored, *reading.late_parts(stored)) if stored else ():
+			for voucher in data.get("vouchers", []):
+				rows = tuple(
+					booking for booking in data.get("bookings", []) if booking["voucher"] == voucher["id"]
+				)
+				found[(name, voucher.get("source") or voucher["id"])] = (
+					voucher,
+					rows,
+					(data.get("company") or {}).get("account_length"),
+				)
 	return found
 
 
@@ -191,6 +196,116 @@ def reversed_elsewhere(company: str):
 	return lookup
 
 
+# A voucher of an earlier period that the normal read leaves out without a row stays out of the late read quietly.
+QUIETLY_LEFT_OUT = vouchers_module.NETS_TO_ZERO
+# The year-end closing is never handed over and so never late: the tax office closes the year in its own program.
+NEVER_LATE = ("Period Closing Voucher",)
+
+
+def late_vouchers(company: str, date_from, released: Iterable[str] = ()) -> list[dict]:
+	"""The vouchers of the periods that submitted regular or correction hand-overs of the company covered before
+	date_from that no submitted hand-over carries (with any row), no person released and that are not cancelled: one
+	entry per such period with the hand-over that covered it and the vouchers, whatever fiscal year it lies in. One
+	ledger query for all covered periods and one lookup of the hand-over rows and of the states for all vouchers."""
+	covering = frappe.get_all(
+		HANDOVER,
+		filters={
+			"company": company,
+			"docstatus": 1,
+			"purpose": ["in", [registry.REGULAR, registry.CORRECTION]],
+			"date_to": ["<", date_from],
+		},
+		fields=["name", "date_from", "date_to"],
+		order_by="date_from asc, creation asc",
+	)
+	if not covering:
+		return []
+	entry = frappe.qb.DocType("GL Entry")
+	posted = (
+		frappe.qb.from_(entry)
+		.select(entry.voucher_type, entry.voucher_no, Min(entry.posting_date))
+		.where(
+			(entry.company == company)
+			& (entry.is_cancelled == 0)
+			& (entry.voucher_type.notin(NEVER_LATE))
+			& Criterion.any(entry.posting_date[cover.date_from : cover.date_to] for cover in covering)
+		)
+		.groupby(entry.voucher_type, entry.voucher_no)
+		.run()
+	)
+	released = set(released)
+	found = {
+		(voucher_type, name): getdate(day)
+		for voucher_type, name, day in posted
+		if registry.ref(voucher_type, name) not in released
+	}
+	if not found:
+		return []
+	handover = frappe.qb.DocType(HANDOVER)
+	row = frappe.qb.DocType("Handover Voucher")
+	carried = {
+		(r.voucher_type, r.voucher_no)
+		for r in frappe.qb.from_(row)
+		.join(handover)
+		.on(row.parent == handover.name)
+		.select(row.voucher_type, row.voucher_no)
+		.where(
+			(handover.docstatus == 1)
+			& (handover.company == company)
+			& (handover.purpose.isin([registry.REGULAR, registry.CORRECTION]))
+			& (row.parenttype == HANDOVER)
+			& (row.voucher_no.isin(sorted({name for _, name in found})))
+		)
+		.run(as_dict=True)
+	}
+	submitted = {
+		(voucher_type, name)
+		for voucher_type in sorted({voucher_type for voucher_type, _ in found})
+		for name in frappe.get_all(
+			voucher_type,
+			filters={"name": ["in", sorted(n for t, n in found if t == voucher_type)], "docstatus": 1},
+			pluck="name",
+		)
+	}
+	groups: dict[str, dict] = {}
+	for voucher, day in sorted(found.items()):
+		if voucher in carried or voucher not in submitted:
+			continue
+		cover = next(c for c in covering if getdate(c.date_from) <= day <= getdate(c.date_to))
+		group = groups.setdefault(
+			cover.name,
+			{
+				"handover": cover.name,
+				"date_from": getdate(cover.date_from),
+				"date_to": getdate(cover.date_to),
+				"vouchers": set(),
+			},
+		)
+		group["vouchers"].add(voucher)
+	return sorted(groups.values(), key=lambda group: group["date_from"])
+
+
+def covered_by(company: str):
+	"""The submitted regular or correction hand-over of the company whose period holds a day, or None."""
+
+	def covered(day) -> str | None:
+		found = frappe.get_all(
+			HANDOVER,
+			filters={
+				"company": company,
+				"docstatus": 1,
+				"purpose": ["in", [registry.REGULAR, registry.CORRECTION]],
+				"date_from": ["<=", day],
+				"date_to": [">=", day],
+			},
+			pluck="name",
+			limit=1,
+		)
+		return found[0] if found else None
+
+	return covered
+
+
 def closed_fiscal_year(company: str, date_from, date_to) -> str | None:
 	"""The fiscal year of a period when a submitted Period Closing Voucher of the company closed it."""
 	found = frappe.get_all(
@@ -205,6 +320,47 @@ def closed_fiscal_year(company: str, date_from, date_to) -> str | None:
 		limit=1,
 	)
 	return found[0] if found else None
+
+
+def add_late_vouchers(result, company: str, date_from, mapping, lookup, without_image, settled) -> None:
+	"""The late vouchers (late_vouchers) as inputs of their own on the read result, one per earlier period, with
+	their document images and a note that names how many and for which periods."""
+	parts = []
+	for group in late_vouchers(company, date_from, settled):
+		late = reading.read(
+			company,
+			group["date_from"],
+			group["date_to"],
+			mapping,
+			lookup,
+			without_image,
+			settled,
+			only=group["vouchers"],
+		)
+		if not late.data["vouchers"]:
+			continue
+		late.notes[:] = [note for note in late.notes if not note.endswith(QUIETLY_LEFT_OUT)]
+		period = late.data["period"]
+		label = f"{period}-{reading.LATE_VOUCHERS_SUFFIX}"
+		late.data.update(
+			period=label,
+			belongs_to=period,
+			handover=group["handover"],
+			batch={
+				**late.data["batch"],
+				"description": vouchers_module.batch_description(label, late.data["purpose"]),
+			},
+		)
+		parts.append(late.data)
+		result.files.update(late.files)
+		result.notes.extend(late.notes)
+		if year := closed_fiscal_year(company, group["date_from"], group["date_to"]):
+			result.notes.append(reading.closed_year_note(period, year))
+	if parts:
+		result.data["late_vouchers"] = parts
+		count = sum(len(part["vouchers"]) for part in parts)
+		periods = ", ".join(part["belongs_to"] for part in parts)
+		result.notes.append(messages.LATE_VOUCHERS.format(count, periods))
 
 
 def late_reversals(company: str, date_from, settled: Iterable[str] = ()) -> list[dict]:
@@ -288,7 +444,8 @@ def late_reversals(company: str, date_from, settled: Iterable[str] = ()) -> list
 def regular_vouchers(data: dict) -> list[tuple[str, str]]:
 	"""The vouchers of an input that a regular hand-over hands over for the first time; a reversal was handed over
 	before, in another one."""
-	return [registry.split(voucher["source"]) for voucher in data["vouchers"] if not voucher.get("reversal")]
+	vouchers = [*data["vouchers"], *(v for part in data.get("late_vouchers") or [] for v in part["vouchers"])]
+	return [registry.split(voucher["source"]) for voucher in vouchers if not voucher.get("reversal")]
 
 
 def in_regular(company: str, vouchers, exclude: str) -> list[str]:
@@ -503,19 +660,26 @@ def build(name: str, company: str) -> None:
 			raise HandoverRefused([messages.CORRECTION_NOT_BUILT])
 		without_image, settled = releases_of(doc)
 		lookup = handed_over_lookup(company, doc.purpose)
+		mapping = settings_doc.as_mapping(registry.FORMAT_PURPOSES[doc.purpose])
+		regular = doc.purpose == registry.REGULAR
 		result = reading.read(
 			company,
 			doc.date_from,
 			doc.date_to,
-			settings_doc.as_mapping(registry.FORMAT_PURPOSES[doc.purpose]),
+			mapping,
 			lookup,
 			without_image,
 			settled,
-			late_reversals(company, doc.date_from, settled) if doc.purpose == registry.REGULAR else (),
+			late_reversals(company, doc.date_from, settled) if regular else (),
 			reversed_elsewhere(company),
 			reversals_out(company, name),
+			covered=covered_by(company),
 		)
+		if regular:
+			add_late_vouchers(result, company, doc.date_from, mapping, lookup, without_image, settled)
 		data = handover_rules.delivered_elsewhere(result.data, settings_doc.routes())
+		for part in data.get("late_vouchers") or []:
+			part.update(handover_rules.delivered_elsewhere(part, settings_doc.routes()))
 		vouchers = [registry.split(voucher["source"]) for voucher in reading.all_vouchers(data)]
 		if doc.purpose == registry.REGULAR and (problems := already_out(company, data, name)):
 			raise HandoverRefused(problems)
@@ -552,7 +716,7 @@ def store(doc, built: reading.Built, live: list[registry.LiveId], settings_doc) 
 	origins, late = reading.origins(data), reading.late_periods(data)
 	bookings = [
 		*data["bookings"],
-		*(b for group in data.get("late_reversals") or [] for b in group["bookings"]),
+		*(b for group in reading.late_parts(data) for b in group["bookings"]),
 	]
 	rows = []
 	for voucher in reading.all_vouchers(data):
@@ -609,7 +773,7 @@ def store(doc, built: reading.Built, live: list[registry.LiveId], settings_doc) 
 
 def change_kind(voucher: dict, late: dict[str, str], live: list[registry.LiveId]) -> str:
 	if voucher["source"] in late:
-		return registry.LATE_REVERSAL
+		return registry.LATE_REVERSAL if voucher.get("reversal") else registry.LATE_VOUCHER
 	if voucher.get("reversal"):
 		return registry.REVERSAL
 	return registry.change_kind(voucher["source"], live)
@@ -743,7 +907,7 @@ def store_files(doc, built: reading.Built, data: dict, routes: dict) -> None:
 	under the name the hand-over gives it, so that what went out stays with the hand-over whatever happens to the
 	voucher's attachment."""
 	kinds = {}
-	for voucher in data["vouchers"]:
+	for voucher in reading.all_vouchers(data):
 		for path in (voucher.get("file"), *(voucher.get("attachments") or [])):
 			if path:
 				kinds[path] = voucher["kind"]

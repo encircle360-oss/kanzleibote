@@ -426,10 +426,16 @@ Swapped Sides,Getauschte Seiten
 General Reversal,Generalumkehr
 Late Reversal,Späte Umkehrung
 Original Hand-over,Ursprüngliche Übergabe,Handover Voucher
-Reversal Period,Zeitraum der Umkehrung,Handover Voucher
+Belongs to Period,Gehört zum Zeitraum,Handover Voucher
 "How a voucher cancelled after its hand-over goes out: its rows with their sides swapped, or swapped and marked as general reversal in field 118 of the batch format. Before the general reversal is used for real, have the tax office confirm the result with one imported reversal.","Wie ein nach seiner Übergabe stornierter Beleg hinausgeht: seine Zeilen mit getauschten Seiten, oder getauscht und in Feld 118 des Stapelformats als Generalumkehr gekennzeichnet. Bevor die Generalumkehr im Ernst genutzt wird, lassen Sie die Kanzlei das Ergebnis an einer importierten Umkehrung bestätigen."
 "The hand-over whose rows of the voucher this one turns around or keeps; a name, not a link, so that the original can still be cancelled.","Die Übergabe, deren Zeilen des Belegs diese umkehrt oder beibehält; ein Name, keine Verknüpfung, damit die ursprüngliche weiter storniert werden kann."
-"For a late reversal, the period its batch belongs to.","Bei einer späten Umkehrung der Zeitraum, zu dem ihr Stapel gehört."
+"For a late voucher or a late reversal, the earlier period its batch belongs to.","Bei einem späten Beleg oder einer späten Umkehrung der frühere Zeitraum, zu dem ihr Stapel gehört."
 Reversals As,Umkehrungen als
 Original Hand-over,Ursprüngliche Übergabe
-Reversal Period,Zeitraum der Umkehrung
+Belongs to Period,Gehört zum Zeitraum
+Late Voucher,Später Beleg
+Covered By,Abgedeckt durch
+"Nothing waits: no voucher or cancellation was posted into a period already handed over.","Nichts wartet: Kein Beleg und keine Stornierung wurde in einen schon übergebenen Zeitraum gebucht."
+"These go out by themselves with the next regular hand-over, in batches of their own for their periods.","Diese gehen von selbst mit der nächsten regulären Übergabe hinaus, in eigenen Stapeln für ihre Zeiträume."
+Waiting for the Next Hand-over,Wartet auf die nächste Übergabe
+Note,Hinweis
