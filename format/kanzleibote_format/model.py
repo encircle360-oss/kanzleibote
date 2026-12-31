@@ -107,7 +107,8 @@ class Booking:
 	due_date: date | None = None
 	service_date: date | None = None
 	eu_vat_id: str = ""
-	# Field 118: the row reverses the row of the same sides handed over before (Generalumkehr).
+	# Field 118 (Generalumkehr): the row, written with the sides of its counter-booking like any reversal, is posted
+	# by the import as a negative amount on the side of the row it reverses.
 	general_reversal: bool = False
 
 
@@ -535,7 +536,7 @@ def _read_bookings(
 			reader.fail(where, f"date {booking_date} lies outside the period {date_from}..{date_to}")
 		document_number = entry.get("document_number") or (voucher.document_number if voucher else "")
 		general_reversal = _flag(entry, "general_reversal", where, reader)
-		if general_reversal and voucher is not None and not voucher.reversal:
+		if general_reversal and (voucher is None or not voucher.reversal):
 			reader.fail(where, "'general_reversal' marks a row of a reversal only")
 		bookings.append(
 			Booking(
