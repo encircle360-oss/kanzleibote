@@ -4,6 +4,7 @@ company (User Permission on Company) and the permission on the hand-over itself 
 import hashlib
 import io
 import zipfile
+from datetime import date
 
 import frappe
 from frappe import _
@@ -18,6 +19,8 @@ SYSTEM_MANAGER = "System Manager"
 HANDOVER = "Handover"
 READY = "Ready"
 DOWNLOADED = "Downloaded"
+# A day after every period, so that every period submitted hand-overs covered counts as earlier.
+FAR_FUTURE = date(9999, 12, 31)
 
 
 def guard(handover: str, ptype: str, manager: bool = False):
@@ -169,3 +172,35 @@ def create_accounting_period(handover: str) -> str:
 	).insert()
 	doc.db_set("accounting_period", period.name)
 	return _(messages.ACCOUNTING_PERIOD_CREATED).format(period.name, doc.date_from, doc.date_to, doc.company)
+
+
+@frappe.whitelist(methods=["GET"])
+def waiting(company: str) -> list[dict]:
+	"""The vouchers and cancellations waiting for the next regular hand-over of a company: posted, or cancelled, into
+	periods submitted hand-overs covered already. One row per voucher with its period, without building anything."""
+	if not set(frappe.get_roles()) & {MANAGER, USER, SYSTEM_MANAGER}:
+		frappe.throw(_(messages.NO_ROLE), frappe.PermissionError)
+	frappe.has_permission("Company", "select", doc=company, throw=True)
+	frappe.has_permission("Tax Adviser Settings", "read", throw=True)
+	from kanzleibote import building, vouchers
+
+	rows = [
+		{
+			"voucher": registry.ref(voucher_type, name),
+			"kind": registry.LATE_VOUCHER,
+			"period": vouchers.period_label(group["date_from"], group["date_to"]),
+			"handover": group["handover"],
+		}
+		for group in building.late_vouchers(company, FAR_FUTURE)
+		for voucher_type, name in sorted(group["vouchers"])
+	]
+	rows += [
+		{
+			"voucher": entry["ref"],
+			"kind": registry.LATE_REVERSAL,
+			"period": vouchers.period_label(entry["date_from"], entry["date_to"]),
+			"handover": entry["handover"],
+		}
+		for entry in building.late_reversals(company, FAR_FUTURE)
+	]
+	return sorted(rows, key=lambda row: (row["period"], row["voucher"]))

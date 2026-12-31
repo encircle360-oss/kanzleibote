@@ -18,7 +18,7 @@ DOWNLOAD = "Download"
 CONNECTOR = "Connector"
 ELSEWHERE = "Delivered Elsewhere"
 BATCH = "Batch"
-LATE_BATCH = re.compile(r"EXTF_Buchungsstapel_[0-9-]+-Storno\.csv")
+LATE_BATCH = re.compile(r"EXTF_Buchungsstapel_[0-9-]+-(Storno|Nachtrag)\.csv")
 PACKAGE = "Package"
 PLAIN_DOCUMENT = "Plain Document"
 # The routes of the documents of each kind of voucher in the settings, by the kind of the input format.

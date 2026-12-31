@@ -16,6 +16,13 @@ frappe.ui.form.on("Tax Adviser Settings", {
 		}));
 	},
 
+	refresh(frm) {
+		if (frm.is_new()) {
+			return;
+		}
+		frm.add_custom_button(__("Waiting for the Next Hand-over"), () => show_waiting(frm));
+	},
+
 	company(frm) {
 		if (!frm.doc.company || (frm.doc.tax_accounts || []).length) {
 			return;
@@ -29,3 +36,26 @@ frappe.ui.form.on("Tax Adviser Settings", {
 			.then((names) => frm.set_value("tax_accounts", names.map((account) => ({ account }))));
 	},
 });
+
+function show_waiting(frm) {
+	frappe
+		.call({ method: "kanzleibote.api.waiting", type: "GET", args: { company: frm.doc.company } })
+		.then(({ message: rows }) => {
+			const title = __("Waiting for the Next Hand-over");
+			if (!rows.length) {
+				frappe.msgprint(__("Nothing waits: no voucher or cancellation was posted into a period already handed over."), title);
+				return;
+			}
+			const lines = rows
+				.map(
+					(row) =>
+						`<tr><td>${frappe.utils.escape_html(row.period)}</td><td>${frappe.utils.escape_html(__(row.kind))}</td><td>${frappe.utils.escape_html(row.voucher)}</td><td>${frappe.utils.escape_html(row.handover)}</td></tr>`,
+				)
+				.join("");
+			frappe.msgprint(
+				`<p>${__("These go out by themselves with the next regular hand-over, in batches of their own for their periods.")}</p>` +
+					`<table class="table table-bordered"><thead><tr><th>${__("Period")}</th><th>${__("Change")}</th><th>${__("Voucher")}</th><th>${__("Covered By")}</th></tr></thead><tbody>${lines}</tbody></table>`,
+				title,
+			);
+		});
+}
