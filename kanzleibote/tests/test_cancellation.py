@@ -7,6 +7,7 @@ amended voucher is a voucher of its own with an id of its own."""
 import csv
 import io
 import json
+from unittest import mock
 
 import frappe
 from frappe.utils import add_days, get_first_day, get_last_day, getdate, today
@@ -238,8 +239,19 @@ class LateReversalTest(HandoverTestCase):
 			b for b in json.loads(august.input_json)["bookings"] if b["voucher"].endswith(invoice.name)
 		]
 		self.assertEqual(
-			[(r[1], r[6], r[9], r[117]) for r in rows],
-			[(b["side"], b["account"], "2508", "1") for b in originals],
+			[(r[0], r[1], r[6], r[7], r[8], r[9], r[117]) for r in rows],
+			[
+				(
+					b["amount"].replace(".", ","),
+					"H" if b["side"] == "S" else "S",
+					b["account"],
+					b["contra_account"],
+					b.get("tax_key") or "",
+					"2508",
+					"1",
+				)
+				for b in originals
+			],
 		)
 
 	def test_a_voucher_handed_over_in_a_test_hand_over_only_has_no_late_reversal(self):
@@ -250,16 +262,22 @@ class LateReversalTest(HandoverTestCase):
 		frappe.db.set_value("Handover", august.name, "purpose", registry.TEST)
 		self.assertEqual(building.late_reversals(site_data.COMPANY, "2026-09-01"), [])
 
-	def test_another_account_length_or_ledger_rule_refuses_the_reversal_until_a_person_releases_it(self):
+	def stored_length(self, doc, length: int) -> None:
+		data = json.loads(doc.input_json)
+		data["company"]["account_length"] = length
+		frappe.db.set_value("Handover", doc.name, "input_json", json.dumps(data))
+
+	def test_another_account_length_refuses_the_reversal_until_a_person_releases_it(self):
 		invoice = self.voucher("2026-08-16", "RE-2026-8004")
 		august = self.handed_over("2026-08-01", "2026-08-31")
 		frappe.db.set_value("Handover", august.name, "ledger_rule_version", "0")
-		self.cancel_on(invoice, "2026-08-27")
+		self.stored_length(august, 5)
+		self.cancel_on(invoice, "2026-09-20")
 		self.voucher("2026-09-16", "RE-2026-9004")
 		doc = self.build(self.handover("2026-09-01", "2026-09-30"))
 		self.assertEqual(doc.build_status, "Refused")
 		(refused,) = [row for row in self.findings(doc) if row["code"] == "reversal_refused"]
-		self.assertIn("ledger rule 0", refused["text"])
+		self.assertIn("account length 5", refused["text"])
 		(row,) = doc.vouchers
 		row.release_reason = "Storno bei der Kanzlei gebucht"
 		doc.save()
@@ -267,7 +285,113 @@ class LateReversalTest(HandoverTestCase):
 		self.assertEqual(doc.build_status, "Built", self.findings(doc))
 		rows = {row.voucher_no: row.change_kind for row in doc.vouchers}
 		self.assertEqual(rows[invoice.name], registry.LEFT_OUT)
-		self.assertFalse([row for row in doc.files if "Storno" in (row.file_name or "")])
+
+	def test_another_ledger_rule_does_not_refuse_the_reversal(self):
+		invoice = self.voucher("2026-08-17", "RE-2026-8006")
+		august = self.handed_over("2026-08-01", "2026-08-31")
+		frappe.db.set_value("Handover", august.name, "ledger_rule_version", "0")
+		self.cancel_on(invoice, "2026-09-21")
+		self.voucher("2026-09-17", "RE-2026-9006")
+		doc = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+
+	def test_a_late_batch_takes_the_stored_account_length_and_refuses_a_mixed_one(self):
+		first = self.voucher("2026-07-10", "RE-2026-7101")
+		july = self.handed_over("2026-07-01", "2026-07-31")
+		self.stored_length(july, 5)
+		second = self.voucher("2026-08-10", "RE-2026-8101")
+		self.handed_over("2026-08-01", "2026-08-31")
+		self.cancel_on(first, "2026-08-20")
+		self.voucher("2026-09-10", "RE-2026-9101")
+		alone = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.assertEqual(alone.build_status, "Built", self.findings(alone))
+		late = json.loads(alone.input_json)["late_reversals"][0]
+		self.assertEqual(late["company"]["account_length"], 5)
+		self.cancel_on(second, "2026-08-21")
+		mixed = self.build(alone)
+		self.assertEqual(mixed.build_status, "Refused")
+		self.assertTrue([row for row in self.findings(mixed) if row["code"] == "reversal_refused"])
+
+	def test_a_stored_input_without_the_voucher_refuses_its_late_reversal(self):
+		invoice = self.voucher("2026-08-19", "RE-2026-8007")
+		august = self.handed_over("2026-08-01", "2026-08-31")
+		data = json.loads(august.input_json)
+		data["vouchers"] = [v for v in data["vouchers"] if not v["source"].endswith(invoice.name)]
+		frappe.db.set_value("Handover", august.name, "input_json", json.dumps(data))
+		self.cancel_on(invoice, "2026-08-28")
+		self.voucher("2026-09-19", "RE-2026-9007")
+		doc = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.assertEqual(doc.build_status, "Refused")
+		(refused,) = [row for row in self.findings(doc) if row["code"] == "reversal_refused"]
+		self.assertIn("does not hold the voucher", refused["text"])
+
+	def test_a_late_reversal_in_a_closed_fiscal_year_is_warned_about(self):
+		invoice = self.voucher("2026-08-20", "RE-2026-8008")
+		self.handed_over("2026-08-01", "2026-08-31")
+		self.cancel_on(invoice, "2026-08-29")
+		self.voucher("2026-09-20", "RE-2026-9008")
+		with mock.patch.object(building, "closed_fiscal_year", return_value="Kanzleibote 2026"):
+			doc = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		(warning,) = [row for row in self.findings(doc) if row["code"] == "late_in_closed_year"]
+		self.assertIn("Kanzleibote 2026", warning["text"])
+
+	def test_two_open_drafts_with_the_same_late_reversal_submit_it_once(self):
+		invoice = self.voucher("2026-08-21", "RE-2026-8009")
+		self.handed_over("2026-08-01", "2026-08-31")
+		self.cancel_on(invoice, "2026-08-30")
+		self.voucher("2026-09-21", "RE-2026-9009")
+		september = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.voucher("2026-10-21", "RE-2026-1009")
+		october = self.build(self.handover("2026-10-01", "2026-10-31"))
+		for doc in (september, october):
+			self.assertIn(registry.LATE_REVERSAL, [row.change_kind for row in doc.vouchers])
+		self.assertEqual(self.submit(september).docstatus, 1)
+		october = self.submit(october)
+		self.assertEqual(october.docstatus, 0)
+		(refused,) = [row["text"] for row in self.findings(october) if september.name in row["text"]]
+		self.assertIn("build this hand-over again", refused)
+		october = self.build(october)
+		self.assertNotIn(invoice.name, [row.voucher_no for row in october.vouchers])
+
+	def test_a_period_built_again_with_the_ordinary_reversal_and_a_draft_with_the_late_one_submit_it_once(
+		self,
+	):
+		invoice = self.voucher("2026-07-22", "RE-2026-7010")
+		self.handed_over("2026-07-01", "2026-07-31")
+		self.voucher("2026-08-22", "RE-2026-8010")
+		august = self.handed_over("2026-08-01", "2026-08-31")
+		self.cancel_on(invoice, "2026-08-25")
+		self.voucher("2026-09-22", "RE-2026-9010")
+		september = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.assertIn(registry.LATE_REVERSAL, [row.change_kind for row in september.vouchers])
+		august.reload()
+		august.cancel()
+		again = self.build(self.handover("2026-08-01", "2026-08-31"))
+		self.assertIn(registry.REVERSAL, [row.change_kind for row in again.vouchers])
+		self.assertEqual(self.submit(again).docstatus, 1, self.findings(again))
+		september = self.submit(september)
+		self.assertEqual(september.docstatus, 0)
+		self.assertTrue(
+			[row for row in self.findings(september) if "build this hand-over again" in row["text"]]
+		)
+
+	def test_a_kept_voucher_can_be_reversed_again(self):
+		invoice = self.voucher("2026-08-23", "RE-2026-8011")
+		august = self.handed_over("2026-08-01", "2026-08-31")
+		self.cancel_on(invoice, "2026-09-06")
+		self.voucher("2026-09-23", "RE-2026-9011")
+		september = self.handed_over("2026-09-01", "2026-09-30")
+		august.reload()
+		august.cancel()
+		rebuilt = self.submit(self.build(self.handover("2026-08-01", "2026-08-31")))
+		self.assertEqual(rebuilt.docstatus, 1, self.findings(rebuilt))
+		september.reload()
+		september.cancel()
+		again = self.build(self.handover("2026-09-01", "2026-09-30"))
+		self.assertEqual(again.build_status, "Built", self.findings(again))
+		row = next(row for row in again.vouchers if row.voucher_no == invoice.name)
+		self.assertEqual((row.change_kind, row.original_handover), (registry.REVERSAL, rebuilt.name))
 
 	def test_the_original_period_built_again_after_its_reversal_went_out_keeps_the_rows_handed_over(self):
 		invoice = self.voucher("2026-08-18", "RE-2026-8005")

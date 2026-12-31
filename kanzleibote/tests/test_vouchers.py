@@ -548,12 +548,17 @@ class ReversalTest(TestCase):
 		self.assertEqual(rows[0]["cost_center"], "100")
 		self.assertFalse(any("due_date" in row for row in rows))
 
-	def test_a_general_reversal_keeps_the_sides_and_marks_each_row(self):
+	def test_a_general_reversal_swaps_the_sides_like_any_reversal_and_marks_each_row(self):
 		_, rows = reversal(ORIGINAL, ROWS, date(2026, 12, 7), general=True)
 		self.assertEqual(
-			[(r["amount"], r["side"], r["account"], r["general_reversal"]) for r in rows],
-			[("100.00", "S", "4930", True), ("19.00", "S", "1576", True)],
+			[(r["amount"], r["side"], r["account"], r["tax_key"], r["general_reversal"]) for r in rows],
+			[(b["amount"], "H", b["account"], b["tax_key"], True) for b in ROWS],
 		)
+
+	def test_a_reversal_of_a_kept_voucher_is_a_reversal_only(self):
+		voucher, _ = reversal({**ORIGINAL, "keeps_document": True}, ROWS, date(2026, 12, 7))
+		self.assertTrue(voucher["reversal"])
+		self.assertNotIn("keeps_document", voucher)
 
 	def test_a_kept_voucher_goes_out_with_its_rows_and_without_its_file(self):
 		voucher, rows = kept({**ORIGINAL, "file": "/a.pdf", "attachments": ["/b.pdf"]}, ROWS)

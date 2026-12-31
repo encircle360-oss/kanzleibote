@@ -60,7 +60,6 @@ class StateTest(TestCase):
 					{"id": "Sales Invoice S-1"},
 					({"voucher": "Sales Invoice S-1", "amount": "1.00"},),
 					5,
-					"1",
 				),
 				registry.HandedOver("Sales Invoice", "S-1", "KBM-2026-11", "2026-11", "bb", "ID-2"),
 				registry.HandedOver("Journal Entry", "J-1", "KBM-2026-10", "2026-10", ""),
@@ -77,7 +76,6 @@ class StateTest(TestCase):
 					"voucher": {"id": "Sales Invoice S-1"},
 					"bookings": [{"voucher": "Sales Invoice S-1", "amount": "1.00"}],
 					"account_length": 5,
-					"rule_version": "1",
 				},
 				"Journal Entry J-1": {
 					"period": "2026-10",
@@ -87,7 +85,6 @@ class StateTest(TestCase):
 					"voucher": None,
 					"bookings": [],
 					"account_length": None,
-					"rule_version": "",
 				},
 			},
 		)

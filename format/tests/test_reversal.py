@@ -150,16 +150,27 @@ def test_a_reversal_turns_around_the_amounts_and_accounts_handed_over(example):
 	assert {row[117] for row in rows} == {""}
 
 
-def test_a_general_reversal_keeps_the_sides_and_carries_the_marker(example):
+def test_a_general_reversal_swaps_the_sides_and_carries_the_marker(example):
+	_, _, _, data = example
+	general = december(data)
+	for row in general["bookings"]:
+		row["general_reversal"] = True
+	_, built = _built(example, general)
+	swapped = [(amount, "H" if side == "S" else "S", *rest) for amount, side, *rest in november_rows(data)]
+	rows = batch_rows(built.files[0].data())
+	assert [columns(row) for row in rows] == swapped
+	assert {row[117] for row in rows} == {"1"}
+
+
+def test_a_general_reversal_with_the_original_sides_does_not_balance(example):
 	_, _, _, data = example
 	general = december(data)
 	originals = [b for b in data["bookings"] if b["voucher"] == VOUCHER]
 	for row, original in zip(general["bookings"], originals, strict=True):
 		row.update(side=original["side"], general_reversal=True)
-	_, built = _built(example, general)
-	rows = batch_rows(built.files[0].data())
-	assert [columns(row) for row in rows] == november_rows(data)
-	assert {row[117] for row in rows} == {"1"}
+	with pytest.raises(HandoverRefused) as refused:
+		_built(example, general)
+	assert "does not balance" in str(refused.value)
 
 
 def test_the_general_reversal_marker_belongs_to_a_reversal_only(example):
@@ -168,6 +179,11 @@ def test_the_general_reversal_marker_belongs_to_a_reversal_only(example):
 	wrong["bookings"][0]["general_reversal"] = True
 	with pytest.raises(HandoverRefused) as refused:
 		model.load(wrong, base_dir=inp.parent)
+	assert "'general_reversal' marks a row of a reversal only" in str(refused.value)
+	orphan = copy.deepcopy(data)
+	orphan["bookings"][0].update(voucher="", general_reversal=True)
+	with pytest.raises(HandoverRefused) as refused:
+		model.load(orphan, base_dir=inp.parent)
 	assert "'general_reversal' marks a row of a reversal only" in str(refused.value)
 
 
