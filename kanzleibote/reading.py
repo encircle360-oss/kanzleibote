@@ -328,13 +328,14 @@ def _cancelled(
 def collective_accounts(company: str) -> dict[str, str]:
 	"""The receivable and payable accounts of the company that customers or suppliers use, each with the reason it
 	counts: its default receivable and payable account, the accounts the customers, suppliers and their groups name
-	for it, and every such account on which the entries of customers and suppliers leave a balance, so that a mistake
-	cancelled since counts no more."""
+	for it, and every such account on which a customer or supplier is moved by a voucher whose entries for that party
+	do not net to zero within the voucher. A paid invoice keeps counting, since its payment is another voucher; a
+	mistake cancelled since nets to zero within its own voucher, its entry and reversal both under it."""
 	found: dict[str, str] = {}
 	entry = frappe.qb.DocType("GL Entry")
 	account = frappe.qb.DocType("Account")
 	balance = Sum(entry.debit - entry.credit)
-	for name in (
+	open_items = (
 		frappe.qb.from_(entry)
 		.join(account)
 		.on(entry.account == account.name)
@@ -345,11 +346,11 @@ def collective_accounts(company: str) -> dict[str, str]:
 			& (entry.party_type.isin(["Customer", "Supplier"]))
 			& (account.account_type.isin(["Receivable", "Payable"]))
 		)
-		.groupby(entry.account)
+		.groupby(entry.account, entry.voucher_type, entry.voucher_no, entry.party_type, entry.party)
 		.having(balance != 0)
-		.run(pluck=True)
-	):
-		found[name] = "it carries a balance of customers or suppliers"
+	)
+	for name in sorted(set(open_items.run(pluck=True))):
+		found[name] = "it carries entries of customers or suppliers"
 	for row in frappe.get_all(
 		"Party Account",
 		filters={
@@ -580,6 +581,9 @@ def read(
 				)
 				continue
 			cover = covered(row.posting_date) if covered and not record and not original else None
+			if cover and ref not in settled and row.get("is_opening") == "Yes":
+				notes.append(f"{ref}: an opening voucher, cancelled; left out")
+				continue
 			if cover and ref not in settled:
 				notes.append(
 					f"{ref}: posted into the period of hand-over {cover} after it was built and cancelled before it "
@@ -639,6 +643,7 @@ def read(
 			references=_references(found),
 			releases=releases,
 			linked=linked,
+			released_openings=settled,
 			collective=collective_accounts(company) if collective is None else collective,
 		)
 		if origins:
@@ -741,6 +746,21 @@ def late_periods(data: Mapping) -> dict[str, str]:
 	}
 
 
+def _nothing(data: Mapping, notes: Iterable[str], document_ids: Mapping | None) -> handover.Handover:
+	"""The hand-over of a period that holds nothing to hand over: no file, its notes, the state as it is."""
+	company = data["company"]
+	client = f"{company['adviser_number']}/{company['client_number']}"
+	return handover.Handover(
+		data["period"],
+		handover.PACKAGE,
+		(),
+		DocumentIds.from_state(document_ids, client, data["purpose"]),
+		list(notes),
+		client=client,
+		purpose=data["purpose"],
+	)
+
+
 def assemble(
 	data: Mapping,
 	notes: Iterable[str],
@@ -754,11 +774,14 @@ def assemble(
 	ids of the input's vouchers (registry.py). The document.xml must pass the vendor's schema, unless require_schema
 	is turned off. The caller stores the ids of Handover.document_ids before any file leaves the build."""
 	data = json.loads(json.dumps(data))
-	period = model.load(copy.deepcopy(data))
-	period.warnings.extend(notes)
-	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
 	created_at = created_at or handover.now()
-	built = handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
+	if data["vouchers"]:
+		period = model.load(copy.deepcopy(data))
+		period.warnings.extend(notes)
+		ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
+		built = handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
+	else:
+		built = _nothing(data, notes, document_ids)
 	for late in data.get("late_vouchers") or []:
 		late_period = model.load(copy.deepcopy(late))
 		late_built = handover.build_package(

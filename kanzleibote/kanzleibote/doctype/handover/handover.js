@@ -38,7 +38,11 @@ frappe.ui.form.on("Handover", {
 			}
 		}
 		if (frm.doc.docstatus === 1) {
-			frm.add_custom_button(__("Download All Files"), () => download(frm));
+			if ((frm.doc.files || []).some((row) => row.route === "Download")) {
+				frm.add_custom_button(__("Download All Files"), () => download(frm));
+			} else if (!(frm.doc.files || []).length) {
+				frm.dashboard.set_headline(__("Nothing to hand over in this period."));
+			}
 			if ((frm.doc.files || []).some((row) => row.route === "Connector")) {
 				frm.add_custom_button(__("Deliver to the Connector"), () => deliver(frm, 0));
 				frm.add_custom_button(__("Check Delivery"), () => deliver(frm, 1));

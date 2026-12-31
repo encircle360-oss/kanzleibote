@@ -226,6 +226,8 @@ def notify(name: str) -> None:
 	)
 	if not handover or handover.docstatus != 1 or handover.purpose != "Regular":
 		return
+	if not frappe.db.exists("Handover File", {"parent": name, "parenttype": HANDOVER}):
+		return
 	users = frappe.get_all(
 		ACCESS, filters={"company": handover.company, "enabled": 1, "notify_on_new_handover": 1}, pluck="user"
 	)

@@ -77,6 +77,7 @@ PORTAL_TEXTS = {
 	"no_handover": "No submitted hand-over yet.",
 	"period": "Period",
 	"download": "Download",
+	"no_file": "Nothing to hand over in this period.",
 	"batch_lock": "Lock the batch on import",
 	"notify": "E-mail me when a new hand-over is submitted",
 	"save": "Save",
@@ -150,6 +151,8 @@ WAY_OUT_STATE_MISSING = "The registry holds no document id of the voucher this o
 WAY_OUT_LEGACY_ENTRY = "The registry holds an older entry of the voucher with other files: compare them with the document the tax office has; the app offers no way to correct that entry."
 WAY_OUT_FILES_SINCE_ID = "Restore the files the voucher went out with in ERPNext, then build again; a changed document reaches the tax office only as a correction, which is not built yet."
 WAY_OUT_SCHEMA_INVALID = "Correct the field of the voucher the sentence names in ERPNext (its party name, number or text), then build again; when it names no voucher, put the sentence and the vouchers of the period into an issue at github.com/encircle360-oss/kanzleibote/issues."
+WAY_OUT_OPENING_RELEASE = "An opening voucher belongs on the first day of the fiscal year. If this one is an opening voucher, enter a reason in its row under Vouchers to leave it out; otherwise remove its opening mark in ERPNext (cancel and amend it). Then build again."
+NOTHING_TO_DOWNLOAD = "Hand-over {0} carries no file: there was nothing to hand over in its period."
 WAY_OUT_COLLECTIVE = "Book wages, advances and other balances of parties that are no customers or suppliers on an account of their own, not on the receivables or payables account of customers and suppliers; then build again."
 WAY_OUT_REFUSED = "Read the sentence: it names the voucher and the cause. Change the voucher or the chart of accounts in ERPNext, or the Tax Adviser Settings, then build again."
 
@@ -267,6 +270,8 @@ TEXTS = (
 	WAY_OUT_LEGACY_ENTRY,
 	WAY_OUT_FILES_SINCE_ID,
 	WAY_OUT_SCHEMA_INVALID,
+	WAY_OUT_OPENING_RELEASE,
+	NOTHING_TO_DOWNLOAD,
 	WAY_OUT_COLLECTIVE,
 	WAY_OUT_REFUSED,
 	CONNECTIONS_LABEL,

@@ -764,7 +764,10 @@ def store(doc, built: reading.Built, live: list[registry.LiveId], settings_doc) 
 				{"voucher_type": voucher_type, "voucher_no": voucher_no, "change_kind": registry.LEFT_OUT}
 			)
 	for (voucher_type, voucher_no), release in previous.items():
-		if release.release_reason and release.release_kind == findings.SETTLED_CANCELLATION:
+		if release.release_reason and release.release_kind in (
+			findings.SETTLED_CANCELLATION,
+			findings.OPENING_ENTRY,
+		):
 			rows.append(
 				{
 					"voucher_type": voucher_type,

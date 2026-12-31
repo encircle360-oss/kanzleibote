@@ -76,6 +76,9 @@ CODES = (
 	("unbalanced", r"of the entries are not equal", messages.WAY_OUT_UNBALANCED),
 	("no_centre", r"have no centre|neither may be the centre", messages.WAY_OUT_NO_CENTRE),
 	("opening_left_out", r"opening voucher\(s\) left out", ""),
+	("opening_not_first_day", r"is marked as opening but is dated", messages.WAY_OUT_OPENING_RELEASE),
+	("nothing_to_hand_over", r"^nothing to hand over in this period", ""),
+	("opening_cancelled", r"an opening voucher, cancelled; left out", ""),
 	("currency", r"only EUR is handed over", messages.WAY_OUT_CURRENCY),
 	("unsupported_type", r"has ledger entries in the period", messages.WAY_OUT_UNSUPPORTED),
 	("intra_community", r"is no VAT id of another EU member state", messages.WAY_OUT_VAT_ID),
@@ -95,11 +98,13 @@ CODES = (
 # The codes whose voucher a person releases with a reason on the hand-over, and how.
 WITHOUT_IMAGE = "Without Image"
 SETTLED_CANCELLATION = "Settled Cancellation"
+OPENING_ENTRY = "Opening Entry"
 RELEASES = {
 	"no_image": WITHOUT_IMAGE,
 	"cancelled_after_handover": SETTLED_CANCELLATION,
 	"cancelled_across_periods": SETTLED_CANCELLATION,
 	"reversal_refused": SETTLED_CANCELLATION,
+	"opening_not_first_day": OPENING_ENTRY,
 }
 
 
