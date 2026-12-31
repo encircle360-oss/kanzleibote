@@ -349,6 +349,9 @@ def add_late_vouchers(
 			only=group["vouchers"],
 			collective=collective,
 		)
+		left_out = late.data.get("left_out") or []
+		if left_out:
+			result.data["left_out"] = sorted({*(result.data.get("left_out") or []), *left_out})
 		if not late.data["vouchers"]:
 			continue
 		late.notes[:] = [note for note in late.notes if not note.endswith(QUIETLY_LEFT_OUT)]
@@ -761,7 +764,10 @@ def store(doc, built: reading.Built, live: list[registry.LiveId], settings_doc) 
 				{"voucher_type": voucher_type, "voucher_no": voucher_no, "change_kind": registry.LEFT_OUT}
 			)
 	for (voucher_type, voucher_no), release in previous.items():
-		if release.release_reason and release.release_kind == findings.SETTLED_CANCELLATION:
+		if release.release_reason and release.release_kind in (
+			findings.SETTLED_CANCELLATION,
+			findings.OPENING_ENTRY,
+		):
 			rows.append(
 				{
 					"voucher_type": voucher_type,

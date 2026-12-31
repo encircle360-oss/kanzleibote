@@ -35,6 +35,8 @@
 					<td class="text-right">{{ file.size }}</td>
 					<td><a href="/api/method/kanzleibote.portal.download?handover={{ handover.name | urlencode }}&row={{ file.name | urlencode }}">{{ texts.download }}</a></td>
 				</tr>
+				{% else %}
+				<tr><td colspan="3">{{ texts.no_file }}</td></tr>
 				{% endfor %}
 			</tbody>
 		</table>

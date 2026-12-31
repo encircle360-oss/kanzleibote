@@ -23,6 +23,7 @@ from decimal import Decimal
 
 import frappe
 import kanzleibote_format
+from frappe.query_builder.functions import Sum
 from frappe.utils import getdate
 from kanzleibote_format import accounting, batch, document_files, handover, model
 from kanzleibote_format.document_ids import DocumentIds
@@ -324,37 +325,55 @@ def _cancelled(
 	)
 
 
-def collective_accounts(company: str) -> frozenset[str]:
-	"""The receivable and payable accounts of the company that customers or suppliers use: its default receivable and
-	payable account, the accounts the customers, suppliers and their groups name for it, and every such account that
-	carries a ledger entry of a customer or supplier, in one query."""
-	defaults = frappe.db.get_value(
-		"Company", company, ["default_receivable_account", "default_payable_account"], as_dict=True
+def collective_accounts(company: str) -> dict[str, str]:
+	"""The receivable and payable accounts of the company that customers or suppliers use, each with the reason it
+	counts: its default receivable and payable account, the accounts the customers, suppliers and their groups name
+	for it, and every such account on which a customer or supplier is moved by a voucher whose entries for that party
+	do not net to zero within the voucher. A paid invoice keeps counting, since its payment is another voucher; a
+	mistake cancelled since nets to zero within its own voucher, its entry and reversal both under it."""
+	found: dict[str, str] = {}
+	entry = frappe.qb.DocType("GL Entry")
+	account = frappe.qb.DocType("Account")
+	balance = Sum(entry.debit - entry.credit)
+	open_items = (
+		frappe.qb.from_(entry)
+		.join(account)
+		.on(entry.account == account.name)
+		.select(entry.account)
+		.where(
+			(entry.company == company)
+			& (entry.is_cancelled == 0)
+			& (entry.party_type.isin(["Customer", "Supplier"]))
+			& (account.account_type.isin(["Receivable", "Payable"]))
+		)
+		.groupby(entry.account, entry.voucher_type, entry.voucher_no, entry.party_type, entry.party)
+		.having(balance != 0)
 	)
-	named = frappe.get_all(
+	for name in sorted(set(open_items.run(pluck=True))):
+		found[name] = "it carries entries of customers or suppliers"
+	for row in frappe.get_all(
 		"Party Account",
 		filters={
 			"company": company,
 			"parenttype": ["in", ["Customer", "Supplier", "Customer Group", "Supplier Group"]],
 		},
-		pluck="account",
-	)
-	entry = frappe.qb.DocType("GL Entry")
-	account = frappe.qb.DocType("Account")
-	used = (
-		frappe.qb.from_(entry)
-		.join(account)
-		.on(entry.account == account.name)
-		.select(entry.account)
-		.distinct()
-		.where(
-			(entry.company == company)
-			& (entry.party_type.isin(["Customer", "Supplier"]))
-			& (account.account_type.isin(["Receivable", "Payable"]))
+		fields=["account", "parenttype", "parent"],
+	):
+		if row.account:
+			found[row.account] = f"it is named for the company on {row.parenttype} {row.parent}"
+	defaults = (
+		frappe.db.get_value(
+			"Company", company, ["default_receivable_account", "default_payable_account"], as_dict=True
 		)
-		.run(pluck=True)
+		or {}
 	)
-	return frozenset(name for name in (*(defaults or {}).values(), *named, *used) if name)
+	for default, kind in (
+		("default_receivable_account", "receivable"),
+		("default_payable_account", "payable"),
+	):
+		if defaults.get(default):
+			found[defaults[default]] = f"it is the company's default {kind} account"
+	return found
 
 
 def _not_turnable(ref: str, record: Mapping, length: int) -> str | None:
@@ -452,7 +471,7 @@ def read(
 	reversals_out: Callable[[list[str]], Mapping[str, str]] | None = None,
 	only: set[tuple[str, str]] | None = None,
 	covered: Callable[[object], str | None] | None = None,
-	collective: frozenset[str] | None = None,
+	collective: Mapping[str, str] | None = None,
 ) -> ReadResult:
 	"""The input of the hand-over of a company for a period, with notes; HandoverRefused with every problem.
 	handed_over looks up what earlier hand-overs handed over of the vouchers of the period; a voucher handed over
@@ -562,6 +581,9 @@ def read(
 				)
 				continue
 			cover = covered(row.posting_date) if covered and not record and not original else None
+			if cover and ref not in settled and row.get("is_opening") == "Yes":
+				notes.append(f"{ref}: an opening voucher, cancelled; left out")
+				continue
 			if cover and ref not in settled:
 				notes.append(
 					f"{ref}: posted into the period of hand-over {cover} after it was built and cancelled before it "
@@ -599,7 +621,15 @@ def read(
 		is_opening = row.get("is_opening") == "Yes" or any(entry.is_opening == "Yes" for entry in rows)
 		recorded = list((record or {}).get("sha256") or []) if (record or {}).get("document_id") else []
 		found.append(
-			facts(doctype, row, entries, files.get((doctype, name), []), recorded, notes, is_opening)
+			facts(
+				doctype,
+				row,
+				entries,
+				files.get((doctype, name), []),
+				recorded,
+				[] if is_opening else notes,
+				is_opening,
+			)
 		)
 	try:
 		data = handover_input(
@@ -613,6 +643,7 @@ def read(
 			references=_references(found),
 			releases=releases,
 			linked=linked,
+			released_openings=settled,
 			collective=collective_accounts(company) if collective is None else collective,
 		)
 		if origins:
@@ -715,6 +746,21 @@ def late_periods(data: Mapping) -> dict[str, str]:
 	}
 
 
+def _nothing(data: Mapping, notes: Iterable[str], document_ids: Mapping | None) -> handover.Handover:
+	"""The hand-over of a period that holds nothing to hand over: no file, its notes, the state as it is."""
+	company = data["company"]
+	client = f"{company['adviser_number']}/{company['client_number']}"
+	return handover.Handover(
+		data["period"],
+		handover.PACKAGE,
+		(),
+		DocumentIds.from_state(document_ids, client, data["purpose"]),
+		list(notes),
+		client=client,
+		purpose=data["purpose"],
+	)
+
+
 def assemble(
 	data: Mapping,
 	notes: Iterable[str],
@@ -728,11 +774,14 @@ def assemble(
 	ids of the input's vouchers (registry.py). The document.xml must pass the vendor's schema, unless require_schema
 	is turned off. The caller stores the ids of Handover.document_ids before any file leaves the build."""
 	data = json.loads(json.dumps(data))
-	period = model.load(copy.deepcopy(data))
-	period.warnings.extend(notes)
-	ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
 	created_at = created_at or handover.now()
-	built = handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
+	if data["vouchers"]:
+		period = model.load(copy.deepcopy(data))
+		period.warnings.extend(notes)
+		ids = DocumentIds.from_state(document_ids, period.company.client, period.purpose)
+		built = handover.build_package(period, ids, created_at=created_at, require_schema=require_schema)
+	else:
+		built = _nothing(data, notes, document_ids)
 	for late in data.get("late_vouchers") or []:
 		late_period = model.load(copy.deepcopy(late))
 		late_built = handover.build_package(

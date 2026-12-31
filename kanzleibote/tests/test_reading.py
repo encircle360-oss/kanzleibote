@@ -421,14 +421,20 @@ class PaymentsAndJournalsTest(SiteTestCase):
 		data = read(site_data.COMPANY, first, last, mapped).data
 		self.assertEqual(data["bookings"][0]["cost_center"], "100")
 
-	def test_an_opening_entry_is_refused(self):
+	def test_an_opening_entry_on_another_day_is_refused_and_left_out_once_released(self):
 		first, last = "2026-08-10", "2026-08-12"
 		entry = site_data.journal_entry(
 			"2026-08-11", [(account("1200"), 500, 0), (account("1000"), 0, 500)], is_opening="Yes"
 		)
+		site_data.journal_entry("2026-08-11", [(account("4970"), 12.5, 0), (account("1200"), 0, 12.5)])
 		with self.assertRaises(HandoverRefused) as refused:
 			read(site_data.COMPANY, first, last, SETTINGS)
-		self.assertIn(f"Journal Entry {entry.name}: is an opening entry", refused.exception.problems[0])
+		self.assertIn("is marked as opening but is dated 2026-08-11", refused.exception.problems[0])
+		result = read(
+			site_data.COMPANY, first, last, SETTINGS, settled_cancellations=[f"Journal Entry {entry.name}"]
+		)
+		self.assertEqual(result.data["left_out"], [f"Journal Entry {entry.name}"])
+		self.assertTrue([note for note in result.notes if note.startswith("1 opening voucher(s)")])
 
 
 class RefusalsTest(SiteTestCase):

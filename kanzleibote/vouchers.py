@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from types import MappingProxyType
 
 from kanzleibote_format.batch import BOOKING_TEXT_MAX, DOCUMENT_FIELD_1, EU_VAT_ID
 from kanzleibote_format.errors import HandoverRefused
@@ -63,6 +64,18 @@ def period_label(date_from: date, date_to: date) -> str:
 
 REVERSAL_TEXT = "Storno"
 NETS_TO_ZERO = "its ledger entries net to zero; nothing to hand over"
+OPENING_NOT_FIRST_DAY = (
+	"{0}: is marked as opening but is dated {1}, not on the first day of the fiscal year ({2}); an opening voucher "
+	"belongs on that day, so confirm that this one is one"
+)
+NOTHING_TO_HAND_OVER = (
+	"nothing to hand over in this period: {0} opening voucher(s) and {1} voucher(s) whose entries net to zero are left "
+	"out, and the hand-over carries no file"
+)
+OPENINGS_LEFT_OUT = (
+	"{0} opening voucher(s) left out ({1}): the tax office carries the opening balances and the open items of the "
+	"earlier years in its own books, so entries marked as opening are not handed over"
+)
 # What a reversal leaves out of its original: the files it links instead, and the due date of an invoice it cancels.
 NOT_REVERSED = ("file", "attachments", "due_date", "document_missing_reason", "keeps_document")
 FILE_KEYS = ("file", "attachments", "document_missing_reason")
@@ -211,13 +224,16 @@ def handover_input(
 	references: Mapping[tuple[str, str], str] | None = None,
 	releases: Mapping[str, str] | None = None,
 	linked: Iterable[tuple[dict, list[dict]]] = (),
-	collective: frozenset[str] = frozenset(),
+	collective: Mapping[str, str] = MappingProxyType({}),
+	released_openings: Iterable[str] = (),
 ) -> dict:
 	"""The input of the format package; HandoverRefused with every problem of every voucher. references gives the
 	Belegfeld 1 of the invoices that payments settle, releases the reason for each voucher released without a
 	document image, by "<doctype> <name>". A voucher whose entries net to zero is named under left_out, so that the
 	hand-over records it as left out and no later build takes it as late. collective names the receivable and
-	payable accounts the company uses for customers and suppliers (ledger_rows.rows)."""
+	payable accounts the company uses for customers and suppliers (ledger_rows.rows). A voucher marked as opening
+	is left out when it is dated on the first day of the fiscal year or a person released it (released_openings);
+	on any other day it is refused, since an opening voucher belongs on that first day."""
 	problems: list[str] = []
 	notes = notes if notes is not None else []
 	references = references or {}
@@ -225,13 +241,15 @@ def handover_input(
 	voucher_inputs: list[dict] = []
 	bookings: list[dict] = []
 	nets_to_zero: list[str] = []
+	openings: list[str] = []
+	linked = list(linked)
 	for facts in vouchers:
 		where = facts.ref
 		if facts.is_opening:
-			problems.append(
-				f"{where}: is an opening entry; the opening balances are taken over by the tax office itself and are "
-				"not handed over in a period's batch"
-			)
+			if facts.posting_date == fiscal_year_start or where in set(released_openings):
+				openings.append(where)
+			else:
+				problems.append(OPENING_NOT_FIRST_DAY.format(where, facts.posting_date, fiscal_year_start))
 			continue
 		result = ledger_rows.rows(list(facts.entries), settings, collective)
 		problems += [f"{where}: {problem}" for problem in result.problems]
@@ -304,13 +322,18 @@ def handover_input(
 			{"voucher": where, **booking}
 			for booking in _voucher_rows(facts, found, settings, references, problems)
 		]
+	if openings:
+		notes.append(OPENINGS_LEFT_OUT.format(len(openings), ", ".join(openings)))
+	if not voucher_inputs and not linked:
+		notes.append(NOTHING_TO_HAND_OVER.format(len(openings), len(nets_to_zero)))
 	if problems:
 		raise HandoverRefused(problems)
 	for voucher, rows in linked:
 		voucher_inputs.append(voucher)
 		bookings += rows
 	label = period_label(date_from, date_to)
-	extra = {"left_out": nets_to_zero} if nets_to_zero else {}
+	left_out = [*openings, *nets_to_zero]
+	extra = {"left_out": left_out} if left_out else {}
 	return {
 		**extra,
 		"format": INPUT_FORMAT,

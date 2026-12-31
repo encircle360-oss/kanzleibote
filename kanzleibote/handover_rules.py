@@ -12,7 +12,7 @@ import re
 from collections.abc import Iterable, Mapping
 
 from kanzleibote import messages, registry
-from kanzleibote.findings import SETTLED_CANCELLATION, WITHOUT_IMAGE
+from kanzleibote.findings import OPENING_ENTRY, SETTLED_CANCELLATION, WITHOUT_IMAGE
 
 DOWNLOAD = "Download"
 CONNECTOR = "Connector"
@@ -80,7 +80,7 @@ def releases(rows: Iterable[Mapping]) -> tuple[dict[str, str], list[str]]:
 		voucher = registry.ref(row["voucher_type"], row["voucher_no"])
 		if row.get("release_kind") == WITHOUT_IMAGE:
 			without_image[voucher] = reason
-		elif row.get("release_kind") == SETTLED_CANCELLATION:
+		elif row.get("release_kind") in (SETTLED_CANCELLATION, OPENING_ENTRY):
 			settled.append(voucher)
 	return without_image, settled
 

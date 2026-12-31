@@ -96,7 +96,7 @@
    "fieldname": "release_kind",
    "fieldtype": "Select",
    "label": "Release",
-   "options": "\nWithout Image\nSettled Cancellation",
+   "options": "\nWithout Image\nSettled Cancellation\nOpening Entry",
    "read_only": 1
   },
   {
@@ -123,7 +123,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-31 03:00:00.000000",
+ "modified": "2026-12-31 05:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kanzleibote",
  "name": "Handover Voucher",

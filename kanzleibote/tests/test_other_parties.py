@@ -6,6 +6,7 @@ import json
 
 import frappe
 
+from kanzleibote import reading
 from kanzleibote.tests import site_data
 from kanzleibote.tests.test_handover import HandoverTestCase
 
@@ -146,3 +147,76 @@ class PayrollTest(HandoverTestCase):
 		self.assertIn(
 			"collective_account", [row["code"] for row in self.findings(doc) if mixed.name in row["voucher"]]
 		)
+
+	def test_a_cancelled_supplier_entry_on_the_wages_account_does_not_count_it_as_collective(self):
+		mistake = self.payroll(
+			"2026-09-02", [("1740", 0, 80, ("Supplier", site_data.SUPPLIER)), ("4930", 80, 0, "")]
+		)
+		mistake.reload()
+		mistake.cancel()
+		self.assertNotIn(site_data.account("1740"), reading.collective_accounts(site_data.COMPANY))
+		anna = site_data.employee("Anna")
+		payment = self.payroll("2026-10-28", [("1740", 900, 0, anna), ("1200", 0, 900, "")])
+		doc = self.build(self.handover("2026-10-01", "2026-10-31"))
+		self.assertEqual(doc.build_status, "Built", self.findings(doc))
+		self.assertEqual(self.bookings(doc, payment), [("900.00", "S", "1740", "1200")])
+
+	def test_an_open_supplier_balance_on_the_wages_account_counts_it_and_says_why(self):
+		self.payroll("2026-11-02", [("1740", 0, 80, ("Supplier", site_data.SUPPLIER)), ("4930", 80, 0, "")])
+		anna = site_data.employee("Anna")
+		payment = self.payroll("2026-11-28", [("1740", 900, 0, anna), ("1200", 0, 900, "")])
+		doc = self.build(self.handover("2026-11-01", "2026-11-30"))
+		self.assertEqual(doc.build_status, "Refused")
+		(refusal,) = [row for row in self.findings(doc) if payment.name in row["voucher"]]
+		self.assertEqual(refusal["code"], "collective_account")
+		self.assertIn("carries entries of customers or suppliers", refusal["detail"])
+
+	def second_payables(self) -> str:
+		name = frappe.db.get_value(
+			"Account", {"account_name": "KB Verbindlichkeiten zweites Konto", "company": site_data.COMPANY}
+		)
+		if name:
+			return name
+		parent = frappe.db.get_value("Account", site_data.account("1740"), "parent_account")
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Account",
+					"account_name": "KB Verbindlichkeiten zweites Konto",
+					"account_number": "1610",
+					"parent_account": parent,
+					"company": site_data.COMPANY,
+					"root_type": "Liability",
+					"account_type": "Payable",
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def test_a_payables_account_whose_invoices_are_all_paid_still_counts(self):
+		payables = self.second_payables()
+		invoice = site_data.purchase_invoice(
+			"2026-03-03", [site_data._tax("1576", rate=19)], credit_to=payables
+		)
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+		payment = get_payment_entry("Purchase Invoice", invoice.name, bank_account=site_data.account("1200"))
+		payment.update(
+			{"reference_no": "KB-ZAHLUNG-7", "reference_date": "2026-03-10", "posting_date": "2026-03-10"}
+		)
+		payment.insert(ignore_permissions=True)
+		payment.submit()
+		self.assertIn(payables, reading.collective_accounts(site_data.COMPANY))
+
+	def test_two_suppliers_with_offsetting_balances_still_count(self):
+		payables = self.second_payables()
+		frappe.db.set_value("Supplier", "Muster Ohne Nummer", "disabled", 0)
+		self.payroll(
+			"2026-03-12",
+			[
+				(payables, 0, 100, ("Supplier", site_data.SUPPLIER)),
+				(payables, 100, 0, ("Supplier", "Muster Ohne Nummer")),
+			],
+		)
+		self.assertIn(payables, reading.collective_accounts(site_data.COMPANY))

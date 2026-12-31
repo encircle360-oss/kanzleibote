@@ -8,6 +8,9 @@ from kanzleibote import findings, messages
 from kanzleibote.tests import refusal_sources
 
 CATALOGUE = {
+	"{0}: is marked as opening but is dated {1}, not on the first day of the fiscal year ({2}); an opening voucher "
+	"belongs on that day, so confirm that this one is one": "opening_not_first_day",
+	"document.xml fails the vendor's schema: … (line …)": "schema_invalid",
 	"'account_length' must be an integer 4..8": "refused",
 	"'adviser_number' must be an integer 1001..9999999": "refused",
 	"'amount' must be positive and not zero; express the direction with 'side'": "refused",
@@ -57,7 +60,7 @@ CATALOGUE = {
 	"duplicate voucher id …": "refused",
 	"entry …: account … has no account number of at most … digits (it has …); set its account number in the chart of accounts": "account_number",
 	"entry …: cost centre … has no KOST1 code in the settings' cost_centers": "cost_centre",
-	"entry …: … … is booked on …, the receivable or payable account of the customers or suppliers, which the tax office feeds only through their personal accounts": "collective_account",
+	"entry …: … … is booked on …, the receivable or payable account of the customers or suppliers (…), which the tax office feeds only through their personal accounts": "collective_account",
 	"entry …: … … is no debtor or creditor number; the name of the party must be its number of … digits (account length + 1)": "party_number",
 	"entry …: … … is outside the … numbers of …, … to …; rename it to a … number": "party_number",
 	"give 'date_from' and 'date_to', or use a period label of the form YYYY-MM": "refused",
@@ -114,7 +117,6 @@ CATALOGUE = {
 	"…: file … is empty": "file_empty",
 	"…: has no document image; attach it, or release the invoice with a reason under releases[…]": "no_image",
 	"…: holds document ids of … periods; this period is …. Test and real document ids are kept in separate state files.": "refused",
-	"…: is an opening entry; the opening balances are taken over by the tax office itself and are not handed over in a period's batch": "opening_entry",
 	"…: is cancelled and only part of it, the original or its reversal, falls into this period. Pass it in settled_cancellations to leave out both, the voucher and its reversal, in every period": "cancelled_across_periods",
 	"…: its files changed since document id … was issued. The document store skips a document whose id it already knows, so the new content would never arrive. Reissue the changed documents to issue a new id (the old document stays in the document store and must be dealt with there), or restore the original files.": "files_changed_since_id",
 	"…: not a state of document ids of format … or …": "refused",
@@ -134,7 +136,7 @@ CATALOGUE = {
 def sample(template: str) -> str:
 	if template.startswith("messages."):
 		return getattr(messages, template.split(".", 1)[1]).format("X", "Y")
-	return template.replace("…", "X")
+	return template.replace("…", "X").format("X", "Y", "Z")
 
 
 class CatalogueTest(TestCase):

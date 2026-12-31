@@ -183,8 +183,6 @@ REFUSALS = {
 	"releases['Sales Invoice A-1']": "no_image",
 	"Sales Invoice A-1: books on an account the settings list for intra-community supplies, but the invoice's tax id "
 	"'DE123' is no VAT id of another EU member state": "intra_community",
-	"Journal Entry J-1: is an opening entry; the opening balances are taken over by the tax office itself and are not "
-	"handed over in a period's batch": "opening_entry",
 	"Journal Entry J-1: entry GL-1: Customer 'Muster AG' is no debtor or creditor number; the name of the party must "
 	"be its number of 5 digits (account length + 1)": "party_number",
 	"Journal Entry J-1: entry GL-1: Supplier 10001 is outside the creditor numbers of SKR03, 70000 to 99999; rename "

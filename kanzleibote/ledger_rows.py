@@ -24,9 +24,10 @@ refused, or written with tax key 40 ("Aufhebung der Automatik") when the setting
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
+from types import MappingProxyType
 
 from kanzleibote.settings import GREEDY, KEY_40, Settings
 
@@ -36,6 +37,7 @@ PARTY_TYPES = ("Customer", "Supplier")
 LIFT_AUTOMATIC = "40"
 PARTY_ACCOUNTS = {("Receivable", "Asset"), ("Payable", "Liability")}
 MONEY_ACCOUNTS = ("Bank", "Cash")
+OWN_PARTY = "it carries a customer or supplier of this voucher"
 PROFIT_AND_LOSS = ("Income", "Expense")
 
 
@@ -104,7 +106,7 @@ def is_party_entry(entry: Entry) -> bool:
 	)
 
 
-def on_collective_account(entry: Entry, collective: frozenset[str]) -> bool:
+def on_collective_account(entry: Entry, collective: Mapping[str, str]) -> bool:
 	"""A party of another type on a receivable or payable account that customers or suppliers use: at the tax office
 	that account is the collective account of the debtors or creditors, fed only through their personal accounts."""
 	return (
@@ -116,14 +118,14 @@ def on_collective_account(entry: Entry, collective: frozenset[str]) -> bool:
 
 
 def ledger_number(
-	entry: Entry, settings: Settings, collective: frozenset[str] = frozenset()
+	entry: Entry, settings: Settings, collective: Mapping[str, str] = MappingProxyType({})
 ) -> tuple[str, str | None]:
 	"""The ledger number of an entry and the problem with it, if any."""
 	if on_collective_account(entry, collective):
 		return "", (
 			f"entry {entry.name}: {entry.party_type} {entry.party!r} is booked on {entry.account!r}, the receivable "
-			"or payable account of the customers or suppliers, which the tax office feeds only through their "
-			"personal accounts"
+			f"or payable account of the customers or suppliers ({collective[entry.account]}), which the tax office "
+			"feeds only through their personal accounts"
 		)
 	if is_party_entry(entry):
 		if not re.fullmatch(rf"[1-9]\d{{{settings.personal_length - 1}}}", entry.party):
@@ -162,10 +164,13 @@ def _cost_center(entry: Entry, settings: Settings, problems: list[str]) -> str:
 
 
 def _groups(
-	entries: Iterable[Entry], settings: Settings, problems: list[str], collective: frozenset[str]
+	entries: Iterable[Entry], settings: Settings, problems: list[str], collective: Mapping[str, str]
 ) -> list[_Group]:
 	entries = list(entries)
-	collective = collective | {entry.account for entry in entries if is_party_entry(entry)}
+	collective = {
+		**{entry.account: OWN_PARTY for entry in entries if is_party_entry(entry)},
+		**collective,
+	}
 	groups: dict[tuple[str, str], _Group] = {}
 	for entry in entries:
 		number, problem = ledger_number(entry, settings, collective)
@@ -312,10 +317,12 @@ def _greedy(groups: list[_Group]) -> list[Row]:
 	return result
 
 
-def rows(entries: list[Entry], settings: Settings, collective: frozenset[str] = frozenset()) -> Result:
+def rows(
+	entries: list[Entry], settings: Settings, collective: Mapping[str, str] = MappingProxyType({})
+) -> Result:
 	"""The rows of one voucher, the problems that refuse it and the warnings; on a problem the rows are empty.
-	collective names the receivable and payable accounts the company uses for customers and suppliers; the
-	accounts of the voucher's own customer and supplier entries count too."""
+	collective names the receivable and payable accounts the company uses for customers and suppliers, each with
+	the reason it counts; the accounts of the voucher's own customer and supplier entries count too."""
 	problems: list[str] = []
 	warnings: list[str] = []
 	groups = sorted(_groups(entries, settings, problems, collective), key=_order)

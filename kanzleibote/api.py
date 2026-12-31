@@ -103,7 +103,10 @@ def downloadable(doc, row: str | None) -> list:
 	if doc.docstatus != 1:
 		frappe.throw(_(messages.NOT_SUBMITTED).format(doc.name))
 	if row is None:
-		return [file for file in doc.files if file.route == handover_rules.DOWNLOAD]
+		files = [file for file in doc.files if file.route == handover_rules.DOWNLOAD]
+		if not doc.files:
+			frappe.throw(_(messages.NOTHING_TO_DOWNLOAD).format(doc.name))
+		return files
 	found = [file for file in doc.files if file.name == row]
 	if not found:
 		frappe.throw(_(messages.FILE_NOT_OF_HANDOVER).format(doc.name), frappe.PermissionError)
