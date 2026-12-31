@@ -1,4 +1,4 @@
-<!-- translated from docs/en/erpnext.md sha256 721b4e6e896069e59165effc45bf7ed4a11784461f401d208745578f49ccfcba -->
+<!-- translated from docs/en/erpnext.md sha256 70bb074416c63851e58d472b3ab13c0dc5922b068b1c0a70c924886f9ff6c3ee -->
 # ERPNext
 
 [English](../en/erpnext.md)
@@ -132,6 +132,8 @@ Mit dem unveränderlichen Hauptbuch lässt eine Stornierung die Einträge des Be
 - **abgewiesen, für diesen Beleg allein,** wenn nur sein Original oder nur seine Umkehrung in den Zeitraum fällt und er nie übergeben wurde, oder wenn der zu bauende Zeitraum seine ursprünglichen Einträge enthält, obwohl er übergeben wurde und keine gebuchte Übergabe seine Umkehrung trägt, oder wenn das Hauptbuch der Site bei seiner Stornierung nicht unveränderlich war. Der Ausweg, bis es Korrekturübergaben gibt: die Umkehrung in der Kanzlei von Hand buchen (oder den Beleg anders ausgleichen) und den Beleg in der Übergabe mit einem Grund freigeben (die Zeile, die die abgewiesene Erstellung unter Belege anlegt; das Argument `settled_cancellations` der Leseseite); seine Einträge werden dann in dieser Übergabe mit Hinweis weggelassen, und die Freigabe wird mit Person und Zeit aufbewahrt.
 
 Andere Belege und spätere Zeiträume werden nicht blockiert: Die Prüfung sieht nur die stornierten Belege, deren Einträge im zu bauenden Zeitraum liegen.
+
+**Späte Belege.** Die Leseseite nimmt die Hauptbucheinträge, die im zu bauenden Zeitraum datiert sind. Ein Beleg, der in einen Zeitraum gebucht wird, den eine gebuchte reguläre Übergabe oder Korrektur schon abdeckt, nachdem diese Übergabe erstellt wurde, und den keine gebuchte Übergabe trägt und keine Person freigegeben hat, wird für seinen eigenen Zeitraum gelesen und geht mit der nächsten regulären Übergabe in einem eigenen Stapel für diesen Zeitraum hinaus (`<Zeitraum>-Nachtrag`), mit seinem Bild und einer eigenen Beleg-ID, in der Eingabe unter `late_vouchers` aufbewahrt; die Übergabe führt ihn als *Später Beleg* mit dem Zeitraum, zu dem er gehört. Ein Zeitraum, den keine gebuchte Übergabe abdeckt, wird nicht einbezogen. Wird der frühere Zeitraum neu gebaut, wird ein später Beleg, den eine spätere Übergabe schon getragen hat, mit Hinweis ausgelassen; ein später Beleg, der storniert wurde, bevor er hinausging, wird mit seiner Umkehrung ausgelassen.
 
 **Geplant, nicht gebaut.** Eine eigentliche Korrektur-Übergabe ist nur für Belege gedacht, die sich an Ort und Stelle geändert haben (ihre Bilder, die Einstellungen oder die Version der Buchungsregel): Sie vergleicht die aufbewahrte Eingabe jedes Belegs mit einem frischen Lesen, kehrt die Zeilen, die die Kanzlei hat, mit Datum im eigenen Zeitraum der Korrektur um, fügt die neuen Zeilen an, vergibt eine neue Kennung nur für ein geändertes Bild über den geschützten Weg, der die alte ersetzt, und bittet die Kanzlei, den alten Beleg zu löschen; ein Beleg steht in höchstens einer offenen Korrektur.
 
