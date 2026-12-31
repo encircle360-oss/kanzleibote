@@ -17,7 +17,8 @@ from collections.abc import Iterable
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Max
+from frappe.query_builder import Criterion
+from frappe.query_builder.functions import Max, Min
 from frappe.utils import getdate, now_datetime
 from kanzleibote_format import batch, schema
 from kanzleibote_format.errors import HandoverRefused
@@ -195,12 +196,17 @@ def reversed_elsewhere(company: str):
 	return lookup
 
 
+# A voucher of an earlier period that the normal read leaves out without a row stays out of the late read quietly.
+QUIETLY_LEFT_OUT = vouchers_module.NETS_TO_ZERO
+# The year-end closing is never handed over and so never late: the tax office closes the year in its own program.
+NEVER_LATE = ("Period Closing Voucher",)
+
+
 def late_vouchers(company: str, date_from, released: Iterable[str] = ()) -> list[dict]:
-	"""The vouchers posted into a period that a submitted regular or correction hand-over of the company covered,
-	after that hand-over was built, that no submitted hand-over carries and no person released: one entry per such
-	period before date_from, with the hand-over that covered it and the vouchers. A cancelled one is not among them;
-	a period no submitted hand-over covers is not swept in."""
-	handover = frappe.qb.DocType(HANDOVER)
+	"""The vouchers of the periods that submitted regular or correction hand-overs of the company covered before
+	date_from that no submitted hand-over carries (with any row), no person released and that are not cancelled: one
+	entry per such period with the hand-over that covered it and the vouchers, whatever fiscal year it lies in. One
+	ledger query for all covered periods and one lookup of the hand-over rows and of the states for all vouchers."""
 	covering = frappe.get_all(
 		HANDOVER,
 		filters={
@@ -209,61 +215,74 @@ def late_vouchers(company: str, date_from, released: Iterable[str] = ()) -> list
 			"purpose": ["in", [registry.REGULAR, registry.CORRECTION]],
 			"date_to": ["<", date_from],
 		},
-		fields=["name", "date_from", "date_to", "built_at"],
+		fields=["name", "date_from", "date_to"],
 		order_by="date_from asc, creation asc",
 	)
+	if not covering:
+		return []
 	entry = frappe.qb.DocType("GL Entry")
-	released = set(released)
-	found: dict[tuple, dict] = {}
-	for cover in covering:
-		posted = (
-			frappe.qb.from_(entry)
-			.select(entry.voucher_type, entry.voucher_no)
-			.distinct()
-			.where(
-				(entry.company == company)
-				& (entry.is_cancelled == 0)
-				& (entry.posting_date >= cover.date_from)
-				& (entry.posting_date <= cover.date_to)
-				& (entry.creation > cover.built_at)
-			)
-			.run()
+	posted = (
+		frappe.qb.from_(entry)
+		.select(entry.voucher_type, entry.voucher_no, Min(entry.posting_date))
+		.where(
+			(entry.company == company)
+			& (entry.is_cancelled == 0)
+			& (entry.voucher_type.notin(NEVER_LATE))
+			& Criterion.any(entry.posting_date[cover.date_from : cover.date_to] for cover in covering)
 		)
-		vouchers = {
-			(voucher_type, name)
-			for voucher_type, name in posted
-			if registry.ref(voucher_type, name) not in released
-			and (
-				voucher_type not in registry.KINDS
-				or frappe.db.get_value(voucher_type, name, "docstatus") == 1
-			)
-		}
-		if not vouchers:
+		.groupby(entry.voucher_type, entry.voucher_no)
+		.run()
+	)
+	released = set(released)
+	found = {
+		(voucher_type, name): getdate(day)
+		for voucher_type, name, day in posted
+		if registry.ref(voucher_type, name) not in released
+	}
+	if not found:
+		return []
+	handover = frappe.qb.DocType(HANDOVER)
+	row = frappe.qb.DocType("Handover Voucher")
+	carried = {
+		(r.voucher_type, r.voucher_no)
+		for r in frappe.qb.from_(row)
+		.join(handover)
+		.on(row.parent == handover.name)
+		.select(row.voucher_type, row.voucher_no)
+		.where(
+			(handover.docstatus == 1)
+			& (handover.company == company)
+			& (handover.purpose.isin([registry.REGULAR, registry.CORRECTION]))
+			& (row.parenttype == HANDOVER)
+			& (row.voucher_no.isin(sorted({name for _, name in found})))
+		)
+		.run(as_dict=True)
+	}
+	submitted = {
+		(voucher_type, name)
+		for voucher_type in sorted({voucher_type for voucher_type, _ in found})
+		for name in frappe.get_all(
+			voucher_type,
+			filters={"name": ["in", sorted(n for t, n in found if t == voucher_type)], "docstatus": 1},
+			pluck="name",
+		)
+	}
+	groups: dict[str, dict] = {}
+	for voucher, day in sorted(found.items()):
+		if voucher in carried or voucher not in submitted:
 			continue
-		row = frappe.qb.DocType("Handover Voucher")
-		carried = {
-			(r.voucher_type, r.voucher_no)
-			for r in frappe.qb.from_(row)
-			.join(handover)
-			.on(row.parent == handover.name)
-			.select(row.voucher_type, row.voucher_no)
-			.where(
-				(handover.docstatus == 1)
-				& (handover.company == company)
-				& (handover.purpose.isin([registry.REGULAR, registry.CORRECTION]))
-				& (row.parenttype == HANDOVER)
-				& (row.voucher_no.isin(sorted({name for _, name in vouchers})))
-			)
-			.run(as_dict=True)
-		}
-		late = vouchers - carried
-		if late:
-			key = (getdate(cover.date_from), getdate(cover.date_to))
-			group = found.setdefault(
-				key, {"handover": cover.name, "date_from": key[0], "date_to": key[1], "vouchers": set()}
-			)
-			group["vouchers"] |= late
-	return list(found.values())
+		cover = next(c for c in covering if getdate(c.date_from) <= day <= getdate(c.date_to))
+		group = groups.setdefault(
+			cover.name,
+			{
+				"handover": cover.name,
+				"date_from": getdate(cover.date_from),
+				"date_to": getdate(cover.date_to),
+				"vouchers": set(),
+			},
+		)
+		group["vouchers"].add(voucher)
+	return sorted(groups.values(), key=lambda group: group["date_from"])
 
 
 def covered_by(company: str):
@@ -318,6 +337,9 @@ def add_late_vouchers(result, company: str, date_from, mapping, lookup, without_
 			settled,
 			only=group["vouchers"],
 		)
+		if not late.data["vouchers"]:
+			continue
+		late.notes[:] = [note for note in late.notes if not note.endswith(QUIETLY_LEFT_OUT)]
 		period = late.data["period"]
 		label = f"{period}-{reading.LATE_VOUCHERS_SUFFIX}"
 		late.data.update(

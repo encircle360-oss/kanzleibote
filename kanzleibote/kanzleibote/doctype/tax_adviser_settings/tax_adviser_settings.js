@@ -49,12 +49,12 @@ function show_waiting(frm) {
 			const lines = rows
 				.map(
 					(row) =>
-						`<tr><td>${frappe.utils.escape_html(row.period)}</td><td>${frappe.utils.escape_html(__(row.kind))}</td><td>${frappe.utils.escape_html(row.voucher)}</td><td>${frappe.utils.escape_html(row.handover)}</td></tr>`,
+						`<tr><td>${frappe.utils.escape_html(row.period)}</td><td>${frappe.utils.escape_html(__(row.kind))}</td><td>${frappe.utils.escape_html(row.voucher)}</td><td>${frappe.utils.escape_html(row.handover)}</td><td>${frappe.utils.escape_html(row.note)}</td></tr>`,
 				)
 				.join("");
 			frappe.msgprint(
 				`<p>${__("These go out by themselves with the next regular hand-over, in batches of their own for their periods.")}</p>` +
-					`<table class="table table-bordered"><thead><tr><th>${__("Period")}</th><th>${__("Change")}</th><th>${__("Voucher")}</th><th>${__("Covered By")}</th></tr></thead><tbody>${lines}</tbody></table>`,
+					`<table class="table table-bordered"><thead><tr><th>${__("Period")}</th><th>${__("Change")}</th><th>${__("Voucher")}</th><th>${__("Covered By")}</th><th>${__("Note")}</th></tr></thead><tbody>${lines}</tbody></table>`,
 				title,
 			);
 		});

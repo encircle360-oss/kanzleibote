@@ -12,6 +12,7 @@ per period, not one per voucher.
 """
 
 import copy
+import dataclasses
 import json
 import os
 import re
@@ -278,7 +279,7 @@ def _nets_to_zero(entries: Iterable) -> bool:
 	return not any(totals.values())
 
 
-def _unsupported(doctype: str) -> str:
+def unsupported(doctype: str) -> str:
 	if doctype in UNSUPPORTED:
 		return UNSUPPORTED[doctype]
 	if doctype in STOCK:
@@ -460,7 +461,7 @@ def read(
 		if doctype in DOCTYPES:
 			names[doctype].append(name)
 		else:
-			problems.append(f"{doctype} {name}: has ledger entries in the period; {_unsupported(doctype)}")
+			problems.append(f"{doctype} {name}: has ledger entries in the period; {unsupported(doctype)}")
 	documents = {doctype: _vouchers(doctype, names[doctype]) for doctype in DOCTYPES}
 	files = _files(names)
 	records = handed_over([key for key in by_voucher if key[0] in DOCTYPES]) if by_voucher else {}
@@ -633,6 +634,17 @@ def late_voucher_sources(data: Mapping) -> set[str]:
 	return {voucher["source"] for part in data.get("late_vouchers") or [] for voucher in part["vouchers"]}
 
 
+def _marked(file: handover.HandoverFile, label: str) -> handover.HandoverFile:
+	"""A plain document of a late part with the part's period and mark in its name, as its batch and package carry
+	them, so that no name of the late part meets a name of the hand-over's own period."""
+	if file.name == batch.file_name(label) or file.name.startswith("package-"):
+		return file
+	stem, dot, extension = file.name.rpartition(".")
+	return dataclasses.replace(
+		file, name=f"{stem}_{label}{dot}{extension}" if dot else f"{file.name}_{label}"
+	)
+
+
 def _named(warnings: Iterable[str], part: Mapping) -> list[str]:
 	"""The warnings of an input for an earlier period with each voucher named by its source, not by its place in
 	that input."""
@@ -685,7 +697,7 @@ def assemble(
 			created_at=created_at,
 			require_schema=require_schema,
 		)
-		built.files += late_built.files
+		built.files += tuple(_marked(file, late_period.label) for file in late_built.files)
 		built.document_ids = late_built.document_ids
 		built.warnings += _named(late_built.warnings, late)
 		built.documents += late_built.documents

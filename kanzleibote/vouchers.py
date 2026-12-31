@@ -62,6 +62,7 @@ def period_label(date_from: date, date_to: date) -> str:
 
 
 REVERSAL_TEXT = "Storno"
+NETS_TO_ZERO = "its ledger entries net to zero; nothing to hand over"
 # What a reversal leaves out of its original: the files it links instead, and the due date of an invoice it cancels.
 NOT_REVERSED = ("file", "attachments", "due_date", "document_missing_reason", "keeps_document")
 FILE_KEYS = ("file", "attachments", "document_missing_reason")
@@ -235,7 +236,7 @@ def handover_input(
 			continue
 		found = result.rows
 		if not found:
-			notes.append(f"{where}: its ledger entries net to zero; nothing to hand over")
+			notes.append(f"{where}: {NETS_TO_ZERO}")
 			continue
 		if (
 			facts.doctype == "Purchase Invoice"

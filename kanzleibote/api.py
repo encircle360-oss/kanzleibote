@@ -181,8 +181,8 @@ def waiting(company: str) -> list[dict]:
 	if not set(frappe.get_roles()) & {MANAGER, USER, SYSTEM_MANAGER}:
 		frappe.throw(_(messages.NO_ROLE), frappe.PermissionError)
 	frappe.has_permission("Company", "select", doc=company, throw=True)
-	frappe.has_permission("Tax Adviser Settings", "read", throw=True)
-	from kanzleibote import building, vouchers
+	frappe.has_permission("Tax Adviser Settings", "read", doc=company, throw=True)
+	from kanzleibote import building, reading, vouchers
 
 	rows = [
 		{
@@ -190,6 +190,7 @@ def waiting(company: str) -> list[dict]:
 			"kind": registry.LATE_VOUCHER,
 			"period": vouchers.period_label(group["date_from"], group["date_to"]),
 			"handover": group["handover"],
+			"note": "" if voucher_type in reading.DOCTYPES else reading.unsupported(voucher_type),
 		}
 		for group in building.late_vouchers(company, FAR_FUTURE)
 		for voucher_type, name in sorted(group["vouchers"])
@@ -200,6 +201,7 @@ def waiting(company: str) -> list[dict]:
 			"kind": registry.LATE_REVERSAL,
 			"period": vouchers.period_label(entry["date_from"], entry["date_to"]),
 			"handover": entry["handover"],
+			"note": "",
 		}
 		for entry in building.late_reversals(company, FAR_FUTURE)
 	]
