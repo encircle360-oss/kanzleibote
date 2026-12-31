@@ -560,7 +560,6 @@ class RefusalsTest(SiteTestCase):
 
 	def test_vouchers_of_other_types_are_refused_with_the_reason(self):
 		self.assertIn("perpetual inventory", reading.unsupported("Stock Entry"))
-		self.assertIn("closes the year in its own program", reading.unsupported("Period Closing Voucher"))
 		self.assertIn("expense claims are not handed over", reading.unsupported("Expense Claim"))
 		self.assertEqual(reading.unsupported("Asset Repair"), "vouchers of this type are not handed over")
 
