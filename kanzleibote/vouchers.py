@@ -68,10 +68,11 @@ OPENING_NOT_FIRST_DAY = (
 	"{0}: is marked as opening but is dated {1}, not on the first day of the fiscal year ({2}); an opening voucher "
 	"belongs on that day, so confirm that this one is one"
 )
-NOTHING_TO_HAND_OVER = (
-	"nothing to hand over in this period: {0} opening voucher(s) and {1} voucher(s) whose entries net to zero are left "
-	"out, and the hand-over carries no file"
+NOTHING_AT_ALL = "nothing to hand over in this period"
+NOTHING_BUT_LEFT_OUT = (
+	"nothing to hand over in this period: {0} voucher(s) left out, and the hand-over carries no file"
 )
+NOTHING_OF_THIS_PERIOD = "nothing of this period itself to hand over; the hand-over carries late vouchers or reversals of earlier periods"
 OPENINGS_LEFT_OUT = (
 	"{0} opening voucher(s) left out ({1}): the tax office carries the opening balances and the open items of the "
 	"earlier years in its own books, so entries marked as opening are not handed over"
@@ -213,6 +214,18 @@ def _voucher_rows(
 	return bookings
 
 
+def nothing_note(data: Mapping) -> str | None:
+	"""The note of a hand-over whose own period goes out with no voucher, once its late parts are known: nothing at
+	all, only vouchers left out, or nothing of the period itself beside late vouchers or reversals of earlier
+	periods; None when the period itself hands something over."""
+	if data["vouchers"]:
+		return None
+	if any(part["vouchers"] for key in ("late_vouchers", "late_reversals") for part in data.get(key) or []):
+		return NOTHING_OF_THIS_PERIOD
+	left_out = data.get("left_out") or []
+	return NOTHING_BUT_LEFT_OUT.format(len(left_out)) if left_out else NOTHING_AT_ALL
+
+
 def handover_input(
 	company: str,
 	fiscal_year_start: date,
@@ -324,8 +337,6 @@ def handover_input(
 		]
 	if openings:
 		notes.append(OPENINGS_LEFT_OUT.format(len(openings), ", ".join(openings)))
-	if not voucher_inputs and not linked:
-		notes.append(NOTHING_TO_HAND_OVER.format(len(openings), len(nets_to_zero)))
 	if problems:
 		raise HandoverRefused(problems)
 	for voucher, rows in linked:

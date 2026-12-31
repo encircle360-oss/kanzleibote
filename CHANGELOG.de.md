@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 97043732cd2147a7ab2bf66f92a3ca1946bb4c40af32adfc3b8ebd60803e7cc2 -->
+<!-- translated from CHANGELOG.md sha256 d70bd67019769da769e7696d4d0d749cf9af06ce1235d6bc0f2e8608dfc317c6 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,7 +10,7 @@ Alle nennenswerten Änderungen an Kanzleibote stehen in dieser Datei. Das Format
 ### Geändert
 
 - Ein Eintrag mit einer Partei eines anderen Typs als Customer oder Supplier (ein Employee, ein Shareholder) ist ein Eintrag auf seinem Konto selbst, auch auf einem Forderungs- oder Verbindlichkeitskonto, statt einer Abweisung: Lohnbuchungssätze und Zahlungen an Mitarbeiter gehen hinaus, eine Gehaltsabgrenzung über das Verrechnungskonto, und ein solcher Eintrag auf dem Forderungs- oder Verbindlichkeitskonto der Kunden oder Lieferanten bleibt abgewiesen; die Version der Hauptbuchregel ist 2.
-- Als Eröffnung markierte Einträge, die auf dem ersten Tag eines Geschäftsjahres datiert sind, werden aus jeder Übergabe mit einem Hinweis ausgelassen und als Ausgelassen geführt statt abgewiesen (an einem anderen Tag werden sie abgewiesen, bis eine Person sie freigibt), ein Zeitraum ohne etwas zu übergeben wird ohne Dateien erstellt und gebucht, so dass die erste Übergabe nach dem Start der Bücher in ERPNext hindurchgeht; eine spätere Zahlung einer Eröffnungsrechnung geht normal hinaus.
+- Als Eröffnung markierte Einträge, die auf dem ersten Tag eines Geschäftsjahres datiert sind, werden aus jeder Übergabe mit einem Hinweis ausgelassen und als Ausgelassen geführt statt abgewiesen (an einem anderen Tag werden sie abgewiesen, bis eine Person sie freigibt), ein Zeitraum ohne etwas zu übergeben wird ohne Dateien erstellt und gebucht und sagt das in passenden Worten, so dass die erste Übergabe nach dem Start der Bücher in ERPNext hindurchgeht; eine spätere Zahlung einer Eröffnungsrechnung geht normal hinaus.
 - Ein Konto zählt über seine Hauptbucheinträge als Konto der Kunden oder Lieferanten, wenn ein Beleg darauf einen Kunden oder Lieferanten bewegt, ohne sich innerhalb des Belegs zu null zu saldieren, so dass ein stornierter Fehler nicht zählt, und die Abweisung sagt, warum es zählt; eine document.xml, die das Schema des Herstellers verfehlt, hat einen eigenen Ausweg.
 - Jede Abweisung in einer Übergabe hat einen Code und einen Ausweg, die häufigen Dateiabweisungen des Formatpakets eingeschlossen; eine Abweisung ohne eigenen Code zeigt den allgemeinen Ausweg.
 

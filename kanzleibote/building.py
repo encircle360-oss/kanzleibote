@@ -696,6 +696,8 @@ def build(name: str, company: str) -> None:
 			add_late_vouchers(
 				result, company, doc.date_from, mapping, lookup, without_image, settled, collective
 			)
+		if note := vouchers_module.nothing_note(result.data):
+			result.notes.append(note)
 		data = handover_rules.delivered_elsewhere(result.data, settings_doc.routes())
 		for part in data.get("late_vouchers") or []:
 			part.update(handover_rules.delivered_elsewhere(part, settings_doc.routes()))

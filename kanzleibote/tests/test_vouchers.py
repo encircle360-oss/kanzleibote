@@ -20,6 +20,7 @@ from kanzleibote.vouchers import (
 	eu_vat_id,
 	handover_input,
 	kept,
+	nothing_note,
 	period_label,
 	reversal,
 	reversal_text,
@@ -442,12 +443,25 @@ class AssemblyTest(TestCase):
 		data = build_input(opening, journal_entry(name="ACC-JV-2026-00002"), released_openings=[opening.ref])
 		self.assertEqual(data["left_out"], [opening.ref])
 
-	def test_a_period_with_nothing_to_hand_over_says_so(self):
+	def test_a_period_with_nothing_to_hand_over_says_so_in_each_case(self):
 		notes: list[str] = []
 		data = build_input(journal_entry(is_opening=True, posting_date=date(2026, 1, 1)), notes=notes)
 		self.assertEqual(data["vouchers"], [])
-		(note,) = [note for note in notes if note.startswith("nothing to hand over")]
-		self.assertIn("1 opening voucher(s) and 0 voucher(s)", note)
+		self.assertFalse([note for note in notes if note.startswith("nothing")])
+		self.assertEqual(
+			nothing_note(data),
+			"nothing to hand over in this period: 1 voucher(s) left out, and the hand-over carries no file",
+		)
+		self.assertEqual(nothing_note({**data, "left_out": []}), "nothing to hand over in this period")
+		late = {**data, "late_vouchers": [{"vouchers": [{"id": "x"}]}]}
+		self.assertEqual(
+			nothing_note(late),
+			"nothing of this period itself to hand over; the hand-over carries late vouchers or reversals of "
+			"earlier periods",
+		)
+		self.assertIsNone(nothing_note(build_input(journal_entry())))
+		for note in (nothing_note(data), nothing_note(late), nothing_note({**data, "left_out": []})):
+			self.assertEqual(findings.parse(note, findings.WARNING).code, "nothing_to_hand_over")
 
 	def test_a_bill_number_that_does_not_fit_belegfeld_1_gives_a_note(self):
 		notes: list[str] = []
